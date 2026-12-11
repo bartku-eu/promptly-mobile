@@ -121,6 +121,14 @@ class ScreenScreenshotTest {
             providerName = "OpenRouter",
             accountLabel = "Personal",
         ),
+        ModelChoice(
+            providerId = "openai",
+            modelId = "gpt-6.2-astra",
+            accountId = "account-3",
+            displayName = "gpt-6.2-astra",
+            providerName = "OpenAI",
+            accountLabel = "Research",
+        ),
     )
 
     private fun settingsState(
@@ -139,6 +147,12 @@ class ScreenScreenshotTest {
                 id = "openrouter",
                 displayName = "OpenRouter",
                 description = "Access many model providers with an OpenRouter API key.",
+                isDevelopmentOnly = false,
+            ),
+            ProviderChoiceUi(
+                id = "openai",
+                displayName = "OpenAI",
+                description = "Use an OpenAI API key with the Chat Completions API.",
                 isDevelopmentOnly = false,
             ),
             ProviderChoiceUi(
@@ -164,6 +178,13 @@ class ScreenScreenshotTest {
                     status = AccountStatus.CONNECTED,
                     authMethod = AuthMethod.API_KEY,
                 ),
+                AccountUi(
+                    id = "account-3",
+                    label = "Research",
+                    providerName = "OpenAI",
+                    status = AccountStatus.CONNECTED,
+                    authMethod = AuthMethod.API_KEY,
+                ),
             )
         } else {
             emptyList()
@@ -173,11 +194,12 @@ class ScreenScreenshotTest {
                 ModelSummaryUi("Development mock", "Mock Fast", "mock-fast"),
                 ModelSummaryUi("Development mock", "Mock Vision", "mock-vision"),
                 ModelSummaryUi("OpenRouter", "GPT Test", "openai/gpt-test"),
+                ModelSummaryUi("OpenAI", "gpt-6.2-astra", "gpt-6.2-astra"),
             )
         } else {
             emptyList()
         },
-        activeModelLabel = if (connected) "GPT Test" else context.getString(R.string.demo_model),
+        activeModelLabel = if (connected) "gpt-6.2-astra" else context.getString(R.string.demo_model),
     )
 
     private fun capture(

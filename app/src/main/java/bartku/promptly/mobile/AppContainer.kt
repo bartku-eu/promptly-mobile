@@ -13,6 +13,7 @@ import bartku.promptly.mobile.data.security.FileSecretStore
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
+import bartku.promptly.mobile.provider.openai.OpenAiAdapter
 import bartku.promptly.mobile.provider.openrouter.OpenRouterAdapter
 import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -40,6 +41,10 @@ class AppContainer(context: Context) {
             OpenRouterAdapter(
                 client = HttpClients.openRouter,
                 baseUrl = "https://openrouter.ai/api/v1/".toHttpUrl(),
+            ),
+            OpenAiAdapter(
+                client = HttpClients.openRouter,
+                baseUrl = "https://api.openai.com/v1/".toHttpUrl(),
             ),
             DemoProviderAdapter { appContext.getString(R.string.mock_reply) },
             MockProviderAdapter { appContext.getString(R.string.mock_reply) },
