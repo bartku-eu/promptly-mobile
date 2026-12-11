@@ -129,6 +129,14 @@ class ScreenScreenshotTest {
             providerName = "OpenAI",
             accountLabel = "Research",
         ),
+        ModelChoice(
+            providerId = "anthropic",
+            modelId = "claude-opus-5-5",
+            accountId = "account-4",
+            displayName = "Claude Opus 5.5",
+            providerName = "Anthropic",
+            accountLabel = "Claude",
+        ),
     )
 
     private fun settingsState(
@@ -153,6 +161,12 @@ class ScreenScreenshotTest {
                 id = "openai",
                 displayName = "OpenAI",
                 description = "Use an OpenAI API key with the Chat Completions API.",
+                isDevelopmentOnly = false,
+            ),
+            ProviderChoiceUi(
+                id = "anthropic",
+                displayName = "Anthropic",
+                description = "Use an Anthropic API key with the Messages API.",
                 isDevelopmentOnly = false,
             ),
             ProviderChoiceUi(
@@ -185,6 +199,13 @@ class ScreenScreenshotTest {
                     status = AccountStatus.CONNECTED,
                     authMethod = AuthMethod.API_KEY,
                 ),
+                AccountUi(
+                    id = "account-4",
+                    label = "Claude",
+                    providerName = "Anthropic",
+                    status = AccountStatus.CONNECTED,
+                    authMethod = AuthMethod.API_KEY,
+                ),
             )
         } else {
             emptyList()
@@ -195,11 +216,12 @@ class ScreenScreenshotTest {
                 ModelSummaryUi("Development mock", "Mock Vision", "mock-vision"),
                 ModelSummaryUi("OpenRouter", "GPT Test", "openai/gpt-test"),
                 ModelSummaryUi("OpenAI", "gpt-6.2-astra", "gpt-6.2-astra"),
+                ModelSummaryUi("Anthropic", "Claude Opus 5.5", "claude-opus-5-5"),
             )
         } else {
             emptyList()
         },
-        activeModelLabel = if (connected) "gpt-6.2-astra" else context.getString(R.string.demo_model),
+        activeModelLabel = if (connected) "Claude Opus 5.5" else context.getString(R.string.demo_model),
     )
 
     private fun capture(

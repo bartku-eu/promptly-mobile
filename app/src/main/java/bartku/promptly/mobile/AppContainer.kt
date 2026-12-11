@@ -11,6 +11,7 @@ import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.security.AndroidKeystoreCipher
 import bartku.promptly.mobile.data.security.FileSecretStore
 import bartku.promptly.mobile.data.settings.SettingsRepository
+import bartku.promptly.mobile.provider.anthropic.AnthropicAdapter
 import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
 import bartku.promptly.mobile.provider.openai.OpenAiAdapter
@@ -45,6 +46,10 @@ class AppContainer(context: Context) {
             OpenAiAdapter(
                 client = HttpClients.openRouter,
                 baseUrl = "https://api.openai.com/v1/".toHttpUrl(),
+            ),
+            AnthropicAdapter(
+                client = HttpClients.openRouter,
+                baseUrl = "https://api.anthropic.com/v1/".toHttpUrl(),
             ),
             DemoProviderAdapter { appContext.getString(R.string.mock_reply) },
             MockProviderAdapter { appContext.getString(R.string.mock_reply) },

@@ -62,6 +62,7 @@ class ChatService(
                     messages = messages,
                     effort = effectiveEffort,
                     providerEffort = effectiveEffort?.let { model.effortValues?.get(it) },
+                    maxOutputTokens = model.maxOutputTokens,
                 ),
                 credentials = credentials,
             ),
