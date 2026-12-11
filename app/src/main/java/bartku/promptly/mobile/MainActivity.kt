@@ -22,7 +22,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        val settingsRepository = (application as PromptlyApplication).settingsRepository
+        val settingsRepository = (application as PromptlyApplication).container.settingsRepository
 
         setContent {
             val appSettings by settingsRepository.settings

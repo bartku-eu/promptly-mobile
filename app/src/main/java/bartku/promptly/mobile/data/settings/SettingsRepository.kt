@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import bartku.promptly.mobile.core.domain.EffortLevel
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -21,20 +22,19 @@ enum class ThemeMode(val storageKey: String) {
     }
 }
 
-enum class EffortLevel(val storageKey: String) {
-    LOW("low"),
-    MEDIUM("medium"),
-    HIGH("high");
-
-    companion object {
-        fun fromStorage(value: String?): EffortLevel =
-            entries.firstOrNull { it.storageKey == value } ?: MEDIUM
-    }
+data class ModelSelection(
+    val providerId: String? = null,
+    val modelId: String? = null,
+    val accountId: String? = null,
+) {
+    val isSet: Boolean
+        get() = providerId != null && modelId != null
 }
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
+    val activeModel: ModelSelection = ModelSelection(),
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "promptly_settings")
@@ -54,6 +54,11 @@ class SettingsRepository(context: Context) {
             AppSettings(
                 themeMode = ThemeMode.fromStorage(preferences[THEME_KEY]),
                 defaultEffort = EffortLevel.fromStorage(preferences[EFFORT_KEY]),
+                activeModel = ModelSelection(
+                    providerId = preferences[ACTIVE_PROVIDER_KEY],
+                    modelId = preferences[ACTIVE_MODEL_KEY],
+                    accountId = preferences[ACTIVE_ACCOUNT_KEY],
+                ),
             )
         }
 
@@ -65,8 +70,31 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[EFFORT_KEY] = level.storageKey }
     }
 
+    suspend fun setActiveModel(selection: ModelSelection) {
+        dataStore.edit { preferences ->
+            if (selection.providerId == null) {
+                preferences.remove(ACTIVE_PROVIDER_KEY)
+            } else {
+                preferences[ACTIVE_PROVIDER_KEY] = selection.providerId
+            }
+            if (selection.modelId == null) {
+                preferences.remove(ACTIVE_MODEL_KEY)
+            } else {
+                preferences[ACTIVE_MODEL_KEY] = selection.modelId
+            }
+            if (selection.accountId == null) {
+                preferences.remove(ACTIVE_ACCOUNT_KEY)
+            } else {
+                preferences[ACTIVE_ACCOUNT_KEY] = selection.accountId
+            }
+        }
+    }
+
     private companion object {
         val THEME_KEY = stringPreferencesKey("theme")
         val EFFORT_KEY = stringPreferencesKey("default_effort")
+        val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
+        val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
+        val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")
     }
 }

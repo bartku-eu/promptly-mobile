@@ -1,7 +1,30 @@
 package bartku.promptly.mobile.feature.settings
 
-import bartku.promptly.mobile.data.settings.EffortLevel
+import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.core.domain.AuthMethod
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ThemeMode
+
+data class AccountUi(
+    val id: String,
+    val label: String,
+    val providerName: String,
+    val status: AccountStatus,
+    val authMethod: AuthMethod,
+)
+
+data class ProviderChoiceUi(
+    val id: String,
+    val displayName: String,
+    val description: String,
+    val isDevelopmentOnly: Boolean,
+)
+
+data class ModelSummaryUi(
+    val providerName: String,
+    val displayName: String,
+    val modelId: String,
+)
 
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -10,4 +33,12 @@ data class SettingsUiState(
     val phase: String = "Pre-Alpha",
     val buildId: String = "000000000",
     val versionName: String = "Pre-Alpha-000000000",
+    val accounts: List<AccountUi> = emptyList(),
+    val providers: List<ProviderChoiceUi> = emptyList(),
+    val models: List<ModelSummaryUi> = emptyList(),
+    val activeModelLabel: String = "Demo model",
+    val busy: Boolean = false,
+    val feedback: String? = null,
+    val feedbackIsError: Boolean = false,
+    val modelsStale: Boolean = false,
 )

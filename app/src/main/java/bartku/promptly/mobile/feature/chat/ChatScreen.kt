@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Settings
@@ -65,6 +66,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -89,7 +91,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.R
-import bartku.promptly.mobile.data.settings.EffortLevel
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.ui.common.descriptionRes
 import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
@@ -97,15 +100,10 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun ChatRoute(
-    defaultEffort: EffortLevel,
     onOpenSettings: () -> Unit,
     viewModel: ChatViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-
-    LaunchedEffect(defaultEffort) {
-        viewModel.setDefaultEffort(defaultEffort)
-    }
 
     ChatScreen(
         state = state,
@@ -116,6 +114,7 @@ fun ChatRoute(
         onNewChat = viewModel::onNewChat,
         onSelectConversation = viewModel::onSelectConversation,
         onEffortChange = viewModel::onEffortChange,
+        onModelSelected = viewModel::onModelSelected,
         onOpenSettings = onOpenSettings,
     )
 }
@@ -131,6 +130,7 @@ fun ChatScreen(
     onNewChat: () -> Unit = {},
     onSelectConversation: (Int) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
+    onModelSelected: (ModelChoice) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     drawerInitiallyOpen: Boolean = false,
     modifier: Modifier = Modifier,
@@ -183,6 +183,7 @@ fun ChatScreen(
                     .padding(innerPadding),
             ) {
                 ChatTopBar(
+                    modelLabel = state.modelLabel,
                     onMenuClick = { scope.launch { drawerState.open() } },
                     onModelClick = { showModelSheet = true },
                 )
@@ -205,6 +206,7 @@ fun ChatScreen(
                     draft = state.draft,
                     isGenerating = state.isGenerating,
                     effort = state.effort,
+                    effortSupported = state.effortSupported,
                     onDraftChange = onDraftChange,
                     onSend = onSend,
                     onStop = onStop,
@@ -218,12 +220,25 @@ fun ChatScreen(
     }
 
     if (showModelSheet) {
-        ModelSheet(onDismiss = { showModelSheet = false })
+        ModelSheet(
+            choices = state.modelChoices,
+            selected = state.activeSelection,
+            onSelect = { choice ->
+                onModelSelected(choice)
+                showModelSheet = false
+            },
+            onManageProviders = {
+                showModelSheet = false
+                onOpenSettings()
+            },
+            onDismiss = { showModelSheet = false },
+        )
     }
 }
 
 @Composable
 private fun ChatTopBar(
+    modelLabel: String,
     onMenuClick: () -> Unit,
     onModelClick: () -> Unit,
 ) {
@@ -255,12 +270,15 @@ private fun ChatTopBar(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.weight(1f))
-        ModelChip(onClick = onModelClick)
+        ModelChip(label = modelLabel, onClick = onModelClick)
     }
 }
 
 @Composable
-private fun ModelChip(onClick: () -> Unit) {
+private fun ModelChip(
+    label: String,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(22.dp),
@@ -273,7 +291,7 @@ private fun ModelChip(onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.demo_model),
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -403,18 +421,44 @@ private fun MessageBubble(message: UiMessage) {
                 color = bubbleColor,
                 contentColor = textColor,
                 border = if (isUser) null else {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    BorderStroke(
+                        1.dp,
+                        if (message.errorText != null) {
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    )
                 },
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
-                    if (message.text.isEmpty() && message.isStreaming) {
-                        TypingDots()
-                    } else {
+                    if (message.text.isNotEmpty()) {
                         SelectionContainer {
                             Text(
                                 text = message.text,
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = textColor,
+                            )
+                        }
+                    } else if (message.isStreaming) {
+                        TypingDots()
+                    }
+                    if (message.errorText != null) {
+                        if (message.text.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = message.errorText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }
@@ -466,6 +510,7 @@ private fun Composer(
     draft: String,
     isGenerating: Boolean,
     effort: EffortLevel,
+    effortSupported: Boolean,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
@@ -523,7 +568,11 @@ private fun Composer(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    EffortChip(effort = effort, onEffortChange = onEffortChange)
+                    EffortChip(
+                        effort = effort,
+                        enabled = effortSupported,
+                        onEffortChange = onEffortChange,
+                    )
                     Spacer(Modifier.width(8.dp))
                     SendButton(
                         draft = draft,
@@ -549,17 +598,26 @@ private fun Composer(
 @Composable
 private fun EffortChip(
     effort: EffortLevel,
+    enabled: Boolean,
     onEffortChange: (EffortLevel) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
         Surface(
-            onClick = { expanded = true },
+            onClick = { if (enabled) expanded = true },
+            enabled = enabled,
             shape = RoundedCornerShape(22.dp),
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            border = BorderStroke(
+                1.dp,
+                if (enabled) {
+                    MaterialTheme.colorScheme.outlineVariant
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                },
+            ),
         ) {
             Row(
                 modifier = Modifier
@@ -570,25 +628,43 @@ private fun EffortChip(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        .background(
+                            if (enabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            },
+                            CircleShape,
+                        ),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(effort.labelRes()),
+                    text = if (enabled) {
+                        stringResource(effort.labelRes())
+                    } else {
+                        stringResource(R.string.effort_unavailable)
+                    },
                     style = MaterialTheme.typography.labelMedium,
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Outlined.ExpandMore,
-                    contentDescription = stringResource(R.string.section_effort),
-                    modifier = Modifier.size(14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (enabled) {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Outlined.ExpandMore,
+                        contentDescription = stringResource(R.string.section_effort),
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 
         DropdownMenu(
-            expanded = expanded,
+            expanded = enabled && expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.width(250.dp),
             containerColor = MaterialTheme.colorScheme.surface,
@@ -835,7 +911,13 @@ private fun SettingsRow(onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ModelSheet(onDismiss: () -> Unit) {
+private fun ModelSheet(
+    choices: List<ModelChoice>,
+    selected: ModelSelection,
+    onSelect: (ModelChoice) -> Unit,
+    onManageProviders: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
@@ -844,56 +926,114 @@ private fun ModelSheet(onDismiss: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.model_sheet_title),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(16.dp))
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-                ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        ModelSheetContent(
+            choices = choices,
+            selected = selected,
+            onSelect = onSelect,
+            onManageProviders = onManageProviders,
+        )
+    }
+}
+
+@Composable
+fun ModelSheetContent(
+    choices: List<ModelChoice>,
+    selected: ModelSelection,
+    onSelect: (ModelChoice) -> Unit,
+    onManageProviders: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.model_sheet_title),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { choice ->
+                val isSelected = selected.providerId == choice.providerId &&
+                    selected.modelId == choice.modelId &&
+                    selected.accountId == choice.accountId
+                Surface(
+                    onClick = { onSelect(choice) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    contentColor = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    ),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.demo_model),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                        Text(
-                            text = stringResource(R.string.demo_model_subtitle),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = choice.displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = buildString {
+                                    append(choice.providerName)
+                                    choice.accountLabel?.let {
+                                        append(" · ")
+                                        append(it)
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = stringResource(R.string.model),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
                     }
-                    Icon(
-                        imageVector = Icons.Outlined.Check,
-                        contentDescription = stringResource(R.string.model),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.model_sheet_note),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = if (choices.size <= 1) {
+                stringResource(R.string.model_sheet_connect_hint)
+            } else {
+                stringResource(R.string.model_sheet_cached_hint)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = onManageProviders) {
+            Text(text = stringResource(R.string.model_sheet_manage))
         }
     }
 }

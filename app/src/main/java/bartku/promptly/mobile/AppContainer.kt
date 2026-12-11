@@ -1,0 +1,56 @@
+package bartku.promptly.mobile
+
+import android.content.Context
+import androidx.room.Room
+import bartku.promptly.mobile.application.ChatService
+import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.db.PromptlyDatabase
+import bartku.promptly.mobile.data.model.ModelCatalogueRepository
+import bartku.promptly.mobile.data.security.AndroidKeystoreCipher
+import bartku.promptly.mobile.data.security.FileSecretStore
+import bartku.promptly.mobile.data.settings.SettingsRepository
+import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
+import bartku.promptly.mobile.provider.mock.MockProviderAdapter
+import java.io.File
+
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    private val database: PromptlyDatabase = Room.databaseBuilder(
+        appContext,
+        PromptlyDatabase::class.java,
+        "promptly.db",
+    ).build()
+
+    private val secretStore = FileSecretStore(
+        directory = File(appContext.filesDir, "secrets"),
+        cipher = AndroidKeystoreCipher(),
+    )
+
+    val settingsRepository = SettingsRepository(appContext)
+
+    val providerRegistry = ProviderRegistry(
+        listOf(
+            DemoProviderAdapter { appContext.getString(R.string.mock_reply) },
+            MockProviderAdapter { appContext.getString(R.string.mock_reply) },
+        ),
+    )
+
+    val accountRepository = AccountRepository(
+        accountDao = database.accountDao(),
+        secretStore = secretStore,
+        registry = providerRegistry,
+    )
+
+    val modelCatalogueRepository = ModelCatalogueRepository(
+        modelDao = database.modelDao(),
+        registry = providerRegistry,
+        accountRepository = accountRepository,
+    )
+
+    val chatService = ChatService(
+        registry = providerRegistry,
+        credentialsProvider = { accountId -> accountRepository.credentialsFor(accountId) },
+    )
+}

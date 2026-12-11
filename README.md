@@ -8,8 +8,11 @@ A provider-neutral AI chat application for Android. One conversation
 experience across independent AI providers, with provider-specific behaviour
 isolated behind adapters.
 
-**Status:** Pre-Alpha. The current work is the visual and architectural
-foundation; no AI provider is connected yet.
+**Status:** Pre-Alpha. The visual foundation and the provider-neutral core are
+in place: provider contract, capability model, account lifecycle, encrypted
+credential storage, cached model catalogue and normalized errors. No real AI
+provider is connected yet; a development mock provides deterministic streaming
+for testing. No network permission is requested at this stage.
 
 ## Development
 

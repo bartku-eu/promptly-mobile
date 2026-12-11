@@ -36,7 +36,7 @@
     <string name="back">Wstecz</string>
     <string name="section_providers">Providerzy i konta</string>
     <string name="providers_empty_title">Brak połączonych kont</string>
-    <string name="providers_empty_body">Tutaj połączysz konta providerów w kolejnym etapie.</string>
+    <string name="providers_empty_body">Połącz konto providera, aby wczytać jego modele.</string>
     <string name="section_models">Preferencje modeli</string>
     <string name="default_model">Domyślny model</string>
     <string name="not_selected">Nie wybrano</string>
@@ -75,4 +75,56 @@
     <string name="sample_assistant_1">Oczywiście. Zacznij od małego, weryfikowalnego fundamentu: motyw, nawigacja i jeden ekran czatu.</string>
     <string name="sample_user_2">Co powinniśmy przetestować najpierw?</string>
     <string name="sample_assistant_2">Build, testy jednostkowe i zrzuty ekranu w obu motywach.</string>
+
+    <string name="demo_provider_name">Promptly Demo</string>
+    <string name="effort_unavailable">Niedostępny</string>
+    <string name="model_sheet_connect_hint">Połącz konto providera w Ustawieniach, aby wczytać jego modele.</string>
+    <string name="model_sheet_cached_hint">Modele są buforowane z połączonych kont.</string>
+    <string name="model_sheet_manage">Zarządzaj providerami</string>
+
+    <string name="add_account">Dodaj konto</string>
+    <string name="add_account_title">Dodaj konto</string>
+    <string name="account_label">Nazwa konta</string>
+    <string name="account_label_placeholder">np. Prywatne</string>
+    <string name="api_key">Klucz API</string>
+    <string name="connect">Połącz</string>
+    <string name="cancel">Anuluj</string>
+    <string name="validate">Sprawdź</string>
+    <string name="disconnect">Rozłącz</string>
+    <string name="disconnect_title">Rozłączyć konto?</string>
+    <string name="disconnect_body">Zapisane poświadczenie zostanie usunięte z tego urządzenia. Historia rozmów pozostanie bez zmian.</string>
+    <string name="status_connected">Połączone</string>
+    <string name="status_invalid">Błąd uwierzytelniania</string>
+    <string name="status_expired">Wygasło</string>
+    <string name="status_unverified">Niezweryfikowane</string>
+    <string name="refresh_models">Odśwież modele</string>
+    <string name="active_model_label">Aktywny model</string>
+    <string name="models_empty_title">Brak modeli w pamięci</string>
+    <string name="models_empty_body">Połącz konto i odśwież katalog.</string>
+    <string name="models_stale">Buforowany katalog może być nieaktualny.</string>
+    <string name="account_connected">Konto połączone.</string>
+    <string name="account_connect_failed">Nie udało się połączyć: %1$s</string>
+    <string name="account_validated">Konto jest poprawne.</string>
+    <string name="account_validation_failed">Weryfikacja nie powiodła się: %1$s</string>
+    <string name="account_disconnected">Konto rozłączone.</string>
+    <string name="models_refreshed">Modele odświeżone.</string>
+    <string name="models_refresh_failed">Nie udało się odświeżyć modeli: %1$s</string>
+    <string name="dev_provider_hint">Provider tylko deweloperski. Użyj dowolnego klucza; „invalid” symuluje błąd uwierzytelniania.</string>
+
+    <string name="error_no_network">Brak połączenia z siecią.</string>
+    <string name="error_timeout">Żądanie przekroczyło limit czasu.</string>
+    <string name="error_auth_invalid">Uwierzytelnianie nie powiodło się. Sprawdź dane konta.</string>
+    <string name="error_auth_expired">Autoryzacja konta wygasła. Połącz je ponownie.</string>
+    <string name="error_rate_limited">Zbyt wiele żądań. Spróbuj ponownie za chwilę.</string>
+    <string name="error_rate_limited_seconds">Zbyt wiele żądań. Spróbuj ponownie za %1$d s.</string>
+    <string name="error_quota">Limit lub saldo providera zostało wyczerpane.</string>
+    <string name="error_model_unavailable">Wybrany model jest niedostępny.</string>
+    <string name="error_unsupported_capability">Wybrany model nie obsługuje tej funkcji.</string>
+    <string name="error_unsupported_auth">Ta metoda uwierzytelniania nie jest obsługiwana.</string>
+    <string name="error_context_too_large">Rozmowa jest zbyt duża dla tego modelu.</string>
+    <string name="error_invalid_request">Provider odrzucił żądanie.</string>
+    <string name="error_server">Serwer providera zwrócił błąd.</string>
+    <string name="error_stream_interrupted">Odpowiedź została przerwana.</string>
+    <string name="error_cancelled">Odpowiedź zatrzymana.</string>
+    <string name="error_unknown">Coś poszło nie tak.</string>
 </resources>

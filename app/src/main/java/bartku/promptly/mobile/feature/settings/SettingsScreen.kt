@@ -1,7 +1,9 @@
 package bartku.promptly.mobile.feature.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,17 +14,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -34,14 +52,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bartku.promptly.mobile.R
-import bartku.promptly.mobile.data.settings.EffortLevel
+import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
@@ -54,7 +81,16 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onDefaultEffortChange: (EffortLevel) -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
+    onAddAccount: (providerId: String, label: String, apiKey: String, onResult: (Boolean) -> Unit) -> Unit =
+        { _, _, _, _ -> },
+    onValidateAccount: (String) -> Unit = {},
+    onDisconnectAccount: (String) -> Unit = {},
+    onRefreshModels: () -> Unit = {},
+    onClearFeedback: () -> Unit = {},
 ) {
+    var showAddAccount by rememberSaveable { mutableStateOf(false) }
+    var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -92,17 +128,65 @@ fun SettingsScreen(
             item {
                 SettingsCard {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.providers_empty_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.providers_empty_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (state.accounts.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.providers_empty_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.providers_empty_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            state.accounts.forEachIndexed { index, account ->
+                                AccountRow(
+                                    account = account,
+                                    busy = state.busy,
+                                    onValidate = { onValidateAccount(account.id) },
+                                    onDisconnect = { pendingDisconnectId = account.id },
+                                )
+                                if (index < state.accounts.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Button(
+                            onClick = {
+                                onClearFeedback()
+                                showAddAccount = true
+                            },
+                            enabled = state.providers.isNotEmpty() && !state.busy,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.add_account))
+                        }
+
+                        if (state.feedback != null) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = state.feedback,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (state.feedbackIsError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -110,23 +194,72 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.section_models)) }
             item {
                 SettingsCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.active_model_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = state.activeModelLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+
+                        Spacer(Modifier.height(12.dp))
+
+                        if (state.models.isEmpty()) {
                             Text(
-                                text = stringResource(R.string.default_model),
-                                style = MaterialTheme.typography.bodyLarge,
+                                text = stringResource(R.string.models_empty_title),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = stringResource(R.string.not_selected),
+                                text = stringResource(R.string.models_empty_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            state.models.take(6).forEach { model ->
+                                ModelRow(model)
+                            }
+                            if (state.models.size > 6) {
+                                Text(
+                                    text = "+${state.models.size - 6}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        if (state.modelsStale) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.models_stale),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        TextButton(
+                            onClick = onRefreshModels,
+                            enabled = !state.busy && state.accounts.isNotEmpty(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.refresh_models))
+                            if (state.busy) {
+                                Spacer(Modifier.width(8.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                         }
                     }
                 }
@@ -284,6 +417,303 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showAddAccount) {
+        AddAccountDialog(
+            providers = state.providers,
+            busy = state.busy,
+            feedback = state.feedback,
+            feedbackIsError = state.feedbackIsError,
+            onDismiss = {
+                if (!state.busy) {
+                    showAddAccount = false
+                    onClearFeedback()
+                }
+            },
+            onConnect = { providerId, label, key ->
+                onAddAccount(providerId, label, key) { success ->
+                    if (success) showAddAccount = false
+                }
+            },
+        )
+    }
+
+    pendingDisconnectId?.let { accountId ->
+        AlertDialog(
+            onDismissRequest = { pendingDisconnectId = null },
+            title = { Text(stringResource(R.string.disconnect_title)) },
+            text = { Text(stringResource(R.string.disconnect_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDisconnectAccount(accountId)
+                        pendingDisconnectId = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.disconnect))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDisconnectId = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AccountRow(
+    account: AccountUi,
+    busy: Boolean,
+    onValidate: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = account.label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = account.providerName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
+                AccountStatusChip(account.status)
+            }
+        }
+        IconButton(onClick = onValidate, enabled = !busy) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = stringResource(R.string.validate),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onDisconnect, enabled = !busy) {
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = stringResource(R.string.disconnect),
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountStatusChip(status: AccountStatus) {
+    val color = when (status) {
+        AccountStatus.CONNECTED -> MaterialTheme.colorScheme.primary
+        AccountStatus.INVALID, AccountStatus.EXPIRED -> MaterialTheme.colorScheme.error
+        AccountStatus.UNVERIFIED -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val label = when (status) {
+        AccountStatus.CONNECTED -> R.string.status_connected
+        AccountStatus.INVALID -> R.string.status_invalid
+        AccountStatus.EXPIRED -> R.string.status_expired
+        AccountStatus.UNVERIFIED -> R.string.status_unverified
+    }
+
+    Surface(
+        shape = RoundedCornerShape(7.dp),
+        color = color.copy(alpha = 0.12f),
+        contentColor = color,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .background(color, CircleShape),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(label),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelRow(model: ModelSummaryUi) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(MaterialTheme.colorScheme.primary, CircleShape),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = model.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${model.providerName} · ${model.modelId}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddAccountDialog(
+    providers: List<ProviderChoiceUi>,
+    busy: Boolean,
+    feedback: String?,
+    feedbackIsError: Boolean,
+    onDismiss: () -> Unit,
+    onConnect: (providerId: String, label: String, apiKey: String) -> Unit,
+) {
+    var selectedProviderId by rememberSaveable { mutableStateOf("") }
+    var label by rememberSaveable { mutableStateOf("") }
+    var apiKey by rememberSaveable { mutableStateOf("") }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+
+    val selectedProvider = providers.firstOrNull { it.id == selectedProviderId }
+        ?: providers.firstOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.add_account_title)) },
+        text = {
+            Column {
+                Box {
+                    OutlinedButton(
+                        onClick = { providerMenuExpanded = true },
+                        enabled = providers.size > 1 && !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = selectedProvider?.displayName.orEmpty(),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = providerMenuExpanded,
+                        onDismissRequest = { providerMenuExpanded = false },
+                    ) {
+                        providers.forEach { provider ->
+                            DropdownMenuItem(
+                                text = { Text(provider.displayName) },
+                                onClick = {
+                                    selectedProviderId = provider.id
+                                    providerMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+
+                selectedProvider?.let { provider ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = provider.description,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (provider.isDevelopmentOnly) {
+                        Text(
+                            text = stringResource(R.string.dev_provider_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = label,
+                    onValueChange = { label = it },
+                    label = { Text(stringResource(R.string.account_label)) },
+                    placeholder = { Text(stringResource(R.string.account_label_placeholder)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text(stringResource(R.string.api_key)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (feedback != null && feedbackIsError) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = feedback,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    selectedProvider?.let { provider ->
+                        onConnect(provider.id, label.trim(), apiKey)
+                    }
+                },
+                enabled = !busy && selectedProvider != null && apiKey.isNotBlank(),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.connect))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @Composable

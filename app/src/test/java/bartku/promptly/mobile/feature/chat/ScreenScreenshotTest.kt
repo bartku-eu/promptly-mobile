@@ -1,15 +1,37 @@
 package bartku.promptly.mobile.feature.chat
 
 import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import bartku.promptly.mobile.BuildConfig
 import bartku.promptly.mobile.R
-import bartku.promptly.mobile.data.settings.EffortLevel
+import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.core.domain.AuthMethod
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.ThemeMode
+import bartku.promptly.mobile.feature.settings.AccountUi
+import bartku.promptly.mobile.feature.settings.ModelSummaryUi
+import bartku.promptly.mobile.feature.settings.ProviderChoiceUi
 import bartku.promptly.mobile.feature.settings.SettingsScreen
 import bartku.promptly.mobile.feature.settings.SettingsUiState
 import bartku.promptly.mobile.ui.theme.PromptlyTheme
@@ -64,6 +86,77 @@ class ScreenScreenshotTest {
             ),
         ),
         effort = EffortLevel.MEDIUM,
+    )
+
+    private fun modelChoices(): List<ModelChoice> = listOf(
+        ModelChoice(
+            providerId = "demo",
+            modelId = "demo-model",
+            accountId = null,
+            displayName = context.getString(R.string.demo_model),
+            providerName = context.getString(R.string.demo_provider_name),
+            accountLabel = null,
+        ),
+        ModelChoice(
+            providerId = "mock",
+            modelId = "mock-fast",
+            accountId = "account-1",
+            displayName = "Mock Fast",
+            providerName = "Development mock",
+            accountLabel = "Work",
+        ),
+        ModelChoice(
+            providerId = "mock",
+            modelId = "mock-vision",
+            accountId = "account-1",
+            displayName = "Mock Vision",
+            providerName = "Development mock",
+            accountLabel = "Work",
+        ),
+    )
+
+    private fun settingsState(
+        themeMode: ThemeMode,
+        languageTag: String = "en",
+        connected: Boolean = false,
+    ): SettingsUiState = SettingsUiState(
+        themeMode = themeMode,
+        defaultEffort = EffortLevel.MEDIUM,
+        languageTag = languageTag,
+        phase = BuildConfig.PHASE,
+        buildId = BuildConfig.BUILD_ID,
+        versionName = BuildConfig.VERSION_NAME,
+        providers = listOf(
+            ProviderChoiceUi(
+                id = "mock",
+                displayName = "Development mock",
+                description = "Development-only provider for testing accounts and capabilities.",
+                isDevelopmentOnly = true,
+            ),
+        ),
+        accounts = if (connected) {
+            listOf(
+                AccountUi(
+                    id = "account-1",
+                    label = "Work",
+                    providerName = "Development mock",
+                    status = AccountStatus.CONNECTED,
+                    authMethod = AuthMethod.API_KEY,
+                ),
+            )
+        } else {
+            emptyList()
+        },
+        models = if (connected) {
+            listOf(
+                ModelSummaryUi("Development mock", "Mock Fast", "mock-fast"),
+                ModelSummaryUi("Development mock", "Mock Vision", "mock-vision"),
+                ModelSummaryUi("Development mock", "Mock Batch", "mock-batch"),
+            )
+        } else {
+            emptyList()
+        },
+        activeModelLabel = if (connected) "Mock Fast" else context.getString(R.string.demo_model),
     )
 
     private fun capture(
@@ -123,6 +216,49 @@ class ScreenScreenshotTest {
     }
 
     @Test
+    fun errorStateDark() {
+        capture("chat-error-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    modelProviderLabel = "Development mock",
+                    messages = listOf(
+                        UiMessage(
+                            id = 1,
+                            role = ChatRole.USER,
+                            text = context.getString(R.string.sample_user_1),
+                        ),
+                        UiMessage(
+                            id = 2,
+                            role = ChatRole.ASSISTANT,
+                            errorText = context.getString(R.string.error_auth_invalid),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun unavailableEffortDark() {
+        capture("chat-effort-unavailable-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Vision",
+                    modelProviderLabel = "Development mock",
+                    effort = EffortLevel.HIGH,
+                    effortSupported = false,
+                    modelChoices = modelChoices(),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
     fun drawerLight() {
         capture("chat-drawer-light", ThemeMode.LIGHT) {
             ChatScreen(
@@ -167,18 +303,76 @@ class ScreenScreenshotTest {
     }
 
     @Test
+    fun modelSheetLight() {
+        capture("model-sheet-light", ThemeMode.LIGHT) {
+            ModelSheetPreview(selected = ModelSelection("demo", "demo-model", null))
+        }
+    }
+
+    @Test
+    fun modelSheetDark() {
+        capture("model-sheet-dark", ThemeMode.DARK) {
+            ModelSheetPreview(selected = ModelSelection("mock", "mock-fast", "account-1"))
+        }
+    }
+
+    @Composable
+    private fun ModelSheetPreview(selected: ModelSelection) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    CircleShape,
+                                ),
+                        )
+                    }
+                    ModelSheetContent(
+                        choices = modelChoices(),
+                        selected = selected,
+                        onSelect = {},
+                        onManageProviders = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
     fun settingsAboutDark() {
         capture("settings-about-dark", ThemeMode.DARK) {
+            SettingsScreen(state = settingsState(ThemeMode.DARK, languageTag = "pl"))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
+    fun settingsConnectedDark() {
+        capture("settings-connected-dark", ThemeMode.DARK) {
             SettingsScreen(
-                state = SettingsUiState(
-                    themeMode = ThemeMode.DARK,
-                    defaultEffort = EffortLevel.MEDIUM,
-                    languageTag = "pl",
-                    phase = "Pre-Alpha",
-                    buildId = "261211002",
-                    versionName = "Pre-Alpha-261211002",
-                ),
+                state = settingsState(ThemeMode.DARK, connected = true),
             )
         }
     }
@@ -186,16 +380,14 @@ class ScreenScreenshotTest {
     @Test
     fun settingsLight() {
         capture("settings-light", ThemeMode.LIGHT) {
-            SettingsScreen(
-                state = SettingsUiState(
-                    themeMode = ThemeMode.LIGHT,
-                    defaultEffort = EffortLevel.MEDIUM,
-                    languageTag = "en",
-                    phase = "Pre-Alpha",
-                    buildId = "261211001",
-                    versionName = "Pre-Alpha-261211001",
-                ),
-            )
+            SettingsScreen(state = settingsState(ThemeMode.LIGHT))
+        }
+    }
+
+    @Test
+    fun settingsConnectedLight() {
+        capture("settings-connected-light", ThemeMode.LIGHT) {
+            SettingsScreen(state = settingsState(ThemeMode.LIGHT, connected = true))
         }
     }
 
@@ -203,14 +395,7 @@ class ScreenScreenshotTest {
     fun settingsDark() {
         capture("settings-dark", ThemeMode.DARK) {
             SettingsScreen(
-                state = SettingsUiState(
-                    themeMode = ThemeMode.DARK,
-                    defaultEffort = EffortLevel.MEDIUM,
-                    languageTag = "pl",
-                    phase = "Pre-Alpha",
-                    buildId = "261211001",
-                    versionName = "Pre-Alpha-261211001",
-                ),
+                state = settingsState(ThemeMode.DARK, languageTag = "pl"),
             )
         }
     }

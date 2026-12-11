@@ -1,0 +1,113 @@
+package bartku.promptly.mobile.data.model
+
+import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ContentModality
+import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderFailure
+import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.core.domain.ProviderResult
+import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.db.ModelDao
+import bartku.promptly.mobile.data.db.ModelEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+class ModelCatalogueRepository(
+    private val modelDao: ModelDao,
+    private val registry: ProviderRegistry,
+    private val accountRepository: AccountRepository,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    fun observeModels(): Flow<List<ModelInfo>> = modelDao.observeAll().map { entities ->
+        entities.map { it.toDomain() }
+    }
+
+    suspend fun modelsForProvider(providerId: String): List<ModelInfo> =
+        modelDao.forProvider(providerId).map { it.toDomain() }
+
+    suspend fun lastFetchedAt(providerId: String): Long? =
+        modelDao.lastFetchedAt(providerId)
+
+    suspend fun isStale(providerId: String): Boolean {
+        val fetchedAt = modelDao.lastFetchedAt(providerId) ?: return true
+        return clock() - fetchedAt > STALE_AFTER_MILLIS
+    }
+
+    suspend fun refresh(
+        providerId: String,
+        accountId: String?,
+    ): ProviderResult<List<ModelInfo>> {
+        val adapter = registry.find(providerId)
+            ?: return ProviderResult.Failure(
+                ProviderFailure.Unknown("Unknown provider"),
+            )
+
+        val credentials = if (adapter.descriptor.authMethods.isEmpty()) {
+            null
+        } else {
+            accountId?.let { accountRepository.credentialsFor(it) }
+        }
+        if (adapter.descriptor.authMethods.isNotEmpty() && credentials == null) {
+            return ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        }
+
+        return when (val result = adapter.listModels(credentials)) {
+            is ProviderResult.Success -> {
+                val now = clock()
+                modelDao.deleteForProvider(providerId)
+                modelDao.upsertAll(
+                    result.value.map { model -> model.toEntity(now) },
+                )
+                ProviderResult.Success(result.value)
+            }
+            is ProviderResult.Failure -> result
+        }
+    }
+
+    private fun ModelInfo.toEntity(fetchedAt: Long): ModelEntity = ModelEntity(
+        providerId = providerId,
+        modelId = modelId,
+        displayName = displayName,
+        description = description,
+        contextWindow = contextWindow,
+        maxOutputTokens = maxOutputTokens,
+        inputModalities = inputModalities.joinToString(",") { it.name },
+        capabilities = capabilities.entries.joinToString(",") { entry ->
+            "${entry.key.name}=${entry.value.name}"
+        },
+        fetchedAt = fetchedAt,
+    )
+
+    private fun ModelEntity.toDomain(): ModelInfo = ModelInfo(
+        providerId = providerId,
+        modelId = modelId,
+        displayName = displayName,
+        description = description,
+        contextWindow = contextWindow,
+        maxOutputTokens = maxOutputTokens,
+        inputModalities = inputModalities
+            .split(',')
+            .filter { it.isNotBlank() }
+            .mapNotNull { runCatching { ContentModality.valueOf(it) }.getOrNull() }
+            .toSet()
+            .ifEmpty { setOf(ContentModality.TEXT) },
+        capabilities = capabilities
+            .split(',')
+            .filter { it.isNotBlank() }
+            .mapNotNull { entry ->
+                val parts = entry.split('=', limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                val capability = runCatching { Capability.valueOf(parts[0]) }.getOrNull()
+                    ?: return@mapNotNull null
+                val support = runCatching { Support.valueOf(parts[1]) }.getOrNull()
+                    ?: Support.UNKNOWN
+                capability to support
+            }
+            .toMap(),
+    )
+
+    companion object {
+        const val STALE_AFTER_MILLIS: Long = 24L * 60L * 60L * 1000L
+    }
+}

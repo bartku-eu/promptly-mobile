@@ -1,0 +1,273 @@
+package bartku.promptly.mobile.feature.settings
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import bartku.promptly.mobile.PromptlyApplication
+import bartku.promptly.mobile.R
+import bartku.promptly.mobile.core.domain.Account
+import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.core.domain.AuthMethod
+import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderCredentials
+import bartku.promptly.mobile.core.domain.ProviderFailure
+import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.core.domain.ProviderResult
+import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.model.ModelCatalogueRepository
+import bartku.promptly.mobile.data.settings.AppSettings
+import bartku.promptly.mobile.data.settings.SettingsRepository
+import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
+import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class ProviderSettingsState(
+    val accounts: List<AccountUi> = emptyList(),
+    val providers: List<ProviderChoiceUi> = emptyList(),
+    val models: List<ModelSummaryUi> = emptyList(),
+    val activeModelLabel: String = "Demo model",
+    val busy: Boolean = false,
+    val feedback: String? = null,
+    val feedbackIsError: Boolean = false,
+    val modelsStale: Boolean = false,
+)
+
+class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application
+    private val container = (application as PromptlyApplication).container
+    private val accountRepository: AccountRepository = container.accountRepository
+    private val modelCatalogue: ModelCatalogueRepository = container.modelCatalogueRepository
+    private val settingsRepository: SettingsRepository = container.settingsRepository
+    private val registry: ProviderRegistry = container.providerRegistry
+    private val failureFormatter = ProviderFailureFormatter(application)
+
+    private val _state = MutableStateFlow(
+        ProviderSettingsState(
+            providers = buildProviders(),
+            activeModelLabel = app.getString(R.string.demo_model),
+        ),
+    )
+    val state: StateFlow<ProviderSettingsState> = _state.asStateFlow()
+
+    private var accounts: List<Account> = emptyList()
+    private var models: List<ModelInfo> = emptyList()
+    private var settings = AppSettings()
+
+    init {
+        viewModelScope.launch {
+            accountRepository.observeAccounts().collect { observed ->
+                accounts = observed
+                publish()
+            }
+        }
+        viewModelScope.launch {
+            modelCatalogue.observeModels().collect { observed ->
+                models = observed
+                publish()
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.settings.collect { observed ->
+                settings = observed
+                publish()
+            }
+        }
+    }
+
+    fun addAccount(
+        providerId: String,
+        label: String,
+        apiKey: String,
+        onResult: (Boolean) -> Unit,
+    ) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, feedback = null) }
+        viewModelScope.launch {
+            when (
+                val result = accountRepository.addAccount(
+                    providerId = providerId,
+                    label = label,
+                    authMethod = AuthMethod.API_KEY,
+                    credentials = ProviderCredentials.ApiKey(apiKey),
+                )
+            ) {
+                is ProviderResult.Success -> {
+                    modelCatalogue.refresh(result.value.providerId, result.value.id)
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            feedback = app.getString(R.string.account_connected),
+                            feedbackIsError = false,
+                        )
+                    }
+                    onResult(true)
+                }
+                is ProviderResult.Failure -> {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            feedback = app.getString(
+                                R.string.account_connect_failed,
+                                failureFormatter.text(result.failure),
+                            ),
+                            feedbackIsError = true,
+                        )
+                    }
+                    onResult(false)
+                }
+            }
+        }
+    }
+
+    fun validateAccount(accountId: String) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, feedback = null) }
+        viewModelScope.launch {
+            when (val result = accountRepository.validateAccount(accountId)) {
+                is ProviderResult.Success -> {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            feedback = app.getString(R.string.account_validated),
+                            feedbackIsError = false,
+                        )
+                    }
+                }
+                is ProviderResult.Failure -> {
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            feedback = app.getString(
+                                R.string.account_validation_failed,
+                                failureFormatter.text(result.failure),
+                            ),
+                            feedbackIsError = true,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun disconnectAccount(accountId: String) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, feedback = null) }
+        viewModelScope.launch {
+            accountRepository.disconnect(accountId)
+            _state.update {
+                it.copy(
+                    busy = false,
+                    feedback = app.getString(R.string.account_disconnected),
+                    feedbackIsError = false,
+                )
+            }
+        }
+    }
+
+    fun refreshModels() {
+        if (_state.value.busy) return
+        val connected = accounts
+            .filter { it.status == AccountStatus.CONNECTED }
+            .distinctBy { it.providerId }
+        if (connected.isEmpty()) {
+            _state.update {
+                it.copy(
+                    feedback = app.getString(R.string.models_empty_body),
+                    feedbackIsError = true,
+                )
+            }
+            return
+        }
+        _state.update { it.copy(busy = true, feedback = null) }
+        viewModelScope.launch {
+            var failure: ProviderFailure? = null
+            connected.forEach { account ->
+                when (
+                    val result = modelCatalogue.refresh(account.providerId, account.id)
+                ) {
+                    is ProviderResult.Failure -> failure = result.failure
+                    is ProviderResult.Success -> Unit
+                }
+            }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    feedback = if (failure == null) {
+                        app.getString(R.string.models_refreshed)
+                    } else {
+                        app.getString(
+                            R.string.models_refresh_failed,
+                            failureFormatter.text(failure!!),
+                        )
+                    },
+                    feedbackIsError = failure != null,
+                )
+            }
+        }
+    }
+
+    fun clearFeedback() {
+        _state.update { it.copy(feedback = null) }
+    }
+
+    private fun publish() {
+        val connectedProviders = accounts
+            .filter { it.status == AccountStatus.CONNECTED }
+            .map { it.providerId }
+            .distinct()
+        val activeModelLabel = resolveActiveModelLabel()
+        _state.update {
+            it.copy(
+                accounts = accounts.map { account ->
+                    AccountUi(
+                        id = account.id,
+                        label = account.label,
+                        providerName = account.providerName,
+                        status = account.status,
+                        authMethod = account.authMethod,
+                    )
+                },
+                models = models.map { model ->
+                    ModelSummaryUi(
+                        providerName = registry.descriptor(model.providerId)?.displayName
+                            ?: model.providerId,
+                        displayName = model.displayName,
+                        modelId = model.modelId,
+                    )
+                },
+                activeModelLabel = activeModelLabel,
+            )
+        }
+        viewModelScope.launch {
+            val stale = connectedProviders.any { providerId ->
+                modelCatalogue.isStale(providerId)
+            }
+            _state.update { it.copy(modelsStale = stale) }
+        }
+    }
+
+    private fun resolveActiveModelLabel(): String {
+        val selection = settings.activeModel
+        if (!selection.isSet || selection.providerId == DemoProviderAdapter.PROVIDER_ID) {
+            return app.getString(R.string.demo_model)
+        }
+        return models.firstOrNull {
+            it.providerId == selection.providerId && it.modelId == selection.modelId
+        }?.displayName ?: selection.modelId ?: app.getString(R.string.demo_model)
+    }
+
+    private fun buildProviders(): List<ProviderChoiceUi> = registry.all()
+        .filter { AuthMethod.API_KEY in it.descriptor.authMethods }
+        .map { adapter ->
+            ProviderChoiceUi(
+                id = adapter.descriptor.id,
+                displayName = adapter.descriptor.displayName,
+                description = adapter.descriptor.description,
+                isDevelopmentOnly = adapter.descriptor.isDevelopmentOnly,
+            )
+        }
+}

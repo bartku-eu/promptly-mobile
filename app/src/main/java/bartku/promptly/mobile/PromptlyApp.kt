@@ -4,12 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.AppSettings
-import bartku.promptly.mobile.data.settings.EffortLevel
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.feature.chat.ChatRoute
-import bartku.promptly.mobile.feature.settings.SettingsScreen
-import bartku.promptly.mobile.feature.settings.SettingsUiState
+import bartku.promptly.mobile.feature.settings.SettingsRoute
 
 private object Routes {
     const val CHAT = "chat"
@@ -32,24 +31,18 @@ fun PromptlyApp(
     ) {
         composable(Routes.CHAT) {
             ChatRoute(
-                defaultEffort = appSettings.defaultEffort,
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(
-                state = SettingsUiState(
-                    themeMode = appSettings.themeMode,
-                    defaultEffort = appSettings.defaultEffort,
-                    languageTag = languageTag,
-                    phase = BuildConfig.PHASE,
-                    buildId = BuildConfig.BUILD_ID,
-                    versionName = BuildConfig.VERSION_NAME,
-                ),
-                onBack = { navController.popBackStack() },
+            SettingsRoute(
+                themeMode = appSettings.themeMode,
+                defaultEffort = appSettings.defaultEffort,
+                languageTag = languageTag,
                 onThemeModeChange = onThemeModeChange,
                 onDefaultEffortChange = onDefaultEffortChange,
                 onLanguageChange = onLanguageChange,
+                onBack = { navController.popBackStack() },
             )
         }
     }

@@ -2,7 +2,7 @@ package bartku.promptly.mobile.ui.common
 
 import androidx.annotation.StringRes
 import bartku.promptly.mobile.R
-import bartku.promptly.mobile.data.settings.EffortLevel
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ThemeMode
 
 @StringRes

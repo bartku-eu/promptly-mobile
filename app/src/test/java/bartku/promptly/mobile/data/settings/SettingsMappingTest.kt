@@ -1,5 +1,6 @@
 package bartku.promptly.mobile.data.settings
 
+import bartku.promptly.mobile.core.domain.EffortLevel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

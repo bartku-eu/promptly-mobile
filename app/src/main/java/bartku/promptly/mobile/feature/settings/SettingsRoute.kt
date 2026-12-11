@@ -1,0 +1,51 @@
+package bartku.promptly.mobile.feature.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import bartku.promptly.mobile.BuildConfig
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.ThemeMode
+
+@Composable
+fun SettingsRoute(
+    themeMode: ThemeMode,
+    defaultEffort: EffortLevel,
+    languageTag: String,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onDefaultEffortChange: (EffortLevel) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = viewModel(),
+) {
+    val providerState by viewModel.state.collectAsStateWithLifecycle()
+
+    SettingsScreen(
+        state = SettingsUiState(
+            themeMode = themeMode,
+            defaultEffort = defaultEffort,
+            languageTag = languageTag,
+            phase = BuildConfig.PHASE,
+            buildId = BuildConfig.BUILD_ID,
+            versionName = BuildConfig.VERSION_NAME,
+            accounts = providerState.accounts,
+            providers = providerState.providers,
+            models = providerState.models,
+            activeModelLabel = providerState.activeModelLabel,
+            busy = providerState.busy,
+            feedback = providerState.feedback,
+            feedbackIsError = providerState.feedbackIsError,
+            modelsStale = providerState.modelsStale,
+        ),
+        onBack = onBack,
+        onThemeModeChange = onThemeModeChange,
+        onDefaultEffortChange = onDefaultEffortChange,
+        onLanguageChange = onLanguageChange,
+        onAddAccount = viewModel::addAccount,
+        onValidateAccount = viewModel::validateAccount,
+        onDisconnectAccount = viewModel::disconnectAccount,
+        onRefreshModels = viewModel::refreshModels,
+        onClearFeedback = viewModel::clearFeedback,
+    )
+}

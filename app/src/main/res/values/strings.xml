@@ -35,7 +35,7 @@
     <string name="back">Back</string>
     <string name="section_providers">Providers and accounts</string>
     <string name="providers_empty_title">No accounts connected</string>
-    <string name="providers_empty_body">You will connect provider accounts here in a later stage.</string>
+    <string name="providers_empty_body">Connect a provider account to load its models.</string>
     <string name="section_models">Model preferences</string>
     <string name="default_model">Default model</string>
     <string name="not_selected">Not selected</string>
@@ -74,4 +74,56 @@
     <string name="sample_assistant_1">Of course. Start with a small, verifiable foundation: theme, navigation and one chat screen.</string>
     <string name="sample_user_2">What should we test first?</string>
     <string name="sample_assistant_2">The build, unit tests, and screenshots in both themes.</string>
+
+    <string name="demo_provider_name">Promptly Demo</string>
+    <string name="effort_unavailable">Unavailable</string>
+    <string name="model_sheet_connect_hint">Connect a provider account in Settings to load its models.</string>
+    <string name="model_sheet_cached_hint">Models are cached from connected accounts.</string>
+    <string name="model_sheet_manage">Manage providers</string>
+
+    <string name="add_account">Add account</string>
+    <string name="add_account_title">Add account</string>
+    <string name="account_label">Account label</string>
+    <string name="account_label_placeholder">e.g. Personal</string>
+    <string name="api_key">API key</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="validate">Validate</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="disconnect_title">Disconnect account?</string>
+    <string name="disconnect_body">The stored credential will be removed from this device. Conversation history is not affected.</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_invalid">Authentication failed</string>
+    <string name="status_expired">Expired</string>
+    <string name="status_unverified">Unverified</string>
+    <string name="refresh_models">Refresh models</string>
+    <string name="active_model_label">Active model</string>
+    <string name="models_empty_title">No models cached</string>
+    <string name="models_empty_body">Connect an account and refresh the catalogue.</string>
+    <string name="models_stale">The cached catalogue may be out of date.</string>
+    <string name="account_connected">Account connected.</string>
+    <string name="account_connect_failed">Could not connect: %1$s</string>
+    <string name="account_validated">Account is valid.</string>
+    <string name="account_validation_failed">Validation failed: %1$s</string>
+    <string name="account_disconnected">Account disconnected.</string>
+    <string name="models_refreshed">Models refreshed.</string>
+    <string name="models_refresh_failed">Could not refresh models: %1$s</string>
+    <string name="dev_provider_hint">Development-only provider. Use any key; "invalid" simulates an authentication error.</string>
+
+    <string name="error_no_network">No network connection.</string>
+    <string name="error_timeout">The request timed out.</string>
+    <string name="error_auth_invalid">Authentication failed. Check the account credentials.</string>
+    <string name="error_auth_expired">The account authorization expired. Reconnect it.</string>
+    <string name="error_rate_limited">Too many requests. Try again shortly.</string>
+    <string name="error_rate_limited_seconds">Too many requests. Try again in %1$d s.</string>
+    <string name="error_quota">The provider quota or balance is exhausted.</string>
+    <string name="error_model_unavailable">The selected model is unavailable.</string>
+    <string name="error_unsupported_capability">The selected model does not support this feature.</string>
+    <string name="error_unsupported_auth">This authentication method is not supported.</string>
+    <string name="error_context_too_large">The conversation is too large for this model.</string>
+    <string name="error_invalid_request">The provider rejected the request.</string>
+    <string name="error_server">The provider server returned an error.</string>
+    <string name="error_stream_interrupted">The response was interrupted.</string>
+    <string name="error_cancelled">Response stopped.</string>
+    <string name="error_unknown">Something went wrong.</string>
 </resources>
