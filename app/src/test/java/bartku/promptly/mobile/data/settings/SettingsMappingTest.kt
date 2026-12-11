@@ -1,0 +1,27 @@
+package bartku.promptly.mobile.data.settings
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SettingsMappingTest {
+    @Test
+    fun unknownThemeFallsBackToSystem() {
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStorage(null))
+        assertEquals(ThemeMode.SYSTEM, ThemeMode.fromStorage("unknown"))
+        assertEquals(ThemeMode.DARK, ThemeMode.fromStorage("dark"))
+    }
+
+    @Test
+    fun unknownEffortFallsBackToMedium() {
+        assertEquals(EffortLevel.MEDIUM, EffortLevel.fromStorage(null))
+        assertEquals(EffortLevel.MEDIUM, EffortLevel.fromStorage("unknown"))
+        assertEquals(EffortLevel.HIGH, EffortLevel.fromStorage("high"))
+    }
+
+    @Test
+    fun defaultsAreSystemAndMedium() {
+        val settings = AppSettings()
+        assertEquals(ThemeMode.SYSTEM, settings.themeMode)
+        assertEquals(EffortLevel.MEDIUM, settings.defaultEffort)
+    }
+}

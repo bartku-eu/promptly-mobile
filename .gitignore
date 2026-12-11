@@ -1,0 +1,38 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android
+local.properties
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+
+# Build state lock (the state file itself is tracked)
+build-state.lock
+
+# Secrets and signing material
+keystore.properties
+*.jks
+*.keystore
+
+# Test and screenshot output
+app/build/screenshots/
+TestResults/
+
+# Approved milestone packages only; created on demand
+Releases/
+
+# Python helper output
+__pycache__/
+*.pyc

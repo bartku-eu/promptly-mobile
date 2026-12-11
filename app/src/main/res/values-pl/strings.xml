@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Promptly Mobile</string>
+    <string name="brand_short">Promptly</string>
+    <string name="brand_tagline">Neutralny wobec providerów czat AI</string>
+
+    <string name="open_menu">Otwórz menu</string>
+    <string name="close">Zamknij</string>
+    <string name="settings">Ustawienia</string>
+    <string name="new_chat">Nowy chat</string>
+    <string name="your_conversations">Twoje rozmowy</string>
+    <string name="recent">Ostatnie</string>
+
+    <string name="welcome_title">W czym mogę pomóc?</string>
+    <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
+    <string name="suggestion_research">Zbadaj temat</string>
+    <string name="suggestion_plan">Zaplanuj ze mną</string>
+    <string name="suggestion_code">Pomóż mi napisać kod</string>
+
+    <string name="message_placeholder">Wiadomość...</string>
+    <string name="add_attachment">Dodaj załącznik</string>
+    <string name="send">Wyślij</string>
+    <string name="stop">Zatrzymaj</string>
+    <string name="model">Model</string>
+    <string name="demo_model">Model demo</string>
+    <string name="demo_model_subtitle">Niepołączony z providerem</string>
+    <string name="model_sheet_title">Wybierz model</string>
+    <string name="model_sheet_note">Połączenia z providerami pojawią się w kolejnym etapie.</string>
+    <string name="generating">Generuję...</string>
+    <string name="stopped">Zatrzymano</string>
+    <string name="disclaimer">AI może popełniać błędy. Sprawdzaj ważne informacje.</string>
+    <string name="attachments_soon">Załączniki pojawią się w kolejnym etapie.</string>
+    <string name="mock_reply">To jest odpowiedź demonstracyjna. Żaden provider AI nie jest jeszcze połączony, więc ten tekst powstaje lokalnie, aby pokazać układ rozmowy.</string>
+
+    <string name="settings_title">Ustawienia</string>
+    <string name="back">Wstecz</string>
+    <string name="section_providers">Providerzy i konta</string>
+    <string name="providers_empty_title">Brak połączonych kont</string>
+    <string name="providers_empty_body">Tutaj połączysz konta providerów w kolejnym etapie.</string>
+    <string name="section_models">Preferencje modeli</string>
+    <string name="default_model">Domyślny model</string>
+    <string name="not_selected">Nie wybrano</string>
+    <string name="section_effort">Wysiłek rozumowania</string>
+    <string name="effort_default_body">Używany w nowych rozmowach.</string>
+    <string name="effort_low">Niski</string>
+    <string name="effort_medium">Średni</string>
+    <string name="effort_high">Wysoki</string>
+    <string name="effort_low_desc">Szybciej, krótsze rozumowanie</string>
+    <string name="effort_medium_desc">Dobry balans jakości i szybkości</string>
+    <string name="effort_high_desc">Dokładniejsza analiza</string>
+    <string name="section_appearance">Wygląd</string>
+    <string name="theme_system">Systemowy</string>
+    <string name="theme_light">Jasny</string>
+    <string name="theme_dark">Ciemny</string>
+    <string name="section_language">Język</string>
+    <string name="language_system">Systemowy</string>
+    <string name="language_english">Angielski</string>
+    <string name="language_polish">Polski</string>
+    <string name="section_privacy">Prywatność i dane</string>
+    <string name="privacy_local_body">Rozmowy są przechowywane wyłącznie na tym urządzeniu.</string>
+    <string name="clear_local_data">Wyczyść dane lokalne</string>
+    <string name="coming_soon">Wkrótce</string>
+    <string name="section_about">O programie</string>
+    <string name="about_body">Neutralny wobec providerów czat AI na Androida.</string>
+    <string name="about_phase_build">%1$s · Build %2$s</string>
+    <string name="version_label">Wersja %1$s</string>
+
+    <string name="history_1">Przykładowa rozmowa · Serwer Debian</string>
+    <string name="history_2">Przykładowa rozmowa · Porównanie modeli</string>
+    <string name="history_3">Przykładowa rozmowa · Projekt aplikacji</string>
+    <string name="history_4">Przykładowa rozmowa · Pomysły i planowanie</string>
+    <string name="history_5">Przykładowa rozmowa · Nowy chat</string>
+
+    <string name="sample_user_1">Możesz mi pomóc zaplanować pierwszy etap?</string>
+    <string name="sample_assistant_1">Oczywiście. Zacznij od małego, weryfikowalnego fundamentu: motyw, nawigacja i jeden ekran czatu.</string>
+    <string name="sample_user_2">Co powinniśmy przetestować najpierw?</string>
+    <string name="sample_assistant_2">Build, testy jednostkowe i zrzuty ekranu w obu motywach.</string>
+</resources>

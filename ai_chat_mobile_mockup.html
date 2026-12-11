@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI Chat — projekt interfejsu</title>
+<style>
+:root{
+  color-scheme:dark; --bg:#10151e; --panel:#171f2c; --panel2:#202c3d;
+  --line:#34445b; --text:#f1f5fb; --muted:#9baac0; --accent:#68aaff;
+  --blue:#3988f5; --blue-soft:#1d3554;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.45 Inter,Roboto,"Segoe UI",sans-serif}
+.app{height:100dvh;max-width:560px;margin:auto;display:flex;flex-direction:column;padding:
+  max(14px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom))}
+header{height:58px;display:flex;align-items:center;justify-content:space-between;flex:none;gap:10px}
+.header-left{display:flex;align-items:center;gap:12px;min-width:0}
+.brand{display:flex;align-items:center;gap:11px;font-size:17px;font-weight:650;letter-spacing:.1px}
+.logo{width:31px;height:31px;border:1px solid #4779b5;border-radius:11px;display:grid;place-items:center;font-size:17px;color:#8fc2ff;background:#172b45}
+.hamburger{width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#dceaff;display:grid;place-items:center;cursor:pointer}
+.hamburger:hover{background:#202e42}
+.hamburger svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.model-wrap{position:relative}
+.model{border:1px solid var(--line);background:#172131;color:var(--text);border-radius:22px;padding:9px 13px;font-size:13px;display:flex;gap:9px;align-items:center}
+.chev{font-size:11px;color:var(--muted)}
+main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto;padding:16px 2px 22px}
+.welcome{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px 12px 50px}
+.spark{font-size:35px;margin-bottom:16px;color:#e5e4de}
+h1{font-size:26px;line-height:1.2;font-weight:600;margin:0 0 9px}
+.sub{color:var(--muted);font-size:14px}
+.suggestions{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin-top:24px}
+.suggestion{border:1px solid #34465e;background:#1a2637;color:#dceaff;border-radius:20px;padding:10px 14px;font-size:13px}
+.messages{display:flex;flex-direction:column;gap:15px}
+.msg{max-width:88%;padding:13px 16px;border-radius:19px;font-size:15px;white-space:pre-wrap}
+.msg.user{align-self:flex-end;background:#30312d;border-bottom-right-radius:6px}
+.msg.ai{align-self:flex-start;background:#1b1c19;border:1px solid #30312c;border-bottom-left-radius:6px}
+.composer{flex:none;border:1px solid #3c526f;background:#171f2b;border-radius:27px;padding:13px 13px 11px;box-shadow:0 8px 30px #0002}
+textarea{width:100%;resize:none;min-height:44px;max-height:130px;border:0;outline:0;background:transparent;color:var(--text);font:16px/1.4 inherit;padding:7px 7px 9px}
+textarea::placeholder{color:#91a1b8}
+.controls{display:flex;align-items:center;gap:8px}
+.iconbtn{width:43px;height:43px;border:0;background:transparent;color:#e2e1db;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.iconbtn:hover{background:#26364b}
+.iconbtn svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.spacer{flex:1}
+.effort-wrap{position:relative}
+.effort{width:auto;padding:0 12px;display:flex;gap:8px;align-items:center;border:1px solid #3c526f;border-radius:22px;height:38px;font-size:12px;color:#d9d8d2}
+.effort .dot{width:7px;height:7px;border-radius:50%;background:#a9aaa2}
+.send{width:43px;height:43px;border-radius:50%;background:#3988f5;color:#ffffff;border:0;display:grid;place-items:center;cursor:pointer}
+.send svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.menu{position:absolute;z-index:5;bottom:calc(100% + 10px);right:0;min-width:190px;background:#202c3d;border:1px solid #405675;border-radius:16px;padding:7px;box-shadow:0 12px 35px #0009}
+.menu[hidden]{display:none}
+.menu button{width:100%;border:0;background:transparent;color:#eee;text-align:left;padding:11px 12px;border-radius:10px;font-size:14px}
+.menu button:hover,.menu button.active{background:#30445f}
+.menu small{display:block;color:#a8a99f;font-size:11px;margin-top:2px}
+.attach{position:relative}
+.file{display:none}
+.note{text-align:center;color:#8192aa;font-size:10px;margin-top:9px}
+
+/* Sidebar */
+.scrim{position:fixed;inset:0;background:#030914a8;z-index:10;opacity:0;visibility:hidden;transition:.22s}
+.scrim.open{opacity:1;visibility:visible}
+.sidebar{position:fixed;z-index:11;inset:0 auto 0 0;width:min(310px,86vw);padding:
+ max(18px,env(safe-area-inset-top)) 15px max(16px,env(safe-area-inset-bottom));
+ background:#151e2b;border-right:1px solid #34465f;display:flex;flex-direction:column;
+ transform:translateX(-102%);transition:transform .24s ease;box-shadow:15px 0 40px #0005}
+.sidebar.open{transform:translateX(0)}
+.side-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.side-title{font-size:15px;font-weight:650;letter-spacing:.2px}
+.close-side{border:0;background:transparent;color:#b9c9de;font-size:25px;width:36px;height:36px;border-radius:10px}
+.new-chat{display:flex;align-items:center;gap:11px;width:100%;padding:13px 14px;border:1px solid #397fce;
+ border-radius:14px;background:#1b3c63;color:#eaf4ff;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+.new-chat b{font-size:21px;font-weight:400;line-height:16px}
+.history-label{margin:27px 9px 10px;color:#8497b1;font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.history{display:flex;flex-direction:column;gap:5px;overflow:auto}
+.history-item{width:100%;border:0;background:transparent;color:#cbd7e7;text-align:left;padding:11px 12px;border-radius:11px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.history-item:hover,.history-item.active{background:#24354b;color:#fff}
+.history-item.active:before{content:"";display:inline-block;width:6px;height:6px;background:#65aaff;border-radius:50%;margin:0 9px 1px 0}
+.side-bottom{margin-top:auto;border-top:1px solid #2d3b50;padding-top:12px}
+.settings-btn{display:flex;align-items:center;gap:12px;width:100%;padding:13px 12px;border:0;border-radius:12px;background:transparent;color:#d5e0ef;text-align:left;font-size:14px;cursor:pointer}
+.settings-btn:hover{background:#24354b}
+.settings-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7}
+
+@media(min-width:600px){.app{border-left:1px solid #242520;border-right:1px solid #242520}}
+</style>
+</head>
+<body>
+<div class="scrim" id="scrim"></div>
+<aside class="sidebar" id="sidebar" aria-label="Menu boczne">
+  <div class="side-top"><div class="side-title">Twoje rozmowy</div><button class="close-side" id="closeSide" aria-label="Zamknij menu">×</button></div>
+  <button class="new-chat" id="newChat"><b>＋</b> Nowy chat</button>
+  <div class="history-label">Ostatnie</div>
+  <nav class="history" id="history">
+    <button class="history-item active">Nowa rozmowa</button>
+    <button class="history-item">Konfiguracja serwera Debian</button>
+    <button class="history-item">Porównanie modeli AI</button>
+    <button class="history-item">Projekt aplikacji Promptly</button>
+    <button class="history-item">Pomysły i planowanie</button>
+  </nav>
+  <div class="side-bottom">
+    <button class="settings-btn" id="settingsBtn">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.6.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.6-.9l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-1.9l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.6-.9l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.6.9l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 1.8Z"/></svg>
+      Ustawienia
+    </button>
+  </div>
+</aside>
+<div class="app">
+  <header>
+    <div class="header-left">
+      <button class="hamburger" id="hamburger" aria-label="Otwórz menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="brand"><div class="logo">✳</div><span>AI Chat</span></div>
+    </div>
+    <div class="model-wrap">
+      <button class="model" id="modelBtn" aria-expanded="false">GPT-6 <span class="chev">▾</span></button>
+      <div class="menu" id="modelMenu" hidden>
+        <button class="active" data-model="GPT-6">GPT-6 <small>Model domyślny</small></button>
+        <button data-model="Claude">Claude <small>Modele Anthropic</small></button>
+        <button data-model="DeepSeek">DeepSeek <small>Modele DeepSeek</small></button>
+        <button data-model="Gemini">Gemini <small>Modele Google</small></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="chat">
+    <section class="welcome" id="welcome">
+      <div class="spark">✳</div>
+      <h1>W czym mogę pomóc?</h1>
+      <div class="sub">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</div>
+      <div class="suggestions">
+        <button class="suggestion">Zbadaj temat</button>
+        <button class="suggestion">Zaplanuj ze mną</button>
+        <button class="suggestion">Pomóż mi napisać kod</button>
+      </div>
+    </section>
+    <div class="messages" id="messages"></div>
+  </main>
+
+  <section>
+    <div class="composer">
+      <textarea id="prompt" rows="1" placeholder="Wiadomość..." aria-label="Wiadomość"></textarea>
+      <div class="controls">
+        <label class="iconbtn attach" title="Dodaj załącznik" aria-label="Dodaj załącznik">
+          <input class="file" id="file" type="file" multiple>
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </label>
+        <div class="spacer"></div>
+        <div class="effort-wrap">
+          <button class="iconbtn effort" id="effortBtn" aria-expanded="false" title="Wysiłek modelu">
+            <span class="dot"></span><span id="effortLabel">Średni</span><span class="chev">▾</span>
+          </button>
+          <div class="menu" id="effortMenu" hidden>
+            <button data-effort="Niski">Niski <small>Szybciej, krótsze rozumowanie</small></button>
+            <button class="active" data-effort="Średni">Średni <small>Dobry balans jakości i szybkości</small></button>
+            <button data-effort="Wysoki">Wysoki <small>Dokładniejsza analiza</small></button>
+          </div>
+        </div>
+        <button class="send" id="send" title="Wyślij" aria-label="Wyślij">
+          <svg viewBox="0 0 24 24"><path d="M5 12 19 5l-4 14-3-6-7-1Z"/><path d="m12 13 7-8"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="note" id="fileNote">AI może popełniać błędy. Sprawdzaj ważne informacje.</div>
+  </section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function toggle(menu,btn){const opening=menu.hidden;document.querySelectorAll('.menu').forEach(m=>m.hidden=true);menu.hidden=!opening;btn.setAttribute('aria-expanded',String(opening))}
+$('modelBtn').onclick=()=>toggle($('modelMenu'),$('modelBtn'));
+$('effortBtn').onclick=()=>toggle($('effortMenu'),$('effortBtn'));
+$('modelMenu').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  $('modelBtn').innerHTML=b.dataset.model+' <span class="chev">▾</span>';
+  $('modelMenu').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+  $('modelMenu').hidden=true;$('modelBtn').setAttribute('aria-expanded','false');
+});
+$('effortMenu').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  $('effortLabel').textContent=b.dataset.effort;
+  $('effortMenu').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+  $('effortMenu').hidden=true;$('effortBtn').setAttribute('aria-expanded','false');
+});
+function send(){
+ const input=$('prompt'),value=input.value.trim();if(!value)return;
+ $('welcome').style.display='none';
+ const bubble=document.createElement('div');bubble.className='msg user';bubble.textContent=value;$('messages').appendChild(bubble);
+ input.value='';input.style.height='44px';
+ const reply=document.createElement('div');reply.className='msg ai';
+ reply.textContent='To jest podgląd interfejsu — w tej makiecie nie jest jeszcze podłączony model AI.';
+ $('messages').appendChild(reply);$('chat').scrollTop=$('chat').scrollHeight;
+}
+$('send').onclick=send;
+$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
+$('prompt').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,130)+'px'});
+document.querySelectorAll('.suggestion').forEach(b=>b.onclick=()=>{$('prompt').value=b.textContent;$('prompt').focus()});
+$('file').onchange=e=>{$('fileNote').textContent=e.target.files.length?Array.from(e.target.files).map(f=>f.name).join(', '):'AI może popełniać błędy. Sprawdzaj ważne informacje.'};
+document.addEventListener('click',e=>{if(!e.target.closest('.model-wrap'))$('modelMenu').hidden=true;if(!e.target.closest('.effort-wrap'))$('effortMenu').hidden=true});
+function openSidebar(open){
+  $('sidebar').classList.toggle('open',open);$('scrim').classList.toggle('open',open);
+  $('hamburger').setAttribute('aria-expanded',String(open));
+}
+$('hamburger').onclick=()=>openSidebar(true);
+$('closeSide').onclick=()=>openSidebar(false);
+$('scrim').onclick=()=>openSidebar(false);
+$('newChat').onclick=()=>{
+  $('messages').innerHTML='';$('welcome').style.display='flex';$('prompt').value='';
+  $('prompt').focus();openSidebar(false);
+  $('history').querySelectorAll('.history-item').forEach((b,i)=>b.classList.toggle('active',i===0));
+};
+$('history').querySelectorAll('.history-item').forEach(b=>b.onclick=()=>{
+  $('history').querySelectorAll('.history-item').forEach(x=>x.classList.toggle('active',x===b));
+  openSidebar(false);
+});
+$('settingsBtn').onclick=()=>{openSidebar(false);alert('Ustawienia — miejsce na konfigurację aplikacji.')};
+</script>
+</body>
+</html>
