@@ -1,12 +1,24 @@
 package bartku.promptly.mobile.feature.chat
 
+import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.data.settings.ModelSelection
 
 enum class ChatRole {
     USER,
     ASSISTANT,
 }
+
+data class UiAttachment(
+    val id: String,
+    val kind: AttachmentKind,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val imageBytes: ByteArray? = null,
+    val text: String? = null,
+)
 
 data class ModelChoice(
     val providerId: String,
@@ -18,17 +30,18 @@ data class ModelChoice(
 )
 
 data class UiMessage(
-    val id: Long,
+    val id: String,
     val role: ChatRole,
     val text: String = "",
+    val attachments: List<UiAttachment> = emptyList(),
     val isStreaming: Boolean = false,
     val isStopped: Boolean = false,
     val errorText: String? = null,
 )
 
 data class ChatUiState(
-    val history: List<String> = emptyList(),
-    val selectedHistoryIndex: Int? = null,
+    val history: List<ConversationSummary> = emptyList(),
+    val selectedConversationId: String? = null,
     val messages: List<UiMessage> = emptyList(),
     val draft: String = "",
     val isGenerating: Boolean = false,
@@ -40,4 +53,7 @@ data class ChatUiState(
     val modelProviderLabel: String? = "Promptly Demo",
     val activeSelection: ModelSelection = ModelSelection(),
     val modelChoices: List<ModelChoice> = emptyList(),
+    val pendingAttachments: List<UiAttachment> = emptyList(),
+    val isPreparingAttachments: Boolean = false,
+    val attachmentError: String? = null,
 )

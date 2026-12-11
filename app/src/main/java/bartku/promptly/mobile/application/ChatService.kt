@@ -4,6 +4,7 @@ import bartku.promptly.mobile.core.domain.Capability
 import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
+import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -41,6 +42,18 @@ class ChatService(
         }
         if (adapter.descriptor.authMethods.isNotEmpty() && credentials == null) {
             emit(ChatStreamEvent.Failed(ProviderFailure.AuthInvalid))
+            return@flow
+        }
+
+        val hasImages = messages.any { message ->
+            message.parts.any { it is ContentPart.Image }
+        }
+        if (hasImages && model.support(Capability.VISION) != Support.SUPPORTED) {
+            emit(
+                ChatStreamEvent.Failed(
+                    ProviderFailure.UnsupportedCapability(Capability.VISION),
+                ),
+            )
             return@flow
         }
 

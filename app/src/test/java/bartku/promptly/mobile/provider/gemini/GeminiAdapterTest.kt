@@ -205,26 +205,30 @@ class GeminiAdapterTest {
     }
 
     @Test
-    fun attachmentIsRejectedWithoutSendingRequest() = runTest {
-        val events = adapter.stream(
+    fun imageIsSentAsInlineData() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
             request(
                 messages = listOf(
                     ChatMessage(
                         DomainChatRole.USER,
-                        listOf(ContentPart.Image("file:///tmp/a.png", "image/png")),
+                        listOf(ContentPart.Image(byteArrayOf(1, 2, 3), "image/png")),
                     ),
                 ),
             ),
             credentials,
         ).toList()
 
-        assertEquals(
-            ChatStreamEvent.Failed(
-                ProviderFailure.UnsupportedCapability(Capability.VISION),
-            ),
-            events.single(),
-        )
-        assertEquals(0, server.requestCount)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"inlineData\""))
+        assertTrue(body.contains("\"mimeType\":\"image/png\""))
+        assertTrue(body.contains("\"data\":\"AQID\""))
     }
 
     @Test

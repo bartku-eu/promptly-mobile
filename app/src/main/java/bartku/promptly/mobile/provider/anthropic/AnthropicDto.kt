@@ -54,7 +54,7 @@ internal data class AnthropicRequest(
 @Serializable
 internal data class AnthropicMessage(
     val role: String,
-    val content: String,
+    val content: kotlinx.serialization.json.JsonElement,
 )
 
 @Serializable

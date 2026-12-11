@@ -8,12 +8,13 @@ A provider-neutral AI chat application for Android. One conversation
 experience across independent AI providers, with provider-specific behaviour
 isolated behind adapters.
 
-**Status:** Pre-Alpha. The application shell, provider-neutral core and all five
-planned providers are in place. OpenRouter, OpenAI, Anthropic, Gemini and
-OpenCode support API-key accounts, model discovery, streaming chat, stop,
-normalized errors and reasoning-effort mapping where the provider exposes it.
-A development mock provider remains available for deterministic testing.
-Attachments and persistent history are the next stages.
+**Status:** Pre-Alpha. The application shell, provider-neutral core, all five
+planned providers, attachments and persistent local history are implemented.
+Supported attachment paths are images (JPEG/PNG/WebP), plain-text files and
+PDFs extracted locally to text. Conversations, messages, attachment metadata
+and image files are stored on the device; rename, delete and clear-local-data
+actions are available. A development mock provider remains for deterministic
+testing. Live provider verification is still owner-gated.
 
 ## Development
 

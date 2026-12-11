@@ -17,6 +17,7 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import java.io.IOException
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -26,6 +27,11 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -119,16 +125,11 @@ class OpenRouterAdapter(
 
             val unsupportedPart = request.messages
                 .flatMap { it.parts }
-                .firstOrNull { it !is ContentPart.Text }
+                .firstOrNull { it is ContentPart.File }
             if (unsupportedPart != null) {
-                val capability = when (unsupportedPart) {
-                    is ContentPart.Image -> Capability.VISION
-                    is ContentPart.File -> Capability.FILES
-                    else -> Capability.FILES
-                }
                 emit(
                     ChatStreamEvent.Failed(
-                        ProviderFailure.UnsupportedCapability(capability),
+                        ProviderFailure.UnsupportedCapability(Capability.FILES),
                     ),
                 )
                 return@flow
@@ -138,12 +139,13 @@ class OpenRouterAdapter(
                 val text = message.parts
                     .filterIsInstance<ContentPart.Text>()
                     .joinToString("\n") { it.text }
-                if (text.isBlank()) {
+                val images = message.parts.filterIsInstance<ContentPart.Image>()
+                if (text.isBlank() && images.isEmpty()) {
                     null
                 } else {
                     ChatMessageBody(
                         role = message.role.name.lowercase(),
-                        content = text,
+                        content = contentFor(text, images),
                     )
                 }
             }
@@ -265,6 +267,40 @@ class OpenRouterAdapter(
         (credentials as? ProviderCredentials.ApiKey)?.key
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+
+    private fun contentFor(
+        text: String,
+        images: List<ContentPart.Image>,
+    ): JsonElement {
+        if (images.isEmpty()) return JsonPrimitive(text)
+        return buildJsonArray {
+            if (text.isNotBlank()) {
+                add(
+                    buildJsonObject {
+                        put("type", "text")
+                        put("text", text)
+                    },
+                )
+            }
+            images.forEach { image ->
+                add(
+                    buildJsonObject {
+                        put("type", "image_url")
+                        put(
+                            "image_url",
+                            buildJsonObject {
+                                put(
+                                    "url",
+                                    "data:${image.mimeType};base64," +
+                                        Base64.getEncoder().encodeToString(image.bytes),
+                                )
+                            },
+                        )
+                    },
+                )
+            }
+        }
+    }
 
     private fun errorFor(response: Response, modelId: String? = null): ProviderFailure {
         val retryAfter = response.header("Retry-After")?.toLongOrNull()

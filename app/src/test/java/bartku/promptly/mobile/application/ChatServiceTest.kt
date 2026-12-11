@@ -7,6 +7,7 @@ import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
+import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
@@ -138,6 +139,30 @@ class ChatServiceTest {
         ).toList()
 
         assertEquals("high", adapter.lastRequest?.providerEffort)
+    }
+
+    @Test
+    fun rejectsImagesForModelWithoutVision() = runTest {
+        val imageMessages = listOf(
+            ChatMessage(
+                DomainChatRole.USER,
+                listOf(ContentPart.Image(byteArrayOf(1, 2, 3), "image/png")),
+            ),
+        )
+        val events = service.stream(
+            selection = ModelSelection("recording", "model-1", "account"),
+            model = model(Support.SUPPORTED),
+            messages = imageMessages,
+            effort = EffortLevel.MEDIUM,
+        ).toList()
+
+        assertEquals(
+            ChatStreamEvent.Failed(
+                ProviderFailure.UnsupportedCapability(Capability.VISION),
+            ),
+            events.single(),
+        )
+        assertNull(adapter.lastRequest)
     }
 
     @Test

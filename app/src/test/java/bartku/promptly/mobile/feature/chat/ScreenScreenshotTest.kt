@@ -1,6 +1,9 @@
 package bartku.promptly.mobile.feature.chat
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +27,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import bartku.promptly.mobile.BuildConfig
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ModelSelection
@@ -52,35 +57,63 @@ class ScreenScreenshotTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun sampleHistory(): List<String> = listOf(
-        R.string.history_1,
-        R.string.history_2,
-        R.string.history_3,
-        R.string.history_4,
-        R.string.history_5,
-    ).map(context::getString)
+    private fun samplePng(): ByteArray {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(57, 136, 245))
+        val output = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        bitmap.recycle()
+        return output.toByteArray()
+    }
+
+    private fun sampleAttachments(): List<UiAttachment> = listOf(
+        UiAttachment(
+            id = "1",
+            kind = AttachmentKind.IMAGE,
+            displayName = "screen.png",
+            mimeType = "image/png",
+            sizeBytes = 512,
+            imageBytes = samplePng(),
+        ),
+        UiAttachment(
+            id = "2",
+            kind = AttachmentKind.DOCUMENT,
+            displayName = "notes.md",
+            mimeType = "text/markdown",
+            sizeBytes = 128,
+            text = "# Notes",
+        ),
+    )
+
+    private fun sampleHistory(): List<ConversationSummary> = listOf(
+        ConversationSummary("history-1", context.getString(R.string.history_1), 1L),
+        ConversationSummary("history-2", context.getString(R.string.history_2), 2L),
+        ConversationSummary("history-3", context.getString(R.string.history_3), 3L),
+        ConversationSummary("history-4", context.getString(R.string.history_4), 4L),
+        ConversationSummary("history-5", context.getString(R.string.history_5), 5L),
+    )
 
     private fun conversationState(): ChatUiState = ChatUiState(
         history = sampleHistory(),
-        selectedHistoryIndex = 0,
+        selectedConversationId = "history-1",
         messages = listOf(
             UiMessage(
-                id = 1,
+                id = "1",
                 role = ChatRole.USER,
                 text = context.getString(R.string.sample_user_1),
             ),
             UiMessage(
-                id = 2,
+                id = "2",
                 role = ChatRole.ASSISTANT,
                 text = context.getString(R.string.sample_assistant_1),
             ),
             UiMessage(
-                id = 3,
+                id = "3",
                 role = ChatRole.USER,
                 text = context.getString(R.string.sample_user_2),
             ),
             UiMessage(
-                id = 4,
+                id = "4",
                 role = ChatRole.ASSISTANT,
                 text = context.getString(R.string.sample_assistant_2),
             ),
@@ -333,12 +366,12 @@ class ScreenScreenshotTest {
                     modelProviderLabel = "Development mock",
                     messages = listOf(
                         UiMessage(
-                            id = 1,
+                            id = "1",
                             role = ChatRole.USER,
                             text = context.getString(R.string.sample_user_1),
                         ),
                         UiMessage(
-                            id = 2,
+                            id = "2",
                             role = ChatRole.ASSISTANT,
                             errorText = context.getString(R.string.error_auth_invalid),
                         ),
@@ -538,6 +571,45 @@ class ScreenScreenshotTest {
     fun settingsConnectedLight() {
         capture("settings-connected-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT, connected = true))
+        }
+    }
+
+    @Test
+    fun pendingAttachmentsDark() {
+        capture("chat-attachments-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    draft = "Analyze the screenshot and notes",
+                    pendingAttachments = sampleAttachments(),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun messageAttachmentsLight() {
+        capture("chat-message-attachments-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Analyze the screenshot and notes",
+                            attachments = sampleAttachments(),
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            text = context.getString(R.string.sample_assistant_1),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 

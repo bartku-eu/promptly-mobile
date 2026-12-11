@@ -4,11 +4,10 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import bartku.promptly.mobile.R
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,12 +22,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ChatViewModelTest {
-    private val dispatcher = StandardTestDispatcher()
     private lateinit var application: Application
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(dispatcher)
+        Dispatchers.setMain(Dispatchers.Unconfined)
         application = ApplicationProvider.getApplicationContext()
     }
 
@@ -37,8 +35,16 @@ class ChatViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private suspend fun awaitIdle(viewModel: ChatViewModel) {
+        withTimeout(10_000) {
+            while (viewModel.state.value.isGenerating) {
+                delay(10)
+            }
+        }
+    }
+
     @Test
-    fun sendAppendsUserAndCompletedAssistantMessage() = runTest(dispatcher) {
+    fun sendAppendsUserAndCompletedAssistantMessage() = runBlocking {
         val viewModel = ChatViewModel(application)
 
         viewModel.onDraftChange("Hello")
@@ -49,7 +55,7 @@ class ChatViewModelTest {
         assertEquals(ChatRole.USER, initial.messages.first().role)
         assertTrue(initial.isGenerating)
 
-        advanceUntilIdle()
+        awaitIdle(viewModel)
 
         val completed = viewModel.state.value
         assertFalse(completed.isGenerating)
@@ -58,12 +64,16 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun stopKeepsPartialReplyAndEndsGeneration() = runTest(dispatcher) {
+    fun stopKeepsPartialReplyAndEndsGeneration() = runBlocking {
         val viewModel = ChatViewModel(application)
 
         viewModel.onDraftChange("Hello")
         viewModel.onSend()
-        advanceTimeBy(40)
+        withTimeout(10_000) {
+            while (viewModel.state.value.messages.lastOrNull()?.text.isNullOrEmpty()) {
+                delay(10)
+            }
+        }
         viewModel.onStop()
 
         val state = viewModel.state.value
@@ -75,12 +85,12 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun newChatClearsMessagesAndDraft() = runTest(dispatcher) {
+    fun newChatClearsMessagesAndDraft() = runBlocking {
         val viewModel = ChatViewModel(application)
 
         viewModel.onDraftChange("Draft")
         viewModel.onSend()
-        advanceUntilIdle()
+        awaitIdle(viewModel)
         viewModel.onNewChat()
 
         val state = viewModel.state.value

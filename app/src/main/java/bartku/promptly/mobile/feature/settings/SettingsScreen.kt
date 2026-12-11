@@ -87,9 +87,11 @@ fun SettingsScreen(
     onDisconnectAccount: (String) -> Unit = {},
     onRefreshModels: () -> Unit = {},
     onClearFeedback: () -> Unit = {},
+    onClearLocalData: () -> Unit = {},
 ) {
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showClearDataDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -362,16 +364,11 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = {}, enabled = false) {
-                                Text(text = stringResource(R.string.clear_local_data))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.coming_soon),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        TextButton(
+                            onClick = { showClearDataDialog = true },
+                            enabled = !state.busy,
+                        ) {
+                            Text(text = stringResource(R.string.clear_local_data))
                         }
                     }
                 }
@@ -458,6 +455,32 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingDisconnectId = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showClearDataDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDataDialog = false },
+            title = { Text(stringResource(R.string.clear_local_data_title)) },
+            text = { Text(stringResource(R.string.clear_local_data_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onClearLocalData()
+                        showClearDataDialog = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.clear_local_data_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDataDialog = false }) {
                     Text(stringResource(R.string.cancel))
                 }
             },

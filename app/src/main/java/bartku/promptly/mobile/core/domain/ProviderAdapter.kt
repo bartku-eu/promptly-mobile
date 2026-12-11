@@ -11,9 +11,9 @@ enum class DomainChatRole {
 sealed interface ContentPart {
     data class Text(val text: String) : ContentPart
     data class Image(
-        val localUri: String,
+        val bytes: ByteArray,
         val mimeType: String,
-        val description: String? = null,
+        val displayName: String? = null,
     ) : ContentPart
     data class File(
         val localUri: String,

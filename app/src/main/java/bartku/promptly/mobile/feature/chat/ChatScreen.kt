@@ -1,7 +1,12 @@
 package bartku.promptly.mobile.feature.chat
 
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,15 +44,20 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -82,15 +92,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.application.attachment.AttachmentKind
+import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.ui.common.descriptionRes
@@ -113,9 +129,13 @@ fun ChatRoute(
         onSuggestionSelected = viewModel::onSuggestionSelected,
         onNewChat = viewModel::onNewChat,
         onSelectConversation = viewModel::onSelectConversation,
+        onRenameConversation = viewModel::onRenameConversation,
+        onDeleteConversation = viewModel::onDeleteConversation,
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onModelSelected = viewModel::onModelSelected,
+        onAttachmentsPicked = viewModel::onAttachmentsPicked,
+        onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
     )
 }
@@ -129,10 +149,14 @@ fun ChatScreen(
     onStop: () -> Unit = {},
     onSuggestionSelected: (String) -> Unit = {},
     onNewChat: () -> Unit = {},
-    onSelectConversation: (Int) -> Unit = {},
+    onSelectConversation: (String) -> Unit = {},
+    onRenameConversation: (String, String) -> Unit = { _, _ -> },
+    onDeleteConversation: (String) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onModelSelected: (ModelChoice) -> Unit = {},
+    onAttachmentsPicked: (List<Uri>) -> Unit = {},
+    onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     drawerInitiallyOpen: Boolean = false,
     modifier: Modifier = Modifier,
@@ -143,7 +167,11 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
-    val attachmentsSoon = stringResource(R.string.attachments_soon)
+    val attachmentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) onAttachmentsPicked(uris)
+    }
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
@@ -161,15 +189,17 @@ fun ChatScreen(
         drawerContent = {
             DrawerContent(
                 history = state.history,
-                selectedIndex = state.selectedHistoryIndex,
+                selectedId = state.selectedConversationId,
                 onNewChat = {
                     onNewChat()
                     scope.launch { drawerState.close() }
                 },
-                onSelect = { index ->
-                    onSelectConversation(index)
+                onSelect = { id ->
+                    onSelectConversation(id)
                     scope.launch { drawerState.close() }
                 },
+                onRename = onRenameConversation,
+                onDelete = onDeleteConversation,
                 onSettings = {
                     scope.launch { drawerState.close() }
                     onOpenSettings()
@@ -216,12 +246,16 @@ fun ChatScreen(
                     effort = state.effort,
                     effortSupported = state.effortSupported,
                     supportedEfforts = state.supportedEfforts,
+                    pendingAttachments = state.pendingAttachments,
+                    isPreparingAttachments = state.isPreparingAttachments,
+                    attachmentError = state.attachmentError,
                     onDraftChange = onDraftChange,
                     onSend = onSend,
                     onStop = onStop,
                     onEffortChange = onEffortChange,
+                    onRemoveAttachment = onRemoveAttachment,
                     onAttach = {
-                        scope.launch { snackbarHostState.showSnackbar(attachmentsSoon) }
+                        attachmentLauncher.launch(arrayOf("*/*"))
                     },
                 )
             }
@@ -437,6 +471,12 @@ private fun MessageBubble(message: UiMessage) {
                 },
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                    if (message.attachments.isNotEmpty()) {
+                        MessageAttachmentRow(message.attachments)
+                        if (message.text.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
                     if (message.text.isNotEmpty()) {
                         SelectionContainer {
                             Text(
@@ -510,6 +550,151 @@ private fun TypingDots() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PendingAttachmentRow(
+    attachments: List<UiAttachment>,
+    onRemove: (String) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        attachments.forEach { attachment ->
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AttachmentThumbnail(attachment, size = 40.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = attachment.displayName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 130.dp),
+                    )
+                    IconButton(
+                        onClick = { onRemove(attachment.id) },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.attachment_remove),
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MessageAttachmentRow(attachments: List<UiAttachment>) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        attachments.forEach { attachment ->
+            if (attachment.kind == AttachmentKind.IMAGE && attachment.imageBytes != null) {
+                val bitmap = remember(attachment.id) {
+                    decodeAttachmentBitmap(attachment.imageBytes)
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = stringResource(R.string.attachment_image),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .width(110.dp)
+                            .height(82.dp)
+                            .clip(RoundedCornerShape(10.dp)),
+                    )
+                } else {
+                    DocumentAttachmentChip(attachment.displayName)
+                }
+            } else {
+                DocumentAttachmentChip(attachment.displayName)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentAttachmentChip(displayName: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Description,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = displayName,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttachmentThumbnail(attachment: UiAttachment, size: Dp) {
+    if (attachment.kind == AttachmentKind.IMAGE && attachment.imageBytes != null) {
+        val bitmap = remember(attachment.id) {
+            decodeAttachmentBitmap(attachment.imageBytes)
+        }
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = stringResource(R.string.attachment_image),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(size)
+                    .clip(RoundedCornerShape(7.dp)),
+            )
+            return
+        }
+    }
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Description,
+            contentDescription = stringResource(R.string.attachment_document),
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun decodeAttachmentBitmap(bytes: ByteArray?): ImageBitmap? = runCatching {
+    bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size).asImageBitmap() }
+}.getOrNull()
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Composer(
     draft: String,
@@ -517,10 +702,14 @@ private fun Composer(
     effort: EffortLevel,
     effortSupported: Boolean,
     supportedEfforts: Set<EffortLevel>?,
+    pendingAttachments: List<UiAttachment>,
+    isPreparingAttachments: Boolean,
+    attachmentError: String?,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
     onEffortChange: (EffortLevel) -> Unit,
+    onRemoveAttachment: (String) -> Unit,
     onAttach: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -530,6 +719,29 @@ private fun Composer(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp)) {
+                if (isPreparingAttachments) {
+                    Text(
+                        text = stringResource(R.string.attachment_preparing),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (pendingAttachments.isNotEmpty()) {
+                    PendingAttachmentRow(
+                        attachments = pendingAttachments,
+                        onRemove = onRemoveAttachment,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (attachmentError != null) {
+                    Text(
+                        text = attachmentError,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
                 BasicTextField(
                     value = draft,
                     onValueChange = onDraftChange,
@@ -769,13 +981,19 @@ private fun SendButton(
 
 @Composable
 private fun DrawerContent(
-    history: List<String>,
-    selectedIndex: Int?,
+    history: List<ConversationSummary>,
+    selectedId: String?,
     onNewChat: () -> Unit,
-    onSelect: (Int) -> Unit,
+    onSelect: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
+    var menuForId by remember { mutableStateOf<String?>(null) }
+    var renameTarget by remember { mutableStateOf<ConversationSummary?>(null) }
+    var deleteTarget by remember { mutableStateOf<ConversationSummary?>(null) }
+
     ModalDrawerSheet(
         modifier = Modifier.width(310.dp),
         drawerShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp),
@@ -801,11 +1019,6 @@ private fun DrawerContent(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        text = stringResource(R.string.brand_tagline),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
                 IconButton(onClick = onClose) {
                     Icon(
@@ -830,18 +1043,60 @@ private fun DrawerContent(
                     .weight(1f)
                     .verticalScroll(rememberScrollState()),
             ) {
-                history.forEachIndexed { index, title ->
-                    HistoryRow(
-                        title = title,
-                        selected = selectedIndex == index,
-                        onClick = { onSelect(index) },
+                if (history.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.history_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
                     )
+                }
+                history.forEach { item ->
+                    Box {
+                        HistoryRow(
+                            title = item.title,
+                            selected = selectedId == item.id,
+                            onClick = { onSelect(item.id) },
+                            onMenu = { menuForId = item.id },
+                        )
+                        DropdownMenu(
+                            expanded = menuForId == item.id,
+                            onDismissRequest = { menuForId = null },
+                            modifier = Modifier.width(200.dp),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.rename)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuForId = null
+                                    renameTarget = item
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.delete)) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Delete,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    menuForId = null
+                                    deleteTarget = item
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -855,6 +1110,79 @@ private fun DrawerContent(
             }
         }
     }
+
+    renameTarget?.let { target ->
+        RenameConversationDialog(
+            target = target,
+            onDismiss = { renameTarget = null },
+            onRename = { title ->
+                onRename(target.id, title)
+                renameTarget = null
+            },
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.delete_conversation)) },
+            text = { Text(stringResource(R.string.delete_conversation_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDelete(target.id)
+                        deleteTarget = null
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun RenameConversationDialog(
+    target: ConversationSummary,
+    onDismiss: () -> Unit,
+    onRename: (String) -> Unit,
+) {
+    var title by rememberSaveable(target.id) { mutableStateOf(target.title) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_conversation)) },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text(stringResource(R.string.conversation_title)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onRename(title) },
+                enabled = title.isNotBlank(),
+            ) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -881,6 +1209,7 @@ private fun HistoryRow(
     title: String,
     selected: Boolean,
     onClick: () -> Unit,
+    onMenu: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -891,7 +1220,7 @@ private fun HistoryRow(
                 if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selected) {
@@ -912,7 +1241,19 @@ private fun HistoryRow(
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        IconButton(
+            onClick = onMenu,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(R.string.more_options),
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

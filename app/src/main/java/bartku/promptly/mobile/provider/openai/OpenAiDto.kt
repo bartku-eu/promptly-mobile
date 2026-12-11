@@ -39,7 +39,7 @@ internal data class OpenAiChatRequest(
 @Serializable
 internal data class OpenAiMessage(
     val role: String,
-    val content: String,
+    val content: kotlinx.serialization.json.JsonElement,
 )
 
 @Serializable

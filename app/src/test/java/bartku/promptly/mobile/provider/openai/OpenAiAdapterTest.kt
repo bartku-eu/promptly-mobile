@@ -195,19 +195,22 @@ class OpenAiAdapterTest {
     }
 
     @Test
-    fun attachmentIsRejectedWithoutSendingRequest() = runTest {
-        val events = adapter.stream(
-            request(parts = listOf(ContentPart.Image("file:///tmp/a.png", "image/png"))),
+    fun imageIsSentAsOpenAiDataUrl() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
+            request(parts = listOf(ContentPart.Image(byteArrayOf(1, 2, 3), "image/png"))),
             credentials,
         ).toList()
 
-        assertEquals(
-            ChatStreamEvent.Failed(
-                ProviderFailure.UnsupportedCapability(Capability.VISION),
-            ),
-            events.single(),
-        )
-        assertEquals(0, server.requestCount)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"image_url\""))
+        assertTrue(body.contains("data:image/png;base64,AQID"))
     }
 
     @Test

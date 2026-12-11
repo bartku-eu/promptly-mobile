@@ -9,6 +9,15 @@
     <string name="settings">Ustawienia</string>
     <string name="new_chat">Nowy chat</string>
     <string name="your_conversations">Twoje rozmowy</string>
+    <string name="history_empty">Nie masz jeszcze rozmów.</string>
+    <string name="more_options">Więcej opcji</string>
+    <string name="rename">Zmień nazwę</string>
+    <string name="rename_conversation">Zmień nazwę rozmowy</string>
+    <string name="conversation_title">Nazwa rozmowy</string>
+    <string name="save">Zapisz</string>
+    <string name="delete">Usuń</string>
+    <string name="delete_conversation">Usunąć rozmowę?</string>
+    <string name="delete_conversation_body">Spowoduje to usunięcie rozmowy i jej lokalnych załączników z tego urządzenia.</string>
     <string name="recent">Ostatnie</string>
 
     <string name="welcome_title">W czym mogę pomóc?</string>
@@ -30,6 +39,21 @@
     <string name="stopped">Zatrzymano</string>
     <string name="disclaimer">AI może popełniać błędy. Sprawdzaj ważne informacje.</string>
     <string name="attachments_soon">Załączniki pojawią się w kolejnym etapie.</string>
+    <string name="attachment_remove">Usuń załącznik</string>
+    <string name="attachment_image">Obraz</string>
+    <string name="attachment_document">Dokument</string>
+    <string name="attachment_preparing">Przygotowuję załączniki…</string>
+    <string name="attachment_error_unsupported">Nieobsługiwany typ pliku. Użyj obrazów, plików tekstowych lub PDF.</string>
+    <string name="attachment_error_too_large">Ten plik jest zbyt duży.</string>
+    <string name="attachment_error_unreadable">Nie udało się odczytać tego pliku.</string>
+    <string name="attachment_error_pdf_encrypted">Zaszyfrowane pliki PDF nie są obsługiwane.</string>
+    <string name="attachment_error_pdf_no_text">Ten PDF nie zawiera tekstu do wyciągnięcia. Może być skanem.</string>
+    <string name="attachment_error_pdf_pages">Ten PDF ma zbyt wiele stron (maksymalnie %1$d).</string>
+    <string name="attachment_error_text_too_long">Wyciągnięty tekst jest zbyt długi.</string>
+    <string name="attachment_error_too_many_images">Możesz dodać maksymalnie 4 obrazy.</string>
+    <string name="attachment_error_too_many_documents">Możesz dodać maksymalnie 4 dokumenty.</string>
+    <string name="attachment_error_too_many">Możesz dodać maksymalnie 6 plików.</string>
+    <string name="attachment_model_no_vision">Wybrany model nie obsługuje obrazów. Usuń je lub wybierz model z obsługą obrazów.</string>
     <string name="mock_reply">To jest odpowiedź demonstracyjna. Żaden provider AI nie jest jeszcze połączony, więc ten tekst powstaje lokalnie, aby pokazać układ rozmowy.</string>
 
     <string name="settings_title">Ustawienia</string>
@@ -59,6 +83,10 @@
     <string name="section_privacy">Prywatność i dane</string>
     <string name="privacy_local_body">Rozmowy są przechowywane wyłącznie na tym urządzeniu.</string>
     <string name="clear_local_data">Wyczyść dane lokalne</string>
+    <string name="clear_local_data_title">Wyczyścić dane lokalne?</string>
+    <string name="clear_local_data_body">Spowoduje to usunięcie wszystkich rozmów i lokalnych załączników. Połączone konta i ustawienia pozostaną.</string>
+    <string name="clear_local_data_confirm">Wyczyść</string>
+    <string name="local_data_cleared">Rozmowy i załączniki zostały usunięte.</string>
     <string name="coming_soon">Wkrótce</string>
     <string name="section_about">O programie</string>
     <string name="about_body">Neutralny wobec providerów czat AI na Androida.</string>

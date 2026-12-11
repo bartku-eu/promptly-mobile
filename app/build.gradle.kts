@@ -93,6 +93,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.pdfbox.android)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -20,8 +20,33 @@ class DatabaseMigrationTest {
     )
 
     @Test
-    fun migratesVersionOneToVersionTwo() {
-        val databaseName = "promptly-migration-test.db"
+    fun migratesVersionTwoToVersionThree() {
+        val databaseName = "promptly-migration-2-3.db"
+        helper.createDatabase(databaseName, 2).close()
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            3,
+            true,
+            PromptlyDatabase.MIGRATION_2_3,
+        ).use { database ->
+            database.query("SELECT COUNT(*) FROM conversations").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) == 0)
+            }
+            database.query("SELECT COUNT(*) FROM messages").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) == 0)
+            }
+            database.query("SELECT COUNT(*) FROM attachments").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) == 0)
+            }
+        }
+    }
+
+    @Test
+    fun migratesVersionOneToVersionTwo() {        val databaseName = "promptly-migration-test.db"
         helper.createDatabase(databaseName, 1).apply {
             execSQL(
                 """

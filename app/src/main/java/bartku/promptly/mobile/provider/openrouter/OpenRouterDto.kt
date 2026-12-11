@@ -70,7 +70,7 @@ internal data class ChatRequestBody(
 @Serializable
 internal data class ChatMessageBody(
     val role: String,
-    val content: String,
+    val content: kotlinx.serialization.json.JsonElement,
 )
 
 @Serializable

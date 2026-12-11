@@ -91,7 +91,7 @@ internal data class OpenCodeChatRequest(
 @Serializable
 internal data class OpenCodeMessage(
     val role: String,
-    val content: String,
+    val content: kotlinx.serialization.json.JsonElement,
 )
 
 @Serializable

@@ -43,6 +43,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val accountRepository: AccountRepository = container.accountRepository
     private val modelCatalogue: ModelCatalogueRepository = container.modelCatalogueRepository
     private val settingsRepository: SettingsRepository = container.settingsRepository
+    private val conversationRepository = container.conversationRepository
     private val registry: ProviderRegistry = container.providerRegistry
     private val failureFormatter = ProviderFailureFormatter(application)
 
@@ -271,6 +272,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun clearFeedback() {
         _state.update { it.copy(feedback = null) }
+    }
+
+    fun clearLocalData() {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, feedback = null) }
+        viewModelScope.launch {
+            try {
+                conversationRepository.clearAll()
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(R.string.local_data_cleared),
+                        feedbackIsError = false,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(R.string.error_unknown),
+                        feedbackIsError = true,
+                    )
+                }
+            }
+        }
     }
 
     private fun publish() {

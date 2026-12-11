@@ -3,9 +3,12 @@ package bartku.promptly.mobile
 import android.content.Context
 import androidx.room.Room
 import bartku.promptly.mobile.application.ChatService
+import bartku.promptly.mobile.application.attachment.AttachmentProcessor
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.network.HttpClients
 import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.conversation.AttachmentStore
+import bartku.promptly.mobile.data.conversation.ConversationRepository
 import bartku.promptly.mobile.data.db.PromptlyDatabase
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.security.AndroidKeystoreCipher
@@ -29,7 +32,10 @@ class AppContainer(context: Context) {
         PromptlyDatabase::class.java,
         "promptly.db",
     )
-        .addMigrations(PromptlyDatabase.MIGRATION_1_2)
+        .addMigrations(
+            PromptlyDatabase.MIGRATION_1_2,
+            PromptlyDatabase.MIGRATION_2_3,
+        )
         .build()
 
     private val secretStore = FileSecretStore(
@@ -38,6 +44,12 @@ class AppContainer(context: Context) {
     )
 
     val settingsRepository = SettingsRepository(appContext)
+    val attachmentProcessor = AttachmentProcessor(appContext)
+    val attachmentStore = AttachmentStore(File(appContext.filesDir, "attachments"))
+    val conversationRepository = ConversationRepository(
+        database = database,
+        attachmentStore = attachmentStore,
+    )
 
     val providerRegistry = ProviderRegistry(
         listOf(

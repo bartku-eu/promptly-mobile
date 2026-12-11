@@ -18,6 +18,7 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import java.io.IOException
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -117,16 +118,11 @@ class GeminiAdapter(
 
             val unsupportedPart = request.messages
                 .flatMap { it.parts }
-                .firstOrNull { it !is ContentPart.Text }
+                .firstOrNull { it is ContentPart.File }
             if (unsupportedPart != null) {
-                val capability = when (unsupportedPart) {
-                    is ContentPart.Image -> Capability.VISION
-                    is ContentPart.File -> Capability.FILES
-                    else -> Capability.FILES
-                }
                 emit(
                     ChatStreamEvent.Failed(
-                        ProviderFailure.UnsupportedCapability(capability),
+                        ProviderFailure.UnsupportedCapability(Capability.FILES),
                     ),
                 )
                 return@flow
@@ -143,12 +139,13 @@ class GeminiAdapter(
                 val text = message.parts
                     .filterIsInstance<ContentPart.Text>()
                     .joinToString("\n") { it.text }
-                if (text.isBlank()) {
+                val images = message.parts.filterIsInstance<ContentPart.Image>()
+                if (text.isBlank() && images.isEmpty()) {
                     null
                 } else {
                     GeminiContent(
                         role = if (message.role == DomainChatRole.ASSISTANT) "model" else "user",
-                        parts = listOf(GeminiPart(text = text)),
+                        parts = partsFor(text, images),
                     )
                 }
             }
@@ -304,6 +301,25 @@ class GeminiAdapter(
         (credentials as? ProviderCredentials.ApiKey)?.key
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+
+    private fun partsFor(
+        text: String,
+        images: List<ContentPart.Image>,
+    ): List<GeminiPart> = buildList {
+        if (text.isNotBlank()) {
+            add(GeminiPart(text = text))
+        }
+        images.forEach { image ->
+            add(
+                GeminiPart(
+                    inlineData = GeminiInlineData(
+                        mimeType = image.mimeType,
+                        data = Base64.getEncoder().encodeToString(image.bytes),
+                    ),
+                ),
+            )
+        }
+    }
 
     private fun errorFor(
         response: okhttp3.Response,

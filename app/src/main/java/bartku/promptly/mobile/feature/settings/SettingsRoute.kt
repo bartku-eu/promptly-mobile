@@ -47,5 +47,6 @@ fun SettingsRoute(
         onDisconnectAccount = viewModel::disconnectAccount,
         onRefreshModels = viewModel::refreshModels,
         onClearFeedback = viewModel::clearFeedback,
+        onClearLocalData = viewModel::clearLocalData,
     )
 }
