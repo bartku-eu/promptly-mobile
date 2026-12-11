@@ -1,0 +1,91 @@
+package bartku.promptly.mobile.provider.gemini
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class GeminiModelsEnvelope(
+    val models: List<GeminiModel> = emptyList(),
+    @SerialName("nextPageToken") val nextPageToken: String? = null,
+)
+
+@Serializable
+internal data class GeminiModel(
+    val name: String,
+    @SerialName("baseModelId") val baseModelId: String? = null,
+    @SerialName("displayName") val displayName: String? = null,
+    val description: String? = null,
+    @SerialName("inputTokenLimit") val inputTokenLimit: Long? = null,
+    @SerialName("outputTokenLimit") val outputTokenLimit: Long? = null,
+    @SerialName("supportedGenerationMethods") val supportedGenerationMethods: List<String>? = null,
+    val thinking: Boolean? = null,
+)
+
+@Serializable
+internal data class GeminiErrorEnvelope(
+    val error: GeminiError? = null,
+)
+
+@Serializable
+internal data class GeminiError(
+    val code: Int? = null,
+    val message: String? = null,
+    val status: String? = null,
+)
+
+@Serializable
+internal data class GeminiRequest(
+    val contents: List<GeminiContent>,
+    @SerialName("systemInstruction") val systemInstruction: GeminiContent? = null,
+    @SerialName("generationConfig") val generationConfig: GeminiGenerationConfig? = null,
+)
+
+@Serializable
+internal data class GeminiContent(
+    val role: String? = null,
+    val parts: List<GeminiPart>,
+)
+
+@Serializable
+internal data class GeminiPart(
+    val text: String? = null,
+    val thought: Boolean? = null,
+    @SerialName("inlineData") val inlineData: GeminiInlineData? = null,
+)
+
+@Serializable
+internal data class GeminiInlineData(
+    @SerialName("mimeType") val mimeType: String,
+    val data: String,
+)
+
+@Serializable
+internal data class GeminiGenerationConfig(
+    @SerialName("thinkingConfig") val thinkingConfig: GeminiThinkingConfig? = null,
+)
+
+@Serializable
+internal data class GeminiThinkingConfig(
+    @SerialName("thinkingLevel") val thinkingLevel: String? = null,
+    @SerialName("thinkingBudget") val thinkingBudget: Int? = null,
+    @SerialName("includeThoughts") val includeThoughts: Boolean = false,
+)
+
+@Serializable
+internal data class GeminiResponse(
+    val candidates: List<GeminiCandidate>? = null,
+    @SerialName("usageMetadata") val usageMetadata: GeminiUsage? = null,
+    val error: GeminiError? = null,
+)
+
+@Serializable
+internal data class GeminiCandidate(
+    val content: GeminiContent? = null,
+    @SerialName("finishReason") val finishReason: String? = null,
+)
+
+@Serializable
+internal data class GeminiUsage(
+    @SerialName("promptTokenCount") val promptTokenCount: Int? = null,
+    @SerialName("candidatesTokenCount") val candidatesTokenCount: Int? = null,
+)

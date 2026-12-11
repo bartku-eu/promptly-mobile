@@ -1,0 +1,295 @@
+package bartku.promptly.mobile.provider.opencode
+
+import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatMessage
+import bartku.promptly.mobile.core.domain.ChatRequest
+import bartku.promptly.mobile.core.domain.ChatStreamEvent
+import bartku.promptly.mobile.core.domain.ContentPart
+import bartku.promptly.mobile.core.domain.DomainChatRole
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ProviderCredentials
+import bartku.promptly.mobile.core.domain.ProviderFailure
+import bartku.promptly.mobile.core.domain.ProviderResult
+import bartku.promptly.mobile.core.domain.Support
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class OpenCodeAdapterTest {
+    private lateinit var server: MockWebServer
+    private lateinit var adapter: OpenCodeAdapter
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        adapter = OpenCodeAdapter(
+            client = OkHttpClient(),
+            inferenceBaseUrl = server.url("/inference/"),
+            consoleBaseUrl = server.url("/console/"),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    private val credentials = ProviderCredentials.ApiKey("oc_sk_test")
+
+    private fun request(
+        modelId: String = "paid-chat",
+        effort: EffortLevel? = EffortLevel.HIGH,
+        providerEffort: String? = null,
+        parts: List<ContentPart> = listOf(ContentPart.Text("Hello")),
+    ) = ChatRequest(
+        requestId = "r1",
+        modelId = modelId,
+        messages = listOf(ChatMessage(DomainChatRole.USER, parts)),
+        effort = effort,
+        providerEffort = providerEffort,
+    )
+
+    @Test
+    fun validateUsesConsoleModelsEndpoint() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":[]}"""))
+
+        val result = adapter.validate(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals("/console/api/v1/models", recorded.path)
+        assertEquals("Bearer oc_sk_test", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun validatesUnauthorizedKey() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(401).setBody(
+                """{"error":{"message":"Invalid API key"}}""",
+            ),
+        )
+        assertEquals(
+            ProviderFailure.AuthInvalid,
+            (adapter.validate(credentials) as ProviderResult.Failure).failure,
+        )
+    }
+
+    @Test
+    fun listModelsKeepsPaidChatModelsAndMapsCapabilities() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
+
+        val result = adapter.listModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val models = (result as ProviderResult.Success).value
+        assertEquals(2, models.size)
+        assertFalse(models.any { it.modelId == "free-chat-free" })
+        assertFalse(models.any { it.modelId == "decision-model" })
+
+        val paid = models.first { it.modelId == "paid-chat" }
+        assertEquals("Paid Chat", paid.displayName)
+        assertEquals(200_000L, paid.contextWindow)
+        assertEquals(32_000L, paid.maxOutputTokens)
+        assertEquals(Support.SUPPORTED, paid.support(Capability.VISION))
+        assertEquals(Support.SUPPORTED, paid.support(Capability.PDF))
+        assertEquals(Support.SUPPORTED, paid.support(Capability.TOOLS))
+        assertEquals(
+            setOf(EffortLevel.LOW, EffortLevel.MEDIUM, EffortLevel.HIGH),
+            paid.supportedEfforts,
+        )
+        assertEquals("high", paid.effortValues?.get(EffortLevel.HIGH))
+
+        val toggle = models.first { it.modelId == "toggle-chat" }
+        assertEquals(Support.UNSUPPORTED, toggle.support(Capability.REASONING))
+        assertEquals(null, toggle.effortValues)
+    }
+
+    @Test
+    fun streamParsesTextUsageAndCompletion() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        val events = adapter.stream(request(), credentials).toList()
+
+        assertTrue(events.first() is ChatStreamEvent.Started)
+        assertEquals(
+            "Hello world",
+            events.filterIsInstance<ChatStreamEvent.TextDelta>()
+                .joinToString("") { it.text },
+        )
+        assertEquals(
+            listOf(ChatStreamEvent.Usage(6, 2)),
+            events.filterIsInstance<ChatStreamEvent.Usage>(),
+        )
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+
+        val recorded = server.takeRequest()
+        assertEquals("/inference/openai/v1/chat/completions", recorded.path)
+        assertEquals("Bearer oc_sk_test", recorded.getHeader("Authorization"))
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"model\":\"paid-chat\""))
+        assertTrue(body.contains("\"stream\":true"))
+        assertTrue(body.contains("\"reasoning_effort\":\"high\""))
+    }
+
+    @Test
+    fun usesProviderEffortValue() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
+            request(effort = EffortLevel.LOW, providerEffort = "low"),
+            credentials,
+        ).toList()
+
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"reasoning_effort\":\"low\""))
+    }
+
+    @Test
+    fun mapsRateLimitAndQuotaErrors() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .setHeader("Retry-After", "7")
+                .setBody("""{"error":{"message":"Rate limited"}}"""),
+        )
+        assertEquals(
+            ChatStreamEvent.Failed(ProviderFailure.RateLimited(7)),
+            adapter.stream(request(), credentials).toList().last(),
+        )
+
+        server.enqueue(
+            MockResponse().setResponseCode(403).setBody(
+                """{"error":{"message":"Free models require OpenCode"}}""",
+            ),
+        )
+        assertEquals(
+            ChatStreamEvent.Failed(ProviderFailure.QuotaExceeded),
+            adapter.stream(request(), credentials).toList().last(),
+        )
+    }
+
+    @Test
+    fun attachmentIsRejectedWithoutSendingRequest() = runTest {
+        val events = adapter.stream(
+            request(parts = listOf(ContentPart.Image("file:///tmp/a.png", "image/png"))),
+            credentials,
+        ).toList()
+
+        assertEquals(
+            ChatStreamEvent.Failed(
+                ProviderFailure.UnsupportedCapability(Capability.VISION),
+            ),
+            events.single(),
+        )
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun missingKeyIsRejected() = runTest {
+        val events = adapter.stream(request(), credentials = null).toList()
+        assertEquals(ChatStreamEvent.Failed(ProviderFailure.AuthInvalid), events.single())
+    }
+
+    companion object {
+        private const val MODELS_JSON = """
+        {
+          "object": "list",
+          "data": [
+            {
+              "id": "paid-chat",
+              "name": "Paid Chat",
+              "type": "chat",
+              "modalities": {
+                "input": ["text", "image/png", "application/pdf"],
+                "output": ["text"]
+              },
+              "capabilities": {
+                "tools": { "supported": true },
+                "reasoning": { "supported": true, "effort": ["low", "medium", "high"] }
+              },
+              "limit": { "context": 200000, "output": 32000 },
+              "cost": {
+                "text": {
+                  "input": { "price": 0.5 },
+                  "output": { "price": 1.5 }
+                }
+              }
+            },
+            {
+              "id": "free-chat-free",
+              "name": "Free Chat",
+              "type": "chat",
+              "modalities": { "input": ["text"], "output": ["text"] },
+              "capabilities": {
+                "reasoning": { "supported": true, "effort": ["low", "high"] }
+              },
+              "limit": { "context": 200000, "output": 32000 },
+              "cost": {
+                "text": {
+                  "input": { "price": 0 },
+                  "output": { "price": 0 }
+                }
+              }
+            },
+            {
+              "id": "toggle-chat",
+              "name": "Toggle Chat",
+              "type": "chat",
+              "modalities": { "input": ["text"], "output": ["text"] },
+              "capabilities": {
+                "reasoning": { "supported": true, "toggle": true }
+              },
+              "limit": { "context": 64000, "output": 8000 },
+              "cost": {
+                "text": {
+                  "input": { "price": 1.0 },
+                  "output": { "price": 2.0 }
+                }
+              }
+            },
+            {
+              "id": "decision-model",
+              "name": "Decision",
+              "type": "decision",
+              "modalities": { "input": ["text"], "output": ["decision"] },
+              "cost": {
+                "text": {
+                  "input": { "price": 1.0 },
+                  "output": { "price": 1.0 }
+                }
+              }
+            }
+          ]
+        }
+        """
+
+        private const val STREAM_BODY = """
+data: {"choices":[{"delta":{"content":"Hello"}}]}
+
+data: {"choices":[{"delta":{"content":" world"}}]}
+
+data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":6,"completion_tokens":2}}
+
+data: [DONE]
+
+"""
+    }
+}

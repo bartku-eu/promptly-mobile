@@ -137,6 +137,22 @@ class ScreenScreenshotTest {
             providerName = "Anthropic",
             accountLabel = "Claude",
         ),
+        ModelChoice(
+            providerId = "gemini",
+            modelId = "gemini-3.8-flash",
+            accountId = "account-6",
+            displayName = "Gemini 3.8 Flash",
+            providerName = "Google Gemini",
+            accountLabel = "Gemini",
+        ),
+        ModelChoice(
+            providerId = "opencode",
+            modelId = "paid-chat",
+            accountId = "account-5",
+            displayName = "Paid Chat",
+            providerName = "OpenCode",
+            accountLabel = "OpenCode",
+        ),
     )
 
     private fun settingsState(
@@ -167,6 +183,18 @@ class ScreenScreenshotTest {
                 id = "anthropic",
                 displayName = "Anthropic",
                 description = "Use an Anthropic API key with the Messages API.",
+                isDevelopmentOnly = false,
+            ),
+            ProviderChoiceUi(
+                id = "gemini",
+                displayName = "Google Gemini",
+                description = "Use a Gemini API key from Google AI Studio.",
+                isDevelopmentOnly = false,
+            ),
+            ProviderChoiceUi(
+                id = "opencode",
+                displayName = "OpenCode",
+                description = "Use an OpenCode Console API key.",
                 isDevelopmentOnly = false,
             ),
             ProviderChoiceUi(
@@ -206,6 +234,20 @@ class ScreenScreenshotTest {
                     status = AccountStatus.CONNECTED,
                     authMethod = AuthMethod.API_KEY,
                 ),
+                AccountUi(
+                    id = "account-6",
+                    label = "Gemini",
+                    providerName = "Google Gemini",
+                    status = AccountStatus.CONNECTED,
+                    authMethod = AuthMethod.API_KEY,
+                ),
+                AccountUi(
+                    id = "account-5",
+                    label = "OpenCode",
+                    providerName = "OpenCode",
+                    status = AccountStatus.CONNECTED,
+                    authMethod = AuthMethod.API_KEY,
+                ),
             )
         } else {
             emptyList()
@@ -213,15 +255,16 @@ class ScreenScreenshotTest {
         models = if (connected) {
             listOf(
                 ModelSummaryUi("Development mock", "Mock Fast", "mock-fast"),
-                ModelSummaryUi("Development mock", "Mock Vision", "mock-vision"),
                 ModelSummaryUi("OpenRouter", "GPT Test", "openai/gpt-test"),
                 ModelSummaryUi("OpenAI", "gpt-6.2-astra", "gpt-6.2-astra"),
                 ModelSummaryUi("Anthropic", "Claude Opus 5.5", "claude-opus-5-5"),
+                ModelSummaryUi("Google Gemini", "Gemini 3.8 Flash", "gemini-3.8-flash"),
+                ModelSummaryUi("OpenCode", "Paid Chat", "paid-chat"),
             )
         } else {
             emptyList()
         },
-        activeModelLabel = if (connected) "Claude Opus 5.5" else context.getString(R.string.demo_model),
+        activeModelLabel = if (connected) "Gemini 3.8 Flash" else context.getString(R.string.demo_model),
     )
 
     private fun capture(

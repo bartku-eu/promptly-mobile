@@ -1,0 +1,409 @@
+package bartku.promptly.mobile.provider.gemini
+
+import bartku.promptly.mobile.core.domain.AccountIdentity
+import bartku.promptly.mobile.core.domain.AuthMethod
+import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatRequest
+import bartku.promptly.mobile.core.domain.ChatStreamEvent
+import bartku.promptly.mobile.core.domain.ContentModality
+import bartku.promptly.mobile.core.domain.ContentPart
+import bartku.promptly.mobile.core.domain.DomainChatRole
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderAdapter
+import bartku.promptly.mobile.core.domain.ProviderCredentials
+import bartku.promptly.mobile.core.domain.ProviderDescriptor
+import bartku.promptly.mobile.core.domain.ProviderErrorMapper
+import bartku.promptly.mobile.core.domain.ProviderFailure
+import bartku.promptly.mobile.core.domain.ProviderResult
+import bartku.promptly.mobile.core.domain.Support
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+class GeminiAdapter(
+    private val client: OkHttpClient,
+    private val baseUrl: HttpUrl,
+) : ProviderAdapter {
+    override val descriptor = ProviderDescriptor(
+        id = PROVIDER_ID,
+        displayName = "Google Gemini",
+        description = "Use a Gemini API key from Google AI Studio.",
+        authMethods = listOf(AuthMethod.API_KEY),
+    )
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        coerceInputValues = true
+        encodeDefaults = true
+    }
+
+    override suspend fun validate(credentials: ProviderCredentials?): ProviderResult<AccountIdentity> =
+        withContext(Dispatchers.IO) {
+            val key = apiKey(credentials)
+                ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+            try {
+                client.newCall(
+                    requestBuilder("models", limitPageSize = 1)
+                        .header("x-goog-api-key", key)
+                        .get()
+                        .build(),
+                ).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return@withContext ProviderResult.Failure(errorFor(response))
+                    }
+                    ProviderResult.Success(
+                        AccountIdentity(
+                            providerAccountId = null,
+                            displayName = "Google Gemini",
+                        ),
+                    )
+                }
+            } catch (error: IOException) {
+                ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+            }
+        }
+
+    override suspend fun listModels(credentials: ProviderCredentials?): ProviderResult<List<ModelInfo>> =
+        withContext(Dispatchers.IO) {
+            val key = apiKey(credentials)
+                ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+            try {
+                client.newCall(
+                    requestBuilder("models", limitPageSize = 1000)
+                        .header("x-goog-api-key", key)
+                        .get()
+                        .build(),
+                ).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        return@withContext ProviderResult.Failure(errorFor(response))
+                    }
+                    val parsed = runCatching {
+                        json.decodeFromString<GeminiModelsEnvelope>(response.body.string())
+                    }.getOrNull()
+                        ?: return@withContext ProviderResult.Failure(
+                            ProviderFailure.Unknown("Invalid model catalogue response"),
+                        )
+                    ProviderResult.Success(parsed.models.mapNotNull(::modelInfo))
+                }
+            } catch (error: IOException) {
+                ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+            }
+        }
+
+    override fun stream(
+        request: ChatRequest,
+        credentials: ProviderCredentials?,
+    ): Flow<ChatStreamEvent> {
+        val key = apiKey(credentials)
+        return flow {
+            if (key == null) {
+                emit(ChatStreamEvent.Failed(ProviderFailure.AuthInvalid))
+                return@flow
+            }
+
+            val unsupportedPart = request.messages
+                .flatMap { it.parts }
+                .firstOrNull { it !is ContentPart.Text }
+            if (unsupportedPart != null) {
+                val capability = when (unsupportedPart) {
+                    is ContentPart.Image -> Capability.VISION
+                    is ContentPart.File -> Capability.FILES
+                    else -> Capability.FILES
+                }
+                emit(
+                    ChatStreamEvent.Failed(
+                        ProviderFailure.UnsupportedCapability(capability),
+                    ),
+                )
+                return@flow
+            }
+
+            val system = request.messages
+                .filter { it.role == DomainChatRole.SYSTEM }
+                .flatMap { it.parts }
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+                .takeIf { it.isNotBlank() }
+            val contents = request.messages.mapNotNull { message ->
+                if (message.role == DomainChatRole.SYSTEM) return@mapNotNull null
+                val text = message.parts
+                    .filterIsInstance<ContentPart.Text>()
+                    .joinToString("\n") { it.text }
+                if (text.isBlank()) {
+                    null
+                } else {
+                    GeminiContent(
+                        role = if (message.role == DomainChatRole.ASSISTANT) "model" else "user",
+                        parts = listOf(GeminiPart(text = text)),
+                    )
+                }
+            }
+            if (contents.isEmpty()) {
+                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest))
+                return@flow
+            }
+
+            val body = GeminiRequest(
+                contents = contents,
+                systemInstruction = system?.let {
+                    GeminiContent(parts = listOf(GeminiPart(text = it)))
+                },
+                generationConfig = request.effort?.let { effort ->
+                    GeminiGenerationConfig(
+                        thinkingConfig = thinkingConfig(
+                            modelId = request.modelId,
+                            effort = effort,
+                            providerEffort = request.providerEffort,
+                        ),
+                    )
+                },
+            )
+            val url = baseUrl.newBuilder()
+                .addPathSegment("models")
+                .addPathSegment("${request.modelId}:streamGenerateContent")
+                .addQueryParameter("alt", "sse")
+                .build()
+            val httpRequest = Request.Builder()
+                .url(url)
+                .header("x-goog-api-key", key)
+                .header("Accept", "text/event-stream")
+                .post(
+                    json.encodeToString(body).toRequestBody(JSON_MEDIA_TYPE),
+                )
+                .build()
+
+            val call = client.newCall(httpRequest)
+            currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+
+            var failed = false
+            var sawFinish = false
+
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        failed = true
+                        emit(ChatStreamEvent.Failed(errorFor(response, request.modelId)))
+                        return@use
+                    }
+
+                    emit(ChatStreamEvent.Started)
+                    val source = response.body.source()
+                    while (true) {
+                        val line = source.readUtf8Line() ?: break
+                        if (line.isBlank() || line.startsWith(":")) continue
+                        if (!line.startsWith("data:")) continue
+                        val payload = line.removePrefix("data:").trim()
+                        if (payload == "[DONE]") break
+                        val chunk = runCatching {
+                            json.decodeFromString<GeminiResponse>(payload)
+                        }.getOrNull() ?: continue
+
+                        chunk.error?.let { error ->
+                            failed = true
+                            emit(ChatStreamEvent.Failed(apiError(error, request.modelId)))
+                            return@use
+                        }
+
+                        chunk.candidates?.forEach { candidate ->
+                            candidate.content?.parts?.forEach { part ->
+                                val text = part.text
+                                if (!text.isNullOrEmpty()) {
+                                    if (part.thought == true) {
+                                        emit(ChatStreamEvent.ReasoningDelta(text))
+                                    } else {
+                                        emit(ChatStreamEvent.TextDelta(text))
+                                    }
+                                }
+                            }
+                            if (candidate.finishReason != null) {
+                                sawFinish = true
+                            }
+                        }
+                        chunk.usageMetadata?.let { usage ->
+                            emit(
+                                ChatStreamEvent.Usage(
+                                    inputTokens = usage.promptTokenCount,
+                                    outputTokens = usage.candidatesTokenCount,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                when {
+                    failed -> Unit
+                    sawFinish -> emit(ChatStreamEvent.Completed)
+                    else -> emit(ChatStreamEvent.Failed(ProviderFailure.StreamInterrupted))
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: IOException) {
+                if (!failed) {
+                    emit(ChatStreamEvent.Failed(ProviderErrorMapper.fromThrowable(error)))
+                }
+            }
+        }.flowOn(Dispatchers.IO)
+    }
+
+    private fun thinkingConfig(
+        modelId: String,
+        effort: EffortLevel,
+        providerEffort: String?,
+    ): GeminiThinkingConfig {
+        val raw = providerEffort ?: effort.name.lowercase()
+        return if (supportsThinkingLevel(modelId)) {
+            GeminiThinkingConfig(
+                thinkingLevel = raw.uppercase(),
+                includeThoughts = false,
+            )
+        } else {
+            GeminiThinkingConfig(
+                thinkingBudget = when (raw.lowercase()) {
+                    "low" -> 1024
+                    "high" -> 8192
+                    else -> 4096
+                },
+                includeThoughts = false,
+            )
+        }
+    }
+
+    private fun supportsThinkingLevel(modelId: String): Boolean {
+        val normalized = modelId.lowercase()
+        return normalized.startsWith("gemini-3") || normalized.startsWith("gemini-4")
+    }
+
+    private fun requestBuilder(vararg segments: String, limitPageSize: Int? = null): Request.Builder {
+        var url = baseUrl
+        segments.forEach { segment ->
+            url = url.newBuilder().addPathSegment(segment).build()
+        }
+        if (limitPageSize != null) {
+            url = url.newBuilder()
+                .addQueryParameter("pageSize", limitPageSize.toString())
+                .build()
+        }
+        return Request.Builder().url(url)
+    }
+
+    private fun apiKey(credentials: ProviderCredentials?): String? =
+        (credentials as? ProviderCredentials.ApiKey)?.key
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+    private fun errorFor(
+        response: okhttp3.Response,
+        modelId: String? = null,
+    ): ProviderFailure {
+        val retryAfter = response.header("Retry-After")?.toLongOrNull()
+        val message = runCatching {
+            json.decodeFromString<GeminiErrorEnvelope>(response.body.string())
+                .error?.message
+        }.getOrNull()
+        return mapHttpError(response.code, message, retryAfter, modelId)
+    }
+
+    private fun apiError(error: GeminiError, modelId: String?): ProviderFailure {
+        val message = error.message
+        val status = error.status?.lowercase()
+        return when {
+            status == "unauthenticated" || status == "permission_denied" ->
+                ProviderFailure.AuthInvalid
+            status == "not_found" -> ProviderFailure.ModelUnavailable(modelId.orEmpty())
+            status == "resource_exhausted" -> ProviderFailure.RateLimited(null)
+            status == "invalid_argument" -> mapHttpError(400, message, null, modelId)
+            else -> mapHttpError(500, message, null, modelId)
+        }
+    }
+
+    private fun mapHttpError(
+        code: Int,
+        message: String?,
+        retryAfterSeconds: Long?,
+        modelId: String?,
+    ): ProviderFailure {
+        val lower = message?.lowercase().orEmpty()
+        return when {
+            code == 400 && ("api key not valid" in lower || "api_key_invalid" in lower) ->
+                ProviderFailure.AuthInvalid
+            code == 401 -> ProviderFailure.AuthInvalid
+            code == 403 && listOf("quota", "billing", "credit").any(lower::contains) ->
+                ProviderFailure.QuotaExceeded
+            code == 403 -> ProviderFailure.AuthInvalid
+            code == 404 -> ProviderFailure.ModelUnavailable(modelId.orEmpty())
+            code == 408 -> ProviderFailure.Timeout
+            code == 413 -> ProviderFailure.ContextTooLarge
+            code == 429 -> ProviderFailure.RateLimited(retryAfterSeconds)
+            code == 400 && listOf(
+                "context",
+                "too long",
+                "token",
+                "input size",
+            ).any(lower::contains) -> ProviderFailure.ContextTooLarge
+            code in 400..499 -> ProviderFailure.InvalidRequest
+            code in 500..599 -> ProviderFailure.ServerError(code)
+            else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
+        }
+    }
+
+    private fun modelInfo(model: GeminiModel): ModelInfo? {
+        if (model.supportedGenerationMethods?.contains("generateContent") != true) return null
+        val modelId = model.baseModelId ?: model.name.removePrefix("models/")
+        if (!modelId.startsWith("gemini-")) return null
+        val thinking = model.thinking == true &&
+            (modelId.startsWith("gemini-2.5") ||
+                modelId.startsWith("gemini-3") ||
+                modelId.startsWith("gemini-4"))
+        val effortValues = if (thinking) {
+            mapOf(
+                EffortLevel.LOW to "low",
+                EffortLevel.MEDIUM to "medium",
+                EffortLevel.HIGH to "high",
+            )
+        } else {
+            null
+        }
+        return ModelInfo(
+            providerId = PROVIDER_ID,
+            modelId = modelId,
+            displayName = model.displayName?.takeIf { it.isNotBlank() } ?: modelId,
+            description = model.description,
+            contextWindow = model.inputTokenLimit,
+            maxOutputTokens = model.outputTokenLimit,
+            inputModalities = setOf(
+                ContentModality.TEXT,
+                ContentModality.IMAGE,
+                ContentModality.FILE,
+            ),
+            outputModalities = setOf(ContentModality.TEXT),
+            capabilities = mapOf(
+                Capability.STREAMING to Support.SUPPORTED,
+                Capability.VISION to Support.SUPPORTED,
+                Capability.FILES to Support.SUPPORTED,
+                Capability.PDF to Support.SUPPORTED,
+                Capability.REASONING to if (thinking) Support.SUPPORTED else Support.UNSUPPORTED,
+                Capability.TOOLS to Support.UNKNOWN,
+            ),
+            effortValues = effortValues,
+        )
+    }
+
+    companion object {
+        const val PROVIDER_ID = "gemini"
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+}

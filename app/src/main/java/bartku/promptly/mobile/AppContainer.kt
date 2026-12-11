@@ -13,8 +13,10 @@ import bartku.promptly.mobile.data.security.FileSecretStore
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.provider.anthropic.AnthropicAdapter
 import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
+import bartku.promptly.mobile.provider.gemini.GeminiAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
 import bartku.promptly.mobile.provider.openai.OpenAiAdapter
+import bartku.promptly.mobile.provider.opencode.OpenCodeAdapter
 import bartku.promptly.mobile.provider.openrouter.OpenRouterAdapter
 import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -50,6 +52,15 @@ class AppContainer(context: Context) {
             AnthropicAdapter(
                 client = HttpClients.openRouter,
                 baseUrl = "https://api.anthropic.com/v1/".toHttpUrl(),
+            ),
+            GeminiAdapter(
+                client = HttpClients.openRouter,
+                baseUrl = "https://generativelanguage.googleapis.com/v1beta/".toHttpUrl(),
+            ),
+            OpenCodeAdapter(
+                client = HttpClients.openRouter,
+                inferenceBaseUrl = "https://opencode.ai/inference/".toHttpUrl(),
+                consoleBaseUrl = "https://opencode.ai/console/".toHttpUrl(),
             ),
             DemoProviderAdapter { appContext.getString(R.string.mock_reply) },
             MockProviderAdapter { appContext.getString(R.string.mock_reply) },
