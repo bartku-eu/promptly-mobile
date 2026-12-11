@@ -253,16 +253,17 @@ private fun ChatTopBar(
     onMenuClick: () -> Unit,
     onModelClick: () -> Unit,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(58.dp)
             .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
             onClick = onMenuClick,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(44.dp),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Menu,
@@ -270,18 +271,11 @@ private fun ChatTopBar(
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }
-        Spacer(Modifier.width(2.dp))
-        BrandMark(size = 31.dp)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = stringResource(R.string.brand_short),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        ModelChip(
+            label = modelLabel,
+            onClick = onModelClick,
+            modifier = Modifier.align(Alignment.Center),
         )
-        Spacer(Modifier.weight(1f))
-        ModelChip(label = modelLabel, onClick = onModelClick)
     }
 }
 
@@ -289,10 +283,11 @@ private fun ChatTopBar(
 private fun ModelChip(
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         onClick = onClick,
-        modifier = Modifier.widthIn(max = 170.dp),
+        modifier = modifier.widthIn(max = 200.dp),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -797,14 +792,23 @@ private fun DrawerContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp),
+                    .heightIn(min = 56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.your_conversations),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Spacer(Modifier.weight(1f))
+                BrandMark(size = 40.dp, cornerRadius = 12.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.brand_short),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.brand_tagline),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = onClose) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
@@ -814,7 +818,14 @@ private fun DrawerContent(
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = stringResource(R.string.your_conversations),
+                style = MaterialTheme.typography.titleMedium,
+            )
+
+            Spacer(Modifier.height(12.dp))
 
             Button(
                 onClick = onNewChat,
