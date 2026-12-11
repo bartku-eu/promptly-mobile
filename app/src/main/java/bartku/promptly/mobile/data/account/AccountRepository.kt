@@ -6,6 +6,7 @@ import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
+import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.data.db.AccountDao
@@ -49,8 +50,6 @@ class AccountRepository(
         }
 
         val accountId = idGenerator()
-        secretStore.put(secretAlias(accountId), credentials.key.trim())
-
         val entity = AccountEntity(
             id = accountId,
             providerId = providerId,
@@ -61,11 +60,14 @@ class AccountRepository(
             lastValidatedAt = clock(),
         )
         return try {
+            secretStore.put(secretAlias(accountId), credentials.key.trim())
             accountDao.upsert(entity)
             ProviderResult.Success(entity.toDomain())
         } catch (error: Exception) {
-            secretStore.delete(secretAlias(accountId))
-            ProviderResult.Failure(ProviderFailure.Unknown(error.message))
+            runCatching { secretStore.delete(secretAlias(accountId)) }
+            ProviderResult.Failure(
+                ProviderFailure.Unknown(ProviderErrorMapper.sanitize(error.message)),
+            )
         }
     }
 

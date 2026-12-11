@@ -77,6 +77,36 @@ class AccountRepositoryTest {
     }
 
     @Test
+    fun secretStorageFailureIsNormalizedInsteadOfCrashing() = runBlocking {
+        val throwingStore = object : bartku.promptly.mobile.data.security.SecretStore {
+            override suspend fun put(alias: String, secret: String) {
+                throw IllegalStateException("Keystore unavailable")
+            }
+
+            override suspend fun get(alias: String): String? = null
+            override suspend fun delete(alias: String) = Unit
+            override suspend fun clearAll() = Unit
+        }
+        val safeRepository = AccountRepository(
+            accountDao = database.accountDao(),
+            secretStore = throwingStore,
+            registry = ProviderRegistry(listOf(MockProviderAdapter { "reply" })),
+            clock = { now },
+            idGenerator = { "account-failed" },
+        )
+
+        val result = safeRepository.addAccount(
+            providerId = "mock",
+            label = "Work",
+            authMethod = AuthMethod.API_KEY,
+            credentials = ProviderCredentials.ApiKey("valid-key"),
+        )
+
+        assertTrue(result is ProviderResult.Failure)
+        assertTrue(safeRepository.observeAccounts().first().isEmpty())
+    }
+
+    @Test
     fun invalidKeyIsNotStored() = runBlocking {
         val result = repository.addAccount(
             providerId = "mock",

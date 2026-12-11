@@ -3,19 +3,36 @@ package bartku.promptly.mobile.data.security
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
+import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class AndroidKeystoreCipher(
     private val keyAlias: String = DEFAULT_KEY_ALIAS,
 ) : SecretCipher {
-    private val delegate: AesGcmCipher by lazy {
-        AesGcmCipher(loadOrCreateKey())
+    private val key: SecretKey by lazy { loadOrCreateKey() }
+
+    override fun encrypt(plaintext: ByteArray): ByteArray {
+        // The Android Keystore generates the IV because randomized encryption is
+        // required by default. Supplying a caller IV here is rejected on device.
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        require(iv.size == IV_BYTES) { "Unexpected GCM IV length" }
+        val ciphertext = cipher.doFinal(plaintext)
+        return byteArrayOf(VERSION) + iv + ciphertext
     }
 
-    override fun encrypt(plaintext: ByteArray): ByteArray = delegate.encrypt(plaintext)
-
-    override fun decrypt(payload: ByteArray): ByteArray = delegate.decrypt(payload)
+    override fun decrypt(payload: ByteArray): ByteArray {
+        require(payload.size > 1 + IV_BYTES) { "Invalid secret payload" }
+        require(payload[0] == VERSION) { "Unsupported secret payload version" }
+        val iv = payload.copyOfRange(1, 1 + IV_BYTES)
+        val ciphertext = payload.copyOfRange(1 + IV_BYTES, payload.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
+        return cipher.doFinal(ciphertext)
+    }
 
     private fun loadOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
@@ -39,9 +56,13 @@ class AndroidKeystoreCipher(
         return generator.generateKey()
     }
 
-    companion object {
-        private const val ANDROID_KEY_STORE = "AndroidKeyStore"
-        private const val DEFAULT_KEY_ALIAS = "promptly.secrets.v1"
-        private const val KEY_SIZE_BITS = 256
+    private companion object {
+        const val ANDROID_KEY_STORE = "AndroidKeyStore"
+        const val DEFAULT_KEY_ALIAS = "promptly.secrets.v1"
+        const val KEY_SIZE_BITS = 256
+        const val TRANSFORMATION = "AES/GCM/NoPadding"
+        const val VERSION: Byte = 1
+        const val IV_BYTES = 12
+        const val TAG_BITS = 128
     }
 }

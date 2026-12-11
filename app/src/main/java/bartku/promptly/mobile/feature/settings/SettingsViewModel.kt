@@ -19,6 +19,7 @@ import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,38 +88,54 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, feedback = null) }
         viewModelScope.launch {
-            when (
-                val result = accountRepository.addAccount(
-                    providerId = providerId,
-                    label = label,
-                    authMethod = AuthMethod.API_KEY,
-                    credentials = ProviderCredentials.ApiKey(apiKey),
-                )
-            ) {
-                is ProviderResult.Success -> {
-                    modelCatalogue.refresh(result.value.providerId, result.value.id)
-                    _state.update {
-                        it.copy(
-                            busy = false,
-                            feedback = app.getString(R.string.account_connected),
-                            feedbackIsError = false,
-                        )
+            try {
+                when (
+                    val result = accountRepository.addAccount(
+                        providerId = providerId,
+                        label = label,
+                        authMethod = AuthMethod.API_KEY,
+                        credentials = ProviderCredentials.ApiKey(apiKey),
+                    )
+                ) {
+                    is ProviderResult.Success -> {
+                        modelCatalogue.refresh(result.value.providerId, result.value.id)
+                        _state.update {
+                            it.copy(
+                                busy = false,
+                                feedback = app.getString(R.string.account_connected),
+                                feedbackIsError = false,
+                            )
+                        }
+                        onResult(true)
                     }
-                    onResult(true)
-                }
-                is ProviderResult.Failure -> {
-                    _state.update {
-                        it.copy(
-                            busy = false,
-                            feedback = app.getString(
-                                R.string.account_connect_failed,
-                                failureFormatter.text(result.failure),
-                            ),
-                            feedbackIsError = true,
-                        )
+                    is ProviderResult.Failure -> {
+                        _state.update {
+                            it.copy(
+                                busy = false,
+                                feedback = app.getString(
+                                    R.string.account_connect_failed,
+                                    failureFormatter.text(result.failure),
+                                ),
+                                feedbackIsError = true,
+                            )
+                        }
+                        onResult(false)
                     }
-                    onResult(false)
                 }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(
+                            R.string.account_connect_failed,
+                            app.getString(R.string.error_unknown),
+                        ),
+                        feedbackIsError = true,
+                    )
+                }
+                onResult(false)
             }
         }
     }
@@ -127,27 +144,42 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, feedback = null) }
         viewModelScope.launch {
-            when (val result = accountRepository.validateAccount(accountId)) {
-                is ProviderResult.Success -> {
-                    _state.update {
-                        it.copy(
-                            busy = false,
-                            feedback = app.getString(R.string.account_validated),
-                            feedbackIsError = false,
-                        )
+            try {
+                when (val result = accountRepository.validateAccount(accountId)) {
+                    is ProviderResult.Success -> {
+                        _state.update {
+                            it.copy(
+                                busy = false,
+                                feedback = app.getString(R.string.account_validated),
+                                feedbackIsError = false,
+                            )
+                        }
+                    }
+                    is ProviderResult.Failure -> {
+                        _state.update {
+                            it.copy(
+                                busy = false,
+                                feedback = app.getString(
+                                    R.string.account_validation_failed,
+                                    failureFormatter.text(result.failure),
+                                ),
+                                feedbackIsError = true,
+                            )
+                        }
                     }
                 }
-                is ProviderResult.Failure -> {
-                    _state.update {
-                        it.copy(
-                            busy = false,
-                            feedback = app.getString(
-                                R.string.account_validation_failed,
-                                failureFormatter.text(result.failure),
-                            ),
-                            feedbackIsError = true,
-                        )
-                    }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(
+                            R.string.account_validation_failed,
+                            app.getString(R.string.error_unknown),
+                        ),
+                        feedbackIsError = true,
+                    )
                 }
             }
         }
@@ -157,13 +189,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, feedback = null) }
         viewModelScope.launch {
-            accountRepository.disconnect(accountId)
-            _state.update {
-                it.copy(
-                    busy = false,
-                    feedback = app.getString(R.string.account_disconnected),
-                    feedbackIsError = false,
-                )
+            try {
+                accountRepository.disconnect(accountId)
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(R.string.account_disconnected),
+                        feedbackIsError = false,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(R.string.error_unknown),
+                        feedbackIsError = true,
+                    )
+                }
             }
         }
     }
@@ -184,28 +228,43 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         _state.update { it.copy(busy = true, feedback = null) }
         viewModelScope.launch {
-            var failure: ProviderFailure? = null
-            connected.forEach { account ->
-                when (
-                    val result = modelCatalogue.refresh(account.providerId, account.id)
-                ) {
-                    is ProviderResult.Failure -> failure = result.failure
-                    is ProviderResult.Success -> Unit
+            try {
+                var failure: ProviderFailure? = null
+                connected.forEach { account ->
+                    when (
+                        val result = modelCatalogue.refresh(account.providerId, account.id)
+                    ) {
+                        is ProviderResult.Failure -> failure = result.failure
+                        is ProviderResult.Success -> Unit
+                    }
                 }
-            }
-            _state.update {
-                it.copy(
-                    busy = false,
-                    feedback = if (failure == null) {
-                        app.getString(R.string.models_refreshed)
-                    } else {
-                        app.getString(
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = if (failure == null) {
+                            app.getString(R.string.models_refreshed)
+                        } else {
+                            app.getString(
+                                R.string.models_refresh_failed,
+                                failureFormatter.text(failure!!),
+                            )
+                        },
+                        feedbackIsError = failure != null,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        feedback = app.getString(
                             R.string.models_refresh_failed,
-                            failureFormatter.text(failure!!),
-                        )
-                    },
-                    feedbackIsError = failure != null,
-                )
+                            app.getString(R.string.error_unknown),
+                        ),
+                        feedbackIsError = true,
+                    )
+                }
             }
         }
     }
