@@ -34,6 +34,8 @@ data class ChatUiState(
     val isGenerating: Boolean = false,
     val effort: EffortLevel = EffortLevel.MEDIUM,
     val effortSupported: Boolean = true,
+    val supportedEfforts: Set<EffortLevel>? = null,
+    val effortNotice: String? = null,
     val modelLabel: String = "Demo model",
     val modelProviderLabel: String? = "Promptly Demo",
     val activeSelection: ModelSelection = ModelSelection(),

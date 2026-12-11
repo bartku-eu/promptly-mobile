@@ -2,6 +2,7 @@ package bartku.promptly.mobile.data.model
 
 import bartku.promptly.mobile.core.domain.Capability
 import bartku.promptly.mobile.core.domain.ContentModality
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
@@ -76,6 +77,14 @@ class ModelCatalogueRepository(
         capabilities = capabilities.entries.joinToString(",") { entry ->
             "${entry.key.name}=${entry.value.name}"
         },
+        effortValues = effortValues?.let { values ->
+            if (values.isEmpty()) {
+                ""
+            } else {
+                values.entries.joinToString(",") { "${it.key.name}=${it.value}" }
+            }
+        },
+        defaultEffort = defaultEffort?.name,
         fetchedAt = fetchedAt,
     )
 
@@ -105,6 +114,25 @@ class ModelCatalogueRepository(
                 capability to support
             }
             .toMap(),
+        effortValues = effortValues?.let { raw ->
+            if (raw.isEmpty()) {
+                emptyMap()
+            } else {
+                raw.split(',')
+                    .filter { it.isNotBlank() }
+                    .mapNotNull { entry ->
+                        val parts = entry.split('=', limit = 2)
+                        if (parts.size != 2) return@mapNotNull null
+                        val level = runCatching { EffortLevel.valueOf(parts[0]) }.getOrNull()
+                            ?: return@mapNotNull null
+                        level to parts[1]
+                    }
+                    .toMap()
+            }
+        },
+        defaultEffort = defaultEffort?.let { raw ->
+            runCatching { EffortLevel.valueOf(raw) }.getOrNull()
+        },
     )
 
     companion object {

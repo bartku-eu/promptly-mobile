@@ -5,6 +5,7 @@ import bartku.promptly.mobile.core.domain.Capability
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderAdapter
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -105,6 +106,12 @@ class MockProviderAdapter(
                 maxOutputTokens = 4_000,
                 inputModalities = setOf(ContentModality.TEXT),
                 capabilities = textOnly,
+                effortValues = mapOf(
+                    EffortLevel.LOW to "low",
+                    EffortLevel.MEDIUM to "medium",
+                    EffortLevel.HIGH to "high",
+                ),
+                defaultEffort = EffortLevel.MEDIUM,
             ),
             ModelInfo(
                 providerId = PROVIDER_ID,

@@ -12,5 +12,7 @@ data class ModelEntity(
     val maxOutputTokens: Long?,
     val inputModalities: String,
     val capabilities: String,
+    val effortValues: String? = null,
+    val defaultEffort: String? = null,
     val fetchedAt: Long,
 )

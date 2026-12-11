@@ -104,6 +104,28 @@ class ChatServiceTest {
     }
 
     @Test
+    fun rejectsEffortOutsideModelAllowlist() = runTest {
+        val restricted = model(Support.SUPPORTED).copy(
+            effortValues = mapOf(
+                EffortLevel.LOW to "low",
+                EffortLevel.MEDIUM to "medium",
+            ),
+        )
+        val events = service.stream(
+            selection = ModelSelection("recording", "model-1", "account"),
+            model = restricted,
+            messages = messages(),
+            effort = EffortLevel.HIGH,
+        ).toList()
+
+        assertEquals(
+            ChatStreamEvent.Failed(ProviderFailure.UnsupportedEffort(EffortLevel.HIGH)),
+            events.single(),
+        )
+        assertNull(adapter.lastRequest)
+    }
+
+    @Test
     fun missingCredentialsProduceAuthenticationFailure() = runTest {
         val events = service.stream(
             selection = ModelSelection("recording", "model-1", "missing-account"),

@@ -49,6 +49,10 @@ class ChatService(
         } else {
             effort
         }
+        if (effectiveEffort != null && !model.supportsEffort(effectiveEffort)) {
+            emit(ChatStreamEvent.Failed(ProviderFailure.UnsupportedEffort(effectiveEffort)))
+            return@flow
+        }
 
         emitAll(
             adapter.stream(
@@ -57,6 +61,7 @@ class ChatService(
                     modelId = model.modelId,
                     messages = messages,
                     effort = effectiveEffort,
+                    providerEffort = effectiveEffort?.let { model.effortValues?.get(it) },
                 ),
                 credentials = credentials,
             ),

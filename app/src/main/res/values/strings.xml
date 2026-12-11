@@ -77,9 +77,12 @@
 
     <string name="demo_provider_name">Promptly Demo</string>
     <string name="effort_unavailable">Unavailable</string>
+    <string name="effort_adjusted">Effort level set to %1$s for this model.</string>
     <string name="model_sheet_connect_hint">Connect a provider account in Settings to load its models.</string>
     <string name="model_sheet_cached_hint">Models are cached from connected accounts.</string>
     <string name="model_sheet_manage">Manage providers</string>
+    <string name="search_models">Search models</string>
+    <string name="no_models_match">No models match your search.</string>
 
     <string name="add_account">Add account</string>
     <string name="add_account_title">Add account</string>
@@ -119,6 +122,7 @@
     <string name="error_quota">The provider quota or balance is exhausted.</string>
     <string name="error_model_unavailable">The selected model is unavailable.</string>
     <string name="error_unsupported_capability">The selected model does not support this feature.</string>
+    <string name="error_unsupported_effort">The selected model does not support this effort level.</string>
     <string name="error_unsupported_auth">This authentication method is not supported.</string>
     <string name="error_context_too_large">The conversation is too large for this model.</string>
     <string name="error_invalid_request">The provider rejected the request.</string>

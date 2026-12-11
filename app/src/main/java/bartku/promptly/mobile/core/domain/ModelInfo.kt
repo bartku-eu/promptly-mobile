@@ -31,7 +31,18 @@ data class ModelInfo(
     val inputModalities: Set<ContentModality> = setOf(ContentModality.TEXT),
     val outputModalities: Set<ContentModality> = setOf(ContentModality.TEXT),
     val capabilities: Map<Capability, Support> = emptyMap(),
+    val effortValues: Map<EffortLevel, String>? = null,
+    val defaultEffort: EffortLevel? = null,
 ) {
+    val supportedEfforts: Set<EffortLevel>?
+        get() = effortValues?.keys
+
     fun support(capability: Capability): Support =
         capabilities[capability] ?: Support.UNKNOWN
+
+    fun supportsEffort(level: EffortLevel): Boolean {
+        if (support(Capability.REASONING) == Support.UNSUPPORTED) return false
+        val values = effortValues ?: return true
+        return level in values
+    }
 }

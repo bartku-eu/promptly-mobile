@@ -51,6 +51,7 @@ sealed interface ProviderFailure {
     data object QuotaExceeded : ProviderFailure
     data class ModelUnavailable(val modelId: String) : ProviderFailure
     data class UnsupportedCapability(val capability: Capability) : ProviderFailure
+    data class UnsupportedEffort(val effort: EffortLevel) : ProviderFailure
     data object UnsupportedAuthMethod : ProviderFailure
     data object ContextTooLarge : ProviderFailure
     data object InvalidRequest : ProviderFailure

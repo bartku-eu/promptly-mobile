@@ -24,6 +24,7 @@ import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
+import bartku.promptly.mobile.ui.common.labelRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +67,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var generationJob: Job? = null
     private var nextMessageId = 1L
     private var effortOverride: EffortLevel? = null
+    private var lastActiveModelKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -188,6 +190,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         generationJob?.cancel()
         generationJob = null
         effortOverride = null
+        lastActiveModelKey = null
         _state.update {
             it.copy(
                 messages = emptyList(),
@@ -197,12 +200,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 effort = settingsValue.defaultEffort,
             )
         }
+        deriveModelState()
     }
 
     fun onSelectConversation(index: Int) {
         generationJob?.cancel()
         generationJob = null
         effortOverride = null
+        lastActiveModelKey = null
         _state.update { state ->
             state.copy(
                 selectedHistoryIndex = index,
@@ -233,12 +238,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 effort = settingsValue.defaultEffort,
             )
         }
+        deriveModelState()
     }
 
     fun onEffortChange(level: EffortLevel) {
         if (!_state.value.effortSupported) return
         effortOverride = level
-        _state.update { it.copy(effort = level) }
+        _state.update { it.copy(effort = level, effortNotice = null) }
+    }
+
+    fun onEffortNoticeConsumed() {
+        _state.update { it.copy(effortNotice = null) }
     }
 
     fun onModelSelected(choice: ModelChoice) {
@@ -333,12 +343,51 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             selection
         }
+
+        val modelKey = buildString {
+            append(model.providerId)
+            append('|')
+            append(model.modelId)
+            append('|')
+            append(selection.accountId)
+            append('|')
+            append(model.support(Capability.REASONING))
+            append('|')
+            append(
+                model.supportedEfforts
+                    ?.sortedBy { it.name }
+                    ?.joinToString(",")
+                    ?: "all",
+            )
+        }
+        var adjustedEffort: EffortLevel? = null
+        var notice: String? = null
+        if (modelKey != lastActiveModelKey) {
+            lastActiveModelKey = modelKey
+            if (effortSupported && !model.supportsEffort(_state.value.effort)) {
+                val replacement = model.defaultEffort?.takeIf { model.supportsEffort(it) }
+                    ?: listOf(EffortLevel.MEDIUM, EffortLevel.LOW, EffortLevel.HIGH)
+                        .firstOrNull { model.supportsEffort(it) }
+                if (replacement != null && replacement != _state.value.effort) {
+                    adjustedEffort = replacement
+                    effortOverride = replacement
+                    notice = app.getString(
+                        R.string.effort_adjusted,
+                        app.getString(replacement.labelRes()),
+                    )
+                }
+            }
+        }
+
         _state.update {
             it.copy(
                 modelLabel = displayNameFor(model),
                 modelProviderLabel = providerNameFor(model.providerId),
                 modelChoices = buildModelChoices(),
                 effortSupported = effortSupported,
+                supportedEfforts = model.supportedEfforts,
+                effort = adjustedEffort ?: it.effort,
+                effortNotice = notice ?: it.effortNotice,
                 activeSelection = uiSelection,
             )
         }

@@ -8,11 +8,11 @@ A provider-neutral AI chat application for Android. One conversation
 experience across independent AI providers, with provider-specific behaviour
 isolated behind adapters.
 
-**Status:** Pre-Alpha. The visual foundation and the provider-neutral core are
-in place: provider contract, capability model, account lifecycle, encrypted
-credential storage, cached model catalogue and normalized errors. No real AI
-provider is connected yet; a development mock provides deterministic streaming
-for testing. No network permission is requested at this stage.
+**Status:** Pre-Alpha. The application shell, provider-neutral core and the first
+live provider are in place. OpenRouter supports API-key accounts, model
+discovery with capabilities, streaming chat, stop, normalized errors and
+reasoning-effort mapping. A development mock provider remains available for
+deterministic testing. Other providers are next in the approved roadmap.
 
 ## Development
 

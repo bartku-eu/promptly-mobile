@@ -113,6 +113,14 @@ class ScreenScreenshotTest {
             providerName = "Development mock",
             accountLabel = "Work",
         ),
+        ModelChoice(
+            providerId = "openrouter",
+            modelId = "openai/gpt-test",
+            accountId = "account-2",
+            displayName = "GPT Test",
+            providerName = "OpenRouter",
+            accountLabel = "Personal",
+        ),
     )
 
     private fun settingsState(
@@ -127,6 +135,12 @@ class ScreenScreenshotTest {
         buildId = BuildConfig.BUILD_ID,
         versionName = BuildConfig.VERSION_NAME,
         providers = listOf(
+            ProviderChoiceUi(
+                id = "openrouter",
+                displayName = "OpenRouter",
+                description = "Access many model providers with an OpenRouter API key.",
+                isDevelopmentOnly = false,
+            ),
             ProviderChoiceUi(
                 id = "mock",
                 displayName = "Development mock",
@@ -143,6 +157,13 @@ class ScreenScreenshotTest {
                     status = AccountStatus.CONNECTED,
                     authMethod = AuthMethod.API_KEY,
                 ),
+                AccountUi(
+                    id = "account-2",
+                    label = "Personal",
+                    providerName = "OpenRouter",
+                    status = AccountStatus.CONNECTED,
+                    authMethod = AuthMethod.API_KEY,
+                ),
             )
         } else {
             emptyList()
@@ -151,12 +172,12 @@ class ScreenScreenshotTest {
             listOf(
                 ModelSummaryUi("Development mock", "Mock Fast", "mock-fast"),
                 ModelSummaryUi("Development mock", "Mock Vision", "mock-vision"),
-                ModelSummaryUi("Development mock", "Mock Batch", "mock-batch"),
+                ModelSummaryUi("OpenRouter", "GPT Test", "openai/gpt-test"),
             )
         } else {
             emptyList()
         },
-        activeModelLabel = if (connected) "Mock Fast" else context.getString(R.string.demo_model),
+        activeModelLabel = if (connected) "GPT Test" else context.getString(R.string.demo_model),
     )
 
     private fun capture(
@@ -252,6 +273,32 @@ class ScreenScreenshotTest {
                     effort = EffortLevel.HIGH,
                     effortSupported = false,
                     modelChoices = modelChoices(),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun openRouterModelSelectedDark() {
+        capture("chat-openrouter-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "GPT Test",
+                    modelProviderLabel = "OpenRouter",
+                    effort = EffortLevel.HIGH,
+                    supportedEfforts = setOf(
+                        EffortLevel.LOW,
+                        EffortLevel.MEDIUM,
+                        EffortLevel.HIGH,
+                    ),
+                    modelChoices = modelChoices(),
+                    activeSelection = ModelSelection(
+                        providerId = "openrouter",
+                        modelId = "openai/gpt-test",
+                        accountId = "account-2",
+                    ),
                 ),
                 modifier = Modifier.fillMaxSize(),
             )

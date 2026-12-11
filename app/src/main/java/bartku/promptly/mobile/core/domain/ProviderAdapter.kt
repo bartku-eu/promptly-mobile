@@ -37,6 +37,7 @@ data class ChatRequest(
     val modelId: String,
     val messages: List<ChatMessage>,
     val effort: EffortLevel? = null,
+    val providerEffort: String? = null,
 )
 
 sealed interface ChatStreamEvent {

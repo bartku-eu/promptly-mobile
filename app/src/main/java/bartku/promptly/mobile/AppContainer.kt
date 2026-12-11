@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import bartku.promptly.mobile.application.ChatService
 import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.core.network.HttpClients
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.db.PromptlyDatabase
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
@@ -12,7 +13,9 @@ import bartku.promptly.mobile.data.security.FileSecretStore
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
+import bartku.promptly.mobile.provider.openrouter.OpenRouterAdapter
 import java.io.File
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -21,7 +24,9 @@ class AppContainer(context: Context) {
         appContext,
         PromptlyDatabase::class.java,
         "promptly.db",
-    ).build()
+    )
+        .addMigrations(PromptlyDatabase.MIGRATION_1_2)
+        .build()
 
     private val secretStore = FileSecretStore(
         directory = File(appContext.filesDir, "secrets"),
@@ -32,6 +37,10 @@ class AppContainer(context: Context) {
 
     val providerRegistry = ProviderRegistry(
         listOf(
+            OpenRouterAdapter(
+                client = HttpClients.openRouter,
+                baseUrl = "https://openrouter.ai/api/v1/".toHttpUrl(),
+            ),
             DemoProviderAdapter { appContext.getString(R.string.mock_reply) },
             MockProviderAdapter { appContext.getString(R.string.mock_reply) },
         ),

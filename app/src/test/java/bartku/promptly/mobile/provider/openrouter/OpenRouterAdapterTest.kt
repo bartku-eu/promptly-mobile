@@ -1,0 +1,333 @@
+package bartku.promptly.mobile.provider.openrouter
+
+import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatMessage
+import bartku.promptly.mobile.core.domain.ChatRequest
+import bartku.promptly.mobile.core.domain.ChatStreamEvent
+import bartku.promptly.mobile.core.domain.ContentPart
+import bartku.promptly.mobile.core.domain.DomainChatRole
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ProviderCredentials
+import bartku.promptly.mobile.core.domain.ProviderFailure
+import bartku.promptly.mobile.core.domain.ProviderResult
+import bartku.promptly.mobile.core.domain.Support
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class OpenRouterAdapterTest {
+    private lateinit var server: MockWebServer
+    private lateinit var adapter: OpenRouterAdapter
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        adapter = OpenRouterAdapter(
+            client = OkHttpClient(),
+            baseUrl = server.url("/api/v1/"),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    private val credentials = ProviderCredentials.ApiKey("sk-or-v1-test-key")
+
+    private fun request(
+        modelId: String = "openai/gpt-test",
+        effort: EffortLevel? = EffortLevel.HIGH,
+        parts: List<ContentPart> = listOf(ContentPart.Text("Hello")),
+    ) = ChatRequest(
+        requestId = "r1",
+        modelId = modelId,
+        messages = listOf(ChatMessage(DomainChatRole.USER, parts)),
+        effort = effort,
+    )
+
+    @Test
+    fun validateUsesAuthenticatedKeyEndpoint() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":{"label":"Test key"}}"""),
+        )
+
+        val result = adapter.validate(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals("/api/v1/key", recorded.path)
+        assertEquals("Bearer sk-or-v1-test-key", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun validateMapsInvalidAndExpiredKeys() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody("""{"error":{"code":401,"message":"User not found."}}"""),
+        )
+        assertEquals(
+            ProviderFailure.AuthInvalid,
+            (adapter.validate(credentials) as ProviderResult.Failure).failure,
+        )
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(401)
+                .setBody("""{"error":{"code":401,"message":"API key expired"}}"""),
+        )
+        assertEquals(
+            ProviderFailure.AuthExpired,
+            (adapter.validate(credentials) as ProviderResult.Failure).failure,
+        )
+    }
+
+    @Test
+    fun listModelsMapsCapabilitiesModalitiesAndEffortLevels() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
+
+        val result = adapter.listModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val models = (result as ProviderResult.Success).value
+        assertEquals(3, models.size)
+        assertFalse(models.any { it.modelId == "image/only" })
+
+        val gpt = models.first { it.modelId == "openai/gpt-test" }
+        assertEquals("GPT Test", gpt.displayName)
+        assertEquals(128_000L, gpt.contextWindow)
+        assertEquals(8_192L, gpt.maxOutputTokens)
+        assertEquals(Support.SUPPORTED, gpt.support(Capability.VISION))
+        assertEquals(Support.SUPPORTED, gpt.support(Capability.REASONING))
+        assertEquals(Support.SUPPORTED, gpt.support(Capability.TOOLS))
+        assertEquals(
+            setOf(EffortLevel.LOW, EffortLevel.MEDIUM, EffortLevel.HIGH),
+            gpt.supportedEfforts,
+        )
+        assertEquals(EffortLevel.MEDIUM, gpt.defaultEffort)
+        assertEquals("high", gpt.effortValues?.get(EffortLevel.HIGH))
+
+        val claude = models.first { it.modelId == "anthropic/claude-test" }
+        assertEquals(Support.UNSUPPORTED, claude.support(Capability.VISION))
+        assertEquals(Support.UNSUPPORTED, claude.support(Capability.REASONING))
+        assertEquals(Support.SUPPORTED, claude.support(Capability.TOOLS))
+        assertNull(claude.supportedEfforts)
+
+        val gemini = models.first { it.modelId == "google/gemini-test" }
+        assertEquals(Support.SUPPORTED, gemini.support(Capability.FILES))
+        assertEquals(Support.UNKNOWN, gemini.support(Capability.PDF))
+        assertEquals(
+            setOf(EffortLevel.LOW, EffortLevel.MEDIUM),
+            gemini.supportedEfforts,
+        )
+        assertEquals("minimal", gemini.effortValues?.get(EffortLevel.LOW))
+    }
+
+    @Test
+    fun streamParsesTextReasoningUsageAndCompletion() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        val events = adapter.stream(request(), credentials).toList()
+
+        assertTrue(events.first() is ChatStreamEvent.Started)
+        assertEquals(
+            "Hello world",
+            events.filterIsInstance<ChatStreamEvent.TextDelta>()
+                .joinToString("") { it.text },
+        )
+        assertEquals(
+            "Let me think",
+            events.filterIsInstance<ChatStreamEvent.ReasoningDelta>()
+                .joinToString("") { it.text },
+        )
+        assertEquals(
+            listOf(ChatStreamEvent.Usage(4, 2)),
+            events.filterIsInstance<ChatStreamEvent.Usage>(),
+        )
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+
+        val recorded = server.takeRequest()
+        assertEquals("/api/v1/chat/completions", recorded.path)
+        assertEquals("Bearer sk-or-v1-test-key", recorded.getHeader("Authorization"))
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"model\":\"openai/gpt-test\""))
+        assertTrue(body.contains("\"stream\":true"))
+        assertTrue(body.contains("\"reasoning\":{\"effort\":\"high\""))
+        assertTrue(body.contains("\"exclude\":true"))
+    }
+
+    @Test
+    fun streamMapsRateLimitAndQuotaFailures() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .setHeader("Retry-After", "12")
+                .setBody("""{"error":{"code":429,"message":"Rate limit exceeded"}}"""),
+        )
+        val rateLimited = adapter.stream(request(), credentials).toList().last()
+        assertEquals(
+            ChatStreamEvent.Failed(ProviderFailure.RateLimited(12)),
+            rateLimited,
+        )
+
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(402)
+                .setBody("""{"error":{"code":402,"message":"Insufficient credits"}}"""),
+        )
+        val quota = adapter.stream(request(), credentials).toList().last()
+        assertEquals(
+            ChatStreamEvent.Failed(ProviderFailure.QuotaExceeded),
+            quota,
+        )
+    }
+
+    @Test
+    fun streamMapsErrorPayload() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    """data: {"error":{"code":402,"message":"Insufficient credits"}}""" + "\n\n",
+                ),
+        )
+
+        val events = adapter.stream(request(), credentials).toList()
+
+        assertEquals(
+            ChatStreamEvent.Failed(ProviderFailure.QuotaExceeded),
+            events.last(),
+        )
+    }
+
+    @Test
+    fun usesProviderSpecificEffortValue() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
+            request(effort = EffortLevel.LOW).copy(providerEffort = "minimal"),
+            credentials,
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"effort\":\"minimal\""))
+    }
+
+    @Test
+    fun attachmentIsRejectedWithoutSendingRequest() = runTest {
+        val events = adapter.stream(
+            request(parts = listOf(ContentPart.Image("file:///tmp/a.png", "image/png"))),
+            credentials,
+        ).toList()
+
+        assertEquals(
+            ChatStreamEvent.Failed(
+                ProviderFailure.UnsupportedCapability(Capability.VISION),
+            ),
+            events.single(),
+        )
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun missingKeyIsRejected() = runTest {
+        val events = adapter.stream(request(), credentials = null).toList()
+        assertEquals(ChatStreamEvent.Failed(ProviderFailure.AuthInvalid), events.single())
+        assertFalse(events.any { it is ChatStreamEvent.Started })
+    }
+
+    companion object {
+        private const val MODELS_JSON = """
+        {
+          "data": [
+            {
+              "id": "openai/gpt-test",
+              "name": "GPT Test",
+              "description": "Test model",
+              "context_length": 128000,
+              "architecture": {
+                "input_modalities": ["text", "image"],
+                "output_modalities": ["text"]
+              },
+              "top_provider": { "max_completion_tokens": 8192 },
+              "supported_parameters": ["tools", "reasoning"],
+              "reasoning": {
+                "supported_efforts": ["high", "medium", "low"],
+                "default_effort": "medium",
+                "mandatory": false
+              }
+            },
+            {
+              "id": "anthropic/claude-test",
+              "name": "Claude Test",
+              "context_length": 200000,
+              "architecture": {
+                "input_modalities": ["text"],
+                "output_modalities": ["text"]
+              },
+              "supported_parameters": ["tools"]
+            },
+            {
+              "id": "google/gemini-test",
+              "name": "Gemini Test",
+              "context_length": 1000000,
+              "architecture": {
+                "input_modalities": ["text", "file"],
+                "output_modalities": ["text"]
+              },
+              "supported_parameters": [],
+              "reasoning": {
+                "supported_efforts": ["minimal", "medium"],
+                "mandatory": false
+              }
+            },
+            {
+              "id": "image/only",
+              "name": "Image Only",
+              "architecture": {
+                "input_modalities": ["text"],
+                "output_modalities": ["image"]
+              }
+            }
+          ]
+        }
+        """
+
+        private const val STREAM_BODY = """
+data: {"choices":[{"delta":{"content":"Hello"}}]}
+
+data: {"choices":[{"delta":{"content":" world"}}]}
+
+data: {"choices":[{"delta":{"reasoning":"Let me think"}}]}
+
+data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":2}}
+
+data: [DONE]
+
+"""
+    }
+}

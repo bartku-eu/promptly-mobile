@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
@@ -84,6 +85,12 @@ class ModelCatalogueRepositoryTest {
         val vision = cached.first { it.modelId == "mock-vision" }
         assertEquals(Support.SUPPORTED, vision.support(Capability.VISION))
         assertEquals(Support.SUPPORTED, vision.support(Capability.PDF))
+        val fast = cached.first { it.modelId == "mock-fast" }
+        assertEquals(
+            setOf(EffortLevel.LOW, EffortLevel.MEDIUM, EffortLevel.HIGH),
+            fast.supportedEfforts,
+        )
+        assertEquals(EffortLevel.MEDIUM, fast.defaultEffort)
         assertEquals(now, catalogue.lastFetchedAt("mock"))
         assertFalse(catalogue.isStale("mock"))
     }

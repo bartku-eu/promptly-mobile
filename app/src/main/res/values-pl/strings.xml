@@ -78,9 +78,12 @@
 
     <string name="demo_provider_name">Promptly Demo</string>
     <string name="effort_unavailable">Niedostępny</string>
+    <string name="effort_adjusted">Poziom wysiłku ustawiony na: %1$s (dla tego modelu).</string>
     <string name="model_sheet_connect_hint">Połącz konto providera w Ustawieniach, aby wczytać jego modele.</string>
     <string name="model_sheet_cached_hint">Modele są buforowane z połączonych kont.</string>
     <string name="model_sheet_manage">Zarządzaj providerami</string>
+    <string name="search_models">Szukaj modeli</string>
+    <string name="no_models_match">Brak modeli pasujących do wyszukiwania.</string>
 
     <string name="add_account">Dodaj konto</string>
     <string name="add_account_title">Dodaj konto</string>
@@ -120,6 +123,7 @@
     <string name="error_quota">Limit lub saldo providera zostało wyczerpane.</string>
     <string name="error_model_unavailable">Wybrany model jest niedostępny.</string>
     <string name="error_unsupported_capability">Wybrany model nie obsługuje tej funkcji.</string>
+    <string name="error_unsupported_effort">Wybrany model nie obsługuje tego poziomu wysiłku.</string>
     <string name="error_unsupported_auth">Ta metoda uwierzytelniania nie jest obsługiwana.</string>
     <string name="error_context_too_large">Rozmowa jest zbyt duża dla tego modelu.</string>
     <string name="error_invalid_request">Provider odrzucił żądanie.</string>

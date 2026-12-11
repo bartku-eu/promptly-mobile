@@ -1,0 +1,62 @@
+package bartku.promptly.mobile.data.db
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class DatabaseMigrationTest {
+    @get:Rule
+    val helper = MigrationTestHelper(
+        InstrumentationRegistry.getInstrumentation(),
+        PromptlyDatabase::class.java,
+    )
+
+    @Test
+    fun migratesVersionOneToVersionTwo() {
+        val databaseName = "promptly-migration-test.db"
+        helper.createDatabase(databaseName, 1).apply {
+            execSQL(
+                """
+                INSERT INTO accounts
+                (id, providerId, label, authMethod, status, createdAt, lastValidatedAt)
+                VALUES ('account-1', 'mock', 'Work', 'API_KEY', 'CONNECTED', 1, 1)
+                """.trimIndent(),
+            )
+            execSQL(
+                """
+                INSERT INTO models
+                (providerId, modelId, displayName, description, contextWindow,
+                 maxOutputTokens, inputModalities, capabilities, fetchedAt)
+                VALUES ('mock', 'mock-fast', 'Mock Fast', NULL, 32000, 4000,
+                        'TEXT', 'STREAMING=SUPPORTED', 1)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            2,
+            true,
+            PromptlyDatabase.MIGRATION_1_2,
+        ).use { database ->
+            database.query("SELECT effortValues, defaultEffort FROM models").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertNull(cursor.getString(0))
+                assertNull(cursor.getString(1))
+            }
+            database.query("SELECT COUNT(*) FROM accounts").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) == 1)
+            }
+        }
+    }
+}

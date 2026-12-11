@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.AssistChip
@@ -61,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -114,6 +116,7 @@ fun ChatRoute(
         onNewChat = viewModel::onNewChat,
         onSelectConversation = viewModel::onSelectConversation,
         onEffortChange = viewModel::onEffortChange,
+        onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onModelSelected = viewModel::onModelSelected,
         onOpenSettings = onOpenSettings,
     )
@@ -130,6 +133,7 @@ fun ChatScreen(
     onNewChat: () -> Unit = {},
     onSelectConversation: (Int) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
+    onEffortNoticeConsumed: () -> Unit = {},
     onModelSelected: (ModelChoice) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     drawerInitiallyOpen: Boolean = false,
@@ -145,6 +149,12 @@ fun ChatScreen(
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
+    }
+
+    LaunchedEffect(state.effortNotice) {
+        val notice = state.effortNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice)
+        onEffortNoticeConsumed()
     }
 
     ModalNavigationDrawer(
@@ -207,6 +217,7 @@ fun ChatScreen(
                     isGenerating = state.isGenerating,
                     effort = state.effort,
                     effortSupported = state.effortSupported,
+                    supportedEfforts = state.supportedEfforts,
                     onDraftChange = onDraftChange,
                     onSend = onSend,
                     onStop = onStop,
@@ -511,6 +522,7 @@ private fun Composer(
     isGenerating: Boolean,
     effort: EffortLevel,
     effortSupported: Boolean,
+    supportedEfforts: Set<EffortLevel>?,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
@@ -571,6 +583,7 @@ private fun Composer(
                     EffortChip(
                         effort = effort,
                         enabled = effortSupported,
+                        supportedEfforts = supportedEfforts,
                         onEffortChange = onEffortChange,
                     )
                     Spacer(Modifier.width(8.dp))
@@ -599,6 +612,7 @@ private fun Composer(
 private fun EffortChip(
     effort: EffortLevel,
     enabled: Boolean,
+    supportedEfforts: Set<EffortLevel>?,
     onEffortChange: (EffortLevel) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -670,17 +684,26 @@ private fun EffortChip(
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             EffortLevel.entries.forEach { level ->
+                val levelEnabled = supportedEfforts == null || level in supportedEfforts
                 DropdownMenuItem(
+                    enabled = levelEnabled,
                     text = {
                         Column {
                             Text(
                                 text = stringResource(level.labelRes()),
                                 style = MaterialTheme.typography.labelLarge,
+                                color = if (levelEnabled) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                },
                             )
                             Text(
                                 text = stringResource(level.descriptionRes()),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha = if (levelEnabled) 1f else 0.5f,
+                                ),
                             )
                         }
                     },
@@ -693,7 +716,11 @@ private fun EffortChip(
                             Icon(
                                 imageVector = Icons.Outlined.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (levelEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                },
                             )
                         }
                     },
@@ -943,6 +970,21 @@ fun ModelSheetContent(
     onManageProviders: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val normalizedQuery = query.trim().lowercase()
+    val filtered = remember(choices, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) {
+            choices
+        } else {
+            choices.filter { choice ->
+                choice.displayName.lowercase().contains(normalizedQuery) ||
+                    choice.providerName.lowercase().contains(normalizedQuery) ||
+                    choice.modelId.lowercase().contains(normalizedQuery) ||
+                    choice.accountLabel?.lowercase()?.contains(normalizedQuery) == true
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -953,71 +995,49 @@ fun ModelSheetContent(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(stringResource(R.string.search_models)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+        )
+        Spacer(Modifier.height(12.dp))
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            choices.forEach { choice ->
-                val isSelected = selected.providerId == choice.providerId &&
-                    selected.modelId == choice.modelId &&
-                    selected.accountId == choice.accountId
-                Surface(
-                    onClick = { onSelect(choice) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+        if (filtered.isEmpty()) {
+            Text(
+                text = stringResource(R.string.no_models_match),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(
+                    items = filtered,
+                    key = { choice ->
+                        "${choice.providerId}|${choice.modelId}|${choice.accountId}"
                     },
-                    contentColor = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = choice.displayName,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(choice.providerName)
-                                    choice.accountLabel?.let {
-                                        append(" · ")
-                                        append(it)
-                                    }
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = stringResource(R.string.model),
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
+                ) { choice ->
+                    ModelChoiceRow(
+                        choice = choice,
+                        selected = selected.providerId == choice.providerId &&
+                            selected.modelId == choice.modelId &&
+                            selected.accountId == choice.accountId,
+                        onSelect = { onSelect(choice) },
+                    )
                 }
             }
         }
@@ -1034,6 +1054,73 @@ fun ModelSheetContent(
         )
         TextButton(onClick = onManageProviders) {
             Text(text = stringResource(R.string.model_sheet_manage))
+        }
+    }
+}
+
+@Composable
+private fun ModelChoiceRow(
+    choice: ModelChoice,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Surface(
+        onClick = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = choice.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = buildString {
+                        append(choice.providerName)
+                        choice.accountLabel?.let {
+                            append(" · ")
+                            append(it)
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = stringResource(R.string.model),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
         }
     }
 }

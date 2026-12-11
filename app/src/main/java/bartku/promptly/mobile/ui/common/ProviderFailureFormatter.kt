@@ -16,6 +16,7 @@ class ProviderFailureFormatter(private val context: Context) {
         ProviderFailure.QuotaExceeded -> context.getString(R.string.error_quota)
         is ProviderFailure.ModelUnavailable -> context.getString(R.string.error_model_unavailable)
         is ProviderFailure.UnsupportedCapability -> context.getString(R.string.error_unsupported_capability)
+        is ProviderFailure.UnsupportedEffort -> context.getString(R.string.error_unsupported_effort)
         ProviderFailure.UnsupportedAuthMethod -> context.getString(R.string.error_unsupported_auth)
         ProviderFailure.ContextTooLarge -> context.getString(R.string.error_context_too_large)
         ProviderFailure.InvalidRequest -> context.getString(R.string.error_invalid_request)

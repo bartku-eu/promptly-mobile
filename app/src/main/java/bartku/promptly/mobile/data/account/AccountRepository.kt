@@ -43,9 +43,9 @@ class AccountRepository(
             return ProviderResult.Failure(ProviderFailure.AuthInvalid)
         }
 
-        val identity = when (val validation = adapter.validate(credentials)) {
+        when (val validation = adapter.validate(credentials)) {
             is ProviderResult.Failure -> return validation
-            is ProviderResult.Success -> validation.value
+            is ProviderResult.Success -> Unit
         }
 
         val accountId = idGenerator()
@@ -54,7 +54,7 @@ class AccountRepository(
         val entity = AccountEntity(
             id = accountId,
             providerId = providerId,
-            label = label.ifBlank { identity.displayName ?: adapter.descriptor.displayName },
+            label = label.ifBlank { adapter.descriptor.displayName },
             authMethod = authMethod.name,
             status = AccountStatus.CONNECTED.name,
             createdAt = clock(),
