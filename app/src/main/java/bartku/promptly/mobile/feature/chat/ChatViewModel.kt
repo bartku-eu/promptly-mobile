@@ -381,7 +381,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         _state.update {
             it.copy(
-                modelLabel = displayNameFor(model),
+                modelLabel = compactModelName(model),
                 modelProviderLabel = providerNameFor(model.providerId),
                 modelChoices = buildModelChoices(),
                 effortSupported = effortSupported,
@@ -399,6 +399,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             model.displayName
         }
+
+    private fun compactModelName(model: ModelInfo): String {
+        if (model.providerId == DemoProviderAdapter.PROVIDER_ID) {
+            return app.getString(R.string.demo_model)
+        }
+        val fullName = model.displayName.ifBlank { model.modelId }
+        val withoutProviderPrefix = if (": " in fullName) {
+            fullName.substringAfter(": ")
+        } else {
+            fullName
+        }
+        return if (withoutProviderPrefix.length > 32) {
+            withoutProviderPrefix.take(31).trimEnd() + "…"
+        } else {
+            withoutProviderPrefix
+        }
+    }
 
     private fun providerNameFor(providerId: String?): String? {
         if (providerId == null) return null

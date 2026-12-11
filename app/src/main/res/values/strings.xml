@@ -78,6 +78,7 @@
     <string name="demo_provider_name">Promptly Demo</string>
     <string name="effort_unavailable">Unavailable</string>
     <string name="effort_adjusted">Effort level set to %1$s for this model.</string>
+    <string name="effort_help">Affects the model\'s internal reasoning budget. It is not sent as message text, so the model cannot read or repeat it.</string>
     <string name="model_sheet_connect_hint">Connect a provider account in Settings to load its models.</string>
     <string name="model_sheet_cached_hint">Models are cached from connected accounts.</string>
     <string name="model_sheet_manage">Manage providers</string>

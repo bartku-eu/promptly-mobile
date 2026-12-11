@@ -79,6 +79,7 @@
     <string name="demo_provider_name">Promptly Demo</string>
     <string name="effort_unavailable">Niedostępny</string>
     <string name="effort_adjusted">Poziom wysiłku ustawiony na: %1$s (dla tego modelu).</string>
+    <string name="effort_help">Wpływa na wewnętrzny budżet rozumowania modelu. Nie jest wysyłany jako tekst wiadomości, więc model nie może go odczytać ani powtórzyć.</string>
     <string name="model_sheet_connect_hint">Połącz konto providera w Ustawieniach, aby wczytać jego modele.</string>
     <string name="model_sheet_cached_hint">Modele są buforowane z połączonych kont.</string>
     <string name="model_sheet_manage">Zarządzaj providerami</string>

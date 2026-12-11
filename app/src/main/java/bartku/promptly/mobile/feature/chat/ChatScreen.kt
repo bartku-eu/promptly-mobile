@@ -292,6 +292,7 @@ private fun ModelChip(
 ) {
     Surface(
         onClick = onClick,
+        modifier = Modifier.widthIn(max = 170.dp),
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -726,6 +727,16 @@ private fun EffortChip(
                     },
                 )
             }
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            Text(
+                text = stringResource(R.string.effort_help),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
         }
     }
 }

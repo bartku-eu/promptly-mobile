@@ -126,6 +126,21 @@ class ChatServiceTest {
     }
 
     @Test
+    fun passesProviderSpecificEffortValue() = runTest {
+        val model = model(Support.SUPPORTED).copy(
+            effortValues = mapOf(EffortLevel.HIGH to "high"),
+        )
+        service.stream(
+            selection = ModelSelection("recording", "model-1", "account"),
+            model = model,
+            messages = messages(),
+            effort = EffortLevel.HIGH,
+        ).toList()
+
+        assertEquals("high", adapter.lastRequest?.providerEffort)
+    }
+
+    @Test
     fun missingCredentialsProduceAuthenticationFailure() = runTest {
         val events = service.stream(
             selection = ModelSelection("recording", "model-1", "missing-account"),

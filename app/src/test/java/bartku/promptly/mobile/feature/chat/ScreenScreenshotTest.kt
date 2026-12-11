@@ -350,6 +350,22 @@ class ScreenScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = "pl-rPL-w360dp-h800dp-xxhdpi")
+    fun longModelNameCompactDark() {
+        capture("chat-long-model-compact-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Muse Ember 1.1 (free)",
+                    modelProviderLabel = "OpenRouter",
+                    effort = EffortLevel.HIGH,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
     fun modelSheetLight() {
         capture("model-sheet-light", ThemeMode.LIGHT) {
             ModelSheetPreview(selected = ModelSelection("demo", "demo-model", null))
