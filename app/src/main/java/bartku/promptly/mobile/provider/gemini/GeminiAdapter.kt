@@ -543,6 +543,34 @@ class GeminiAdapter(
     companion object {
         const val PROVIDER_ID = "gemini"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val GEMINI_IMAGE_ASPECTS = listOf(
+            "1:1",
+            "1:4",
+            "1:8",
+            "2:3",
+            "3:2",
+            "3:4",
+            "4:1",
+            "4:3",
+            "4:5",
+            "5:4",
+            "8:1",
+            "9:16",
+            "16:9",
+            "21:9",
+        )
+        private val GEMINI_BASIC_ASPECTS = listOf(
+            "1:1",
+            "2:3",
+            "3:2",
+            "3:4",
+            "4:3",
+            "4:5",
+            "5:4",
+            "9:16",
+            "16:9",
+            "21:9",
+        )
         private val GEMINI_IMAGE_MODELS = listOf(
             ImageModelInfo(
                 providerId = PROVIDER_ID,
@@ -550,7 +578,7 @@ class GeminiAdapter(
                 displayName = "Nano Banana 2.1",
                 description = "Fast image generation and conversational edits.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                aspectRatios = GEMINI_IMAGE_ASPECTS,
                 resolutions = listOf("1K", "2K", "4K"),
                 costs = mapOf("1K" to 0.0336, "2K" to 0.0504, "4K" to 0.113),
             ),
@@ -560,9 +588,14 @@ class GeminiAdapter(
                 displayName = "Nano Banana 2",
                 description = "Higher-quality Gemini image generation.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
-                resolutions = listOf("1K", "2K", "4K"),
-                costs = mapOf("1K" to 0.067, "2K" to 0.101, "4K" to 0.151),
+                aspectRatios = GEMINI_IMAGE_ASPECTS,
+                resolutions = listOf("0.5K", "1K", "2K", "4K"),
+                costs = mapOf(
+                    "0.5K" to 0.045,
+                    "1K" to 0.067,
+                    "2K" to 0.101,
+                    "4K" to 0.151,
+                ),
             ),
             ImageModelInfo(
                 providerId = PROVIDER_ID,
@@ -570,9 +603,24 @@ class GeminiAdapter(
                 displayName = "Nano Banana Pro",
                 description = "Detailed images and strong text rendering.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                aspectRatios = GEMINI_BASIC_ASPECTS,
                 resolutions = listOf("1K", "2K", "4K"),
                 costs = mapOf("1K" to 0.134, "2K" to 0.134, "4K" to 0.24),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gemini-nano-banana-3",
+                displayName = "Nano Banana 3",
+                description = "Latest Gemini image model with 8K output.",
+                supportsReferenceImages = true,
+                aspectRatios = GEMINI_IMAGE_ASPECTS,
+                resolutions = listOf("1K", "2K", "4K", "8K"),
+                costs = mapOf(
+                    "1K" to 0.0336,
+                    "2K" to 0.0504,
+                    "4K" to 0.113,
+                    "8K" to 0.3402,
+                ),
             ),
             ImageModelInfo(
                 providerId = PROVIDER_ID,
@@ -580,7 +628,7 @@ class GeminiAdapter(
                 displayName = "Nano Banana 2 Lite",
                 description = "Fast, low-cost image generation at 1K.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                aspectRatios = GEMINI_BASIC_ASPECTS,
                 resolutions = listOf("1K"),
                 costs = mapOf("1K" to 0.0336),
             ),

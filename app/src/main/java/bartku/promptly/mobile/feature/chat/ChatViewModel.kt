@@ -701,11 +701,31 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onImageAspectChange(value: String) {
-        _state.update { it.copy(imageAspect = value).withImageCost() }
+        _state.update { state ->
+            val model = state.imageChoice()?.imageModel
+            val resolution = if (model?.qualities?.isNotEmpty() == true) {
+                if (model.aspectForSize(state.imageResolution) == value) {
+                    state.imageResolution
+                } else {
+                    model.sizeForAspect(value) ?: state.imageResolution
+                }
+            } else {
+                state.imageResolution
+            }
+            state.copy(imageAspect = value, imageResolution = resolution).withImageCost()
+        }
     }
 
     fun onImageResolutionChange(value: String) {
-        _state.update { it.copy(imageResolution = value).withImageCost() }
+        _state.update { state ->
+            val model = state.imageChoice()?.imageModel
+            val aspect = if (model?.qualities?.isNotEmpty() == true) {
+                model.aspectForSize(value) ?: state.imageAspect
+            } else {
+                state.imageAspect
+            }
+            state.copy(imageResolution = value, imageAspect = aspect).withImageCost()
+        }
     }
 
     fun onImageQualityChange(value: String) {
@@ -1459,6 +1479,11 @@ class ChatViewModel @JvmOverloads constructor(
         val quality = imageModel?.qualities
             ?.let { values -> current.imageQuality.takeIf { it in values } ?: values.firstOrNull() }
             ?: current.imageQuality
+        val normalizedAspect = if (imageModel?.qualities?.isNotEmpty() == true) {
+            imageModel.aspectForSize(resolution) ?: aspect
+        } else {
+            aspect
+        }
         val imageCost = imageModel?.estimateCost(
             quality = quality.takeIf { it in imageModel.qualities },
             resolution = resolution.takeIf { it in imageModel.resolutions },
@@ -1477,7 +1502,7 @@ class ChatViewModel @JvmOverloads constructor(
                 activeImageSelection = imageSelection,
                 imageLabel = imageChoice?.displayName
                     ?: app.getString(R.string.no_image_model),
-                imageAspect = aspect,
+                imageAspect = normalizedAspect,
                 imageResolution = resolution,
                 imageQuality = quality,
                 imageCostUsd = imageCost,

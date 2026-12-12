@@ -11,6 +11,7 @@ data class ImageModelInfo(
     val qualities: List<String> = emptyList(),
     val maxImages: Int = 1,
     val costs: Map<String, Double> = emptyMap(),
+    val sizeMultipliers: Map<String, Double> = emptyMap(),
 ) {
     fun estimateCost(
         quality: String?,
@@ -22,7 +23,34 @@ data class ImageModelInfo(
         val unit = key?.let(costs::get)
             ?: costs.values.firstOrNull()
             ?: return null
-        return unit * count
+        val sizeMultiplier = resolution?.let { sizeMultipliers[it] } ?: 1.0
+        return unit * sizeMultiplier * count
+    }
+
+    fun sizeForAspect(aspect: String): String? =
+        resolutions.firstOrNull { sizeAspect(it) == aspect }
+
+    fun aspectForSize(size: String): String? = sizeAspect(size)
+
+    private fun sizeAspect(size: String): String? {
+        val parts = size.lowercase().split('x')
+        if (parts.size != 2) return null
+        val width = parts[0].toIntOrNull() ?: return null
+        val height = parts[1].toIntOrNull() ?: return null
+        if (width <= 0 || height <= 0) return null
+        val divisor = gcd(width, height)
+        return "${width / divisor}:${height / divisor}"
+    }
+
+    private fun gcd(a: Int, b: Int): Int {
+        var x = a
+        var y = b
+        while (y != 0) {
+            val remainder = x % y
+            x = y
+            y = remainder
+        }
+        return x.coerceAtLeast(1)
     }
 }
 

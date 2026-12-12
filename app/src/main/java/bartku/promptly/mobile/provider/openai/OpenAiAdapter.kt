@@ -504,6 +504,48 @@ class OpenAiAdapter(
     companion object {
         const val PROVIDER_ID = "openai"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val OPENAI_IMAGE_ASPECTS = listOf(
+            "1:1",
+            "3:2",
+            "2:3",
+            "16:9",
+            "9:16",
+        )
+        private val OPENAI_IMAGE_RESOLUTIONS = listOf(
+            "1024x1024",
+            "1536x1024",
+            "1024x1536",
+            "1536x864",
+            "864x1536",
+            "2048x2048",
+            "2048x1152",
+            "1152x2048",
+            "3072x2048",
+            "2048x3072",
+            "3840x2160",
+            "2160x3840",
+        )
+        private val OPENAI_IMAGE_QUALITIES = listOf(
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+        )
+        private val OPENAI_SIZE_MULTIPLIERS = mapOf(
+            "1024x1024" to 1.0,
+            "1536x1024" to 0.78,
+            "1024x1536" to 0.78,
+            "1536x864" to 0.60,
+            "864x1536" to 0.60,
+            "2048x2048" to 2.04,
+            "2048x1152" to 1.22,
+            "1152x2048" to 1.22,
+            "3072x2048" to 4.7,
+            "2048x3072" to 4.7,
+            "3840x2160" to 2.0,
+            "2160x3840" to 2.0,
+        )
         private val OPENAI_IMAGE_MODELS = listOf(
             ImageModelInfo(
                 providerId = PROVIDER_ID,
@@ -511,14 +553,17 @@ class OpenAiAdapter(
                 displayName = "GPT Image 2.6 Flare",
                 description = "Fast image generation and editing.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "3:2", "2:3"),
-                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
-                qualities = listOf("low", "medium", "high"),
+                aspectRatios = OPENAI_IMAGE_ASPECTS,
+                resolutions = OPENAI_IMAGE_RESOLUTIONS,
+                qualities = OPENAI_IMAGE_QUALITIES,
                 maxImages = 4,
+                sizeMultipliers = OPENAI_SIZE_MULTIPLIERS,
                 costs = mapOf(
                     "low" to 0.0247,
                     "medium" to 0.0435,
                     "high" to 0.0527,
+                    "xhigh" to 0.0937,
+                    "max" to 0.2107,
                 ),
             ),
             ImageModelInfo(
@@ -527,14 +572,17 @@ class OpenAiAdapter(
                 displayName = "GPT Image 2.6 Sunburst",
                 description = "Detailed images and precise edits.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "3:2", "2:3"),
-                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
-                qualities = listOf("low", "medium", "high"),
+                aspectRatios = OPENAI_IMAGE_ASPECTS,
+                resolutions = OPENAI_IMAGE_RESOLUTIONS,
+                qualities = OPENAI_IMAGE_QUALITIES,
                 maxImages = 4,
+                sizeMultipliers = OPENAI_SIZE_MULTIPLIERS,
                 costs = mapOf(
                     "low" to 0.0247,
                     "medium" to 0.0435,
                     "high" to 0.0527,
+                    "xhigh" to 0.0937,
+                    "max" to 0.2107,
                 ),
             ),
             ImageModelInfo(
@@ -543,14 +591,17 @@ class OpenAiAdapter(
                 displayName = "GPT Image 2.5 Flare",
                 description = "Lower-cost drafts and everyday images.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "3:2", "2:3"),
-                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
-                qualities = listOf("low", "medium", "high"),
+                aspectRatios = OPENAI_IMAGE_ASPECTS,
+                resolutions = OPENAI_IMAGE_RESOLUTIONS,
+                qualities = OPENAI_IMAGE_QUALITIES,
                 maxImages = 4,
+                sizeMultipliers = OPENAI_SIZE_MULTIPLIERS,
                 costs = mapOf(
                     "low" to 0.0059,
                     "medium" to 0.0132,
                     "high" to 0.0527,
+                    "xhigh" to 0.0937,
+                    "max" to 0.2107,
                 ),
             ),
             ImageModelInfo(
@@ -559,14 +610,17 @@ class OpenAiAdapter(
                 displayName = "GPT Image 2.5 Sunburst",
                 description = "Detailed images at the 2.5 rate.",
                 supportsReferenceImages = true,
-                aspectRatios = listOf("1:1", "3:2", "2:3"),
-                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
-                qualities = listOf("low", "medium", "high"),
+                aspectRatios = OPENAI_IMAGE_ASPECTS,
+                resolutions = OPENAI_IMAGE_RESOLUTIONS,
+                qualities = OPENAI_IMAGE_QUALITIES,
                 maxImages = 4,
+                sizeMultipliers = OPENAI_SIZE_MULTIPLIERS,
                 costs = mapOf(
                     "low" to 0.0059,
                     "medium" to 0.0132,
                     "high" to 0.0527,
+                    "xhigh" to 0.0937,
+                    "max" to 0.2107,
                 ),
             ),
         )
