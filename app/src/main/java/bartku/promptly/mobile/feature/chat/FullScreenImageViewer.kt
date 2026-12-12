@@ -186,8 +186,12 @@ fun FullScreenImageViewer(
                         text = stringResource(R.string.image_viewer_zoom_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Row {
+                        Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { onEdit(image) }) {
                             Icon(
                                 imageVector = Icons.Outlined.Edit,
