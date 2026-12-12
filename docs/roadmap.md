@@ -28,8 +28,30 @@ acceptance; if not approved for MVP, it becomes the first post-MVP step.
 - CommonMark subset: paragraphs, headings, bold/italic, strikethrough, lists,
   blockquotes, inline code, fenced code blocks, links and tables.
 - Syntax highlighting for fenced code blocks with a language hint.
-- Code blocks: monospace, horizontal scrolling, copy action, light/dark
-  theme-aware colours, readable at large font scales.
+- Code blocks: monospace, horizontal scrolling, light/dark theme-aware colours,
+  readable at large font scales.
+- Code block toolbar in the top-right corner:
+  - language label on the left (for example `html`, `cs`, `yaml`, `js`);
+  - **Copy** action that copies the exact code without the fences;
+  - **Download** action that opens Android's system file picker with a suggested
+    filename and MIME type, so the user saves the snippet as a real file;
+  - feedback after copy/download, accessible content descriptions and 48 dp
+    targets;
+  - actions are shown only when the fenced block is complete; while streaming a
+    partial block, the toolbar is disabled or hidden until the closing fence.
+- Suggested file mapping (unknown languages fall back to `.txt` / `text/plain`):
+  `html` → `.html` / `text/html`, `css` → `.css` / `text/css`,
+  `js`/`javascript` → `.js` / `text/javascript`, `ts` → `.ts`,
+  `json` → `.json` / `application/json`, `yaml`/`yml` → `.yaml` / `application/yaml`,
+  `cs` → `.cs`, `kt`/`kotlin` → `.kt`, `java` → `.java`,
+  `py`/`python` → `.py`, `sh`/`bash` → `.sh`, `sql` → `.sql`,
+  `xml` → `.xml` / `application/xml`, `md`/`markdown` → `.md` / `text/markdown`,
+  `txt` → `.txt` / `text/plain`.
+- Downloads use the Storage Access Framework (`CreateDocument`); no broad storage
+  permission and no silent write to shared storage. Sanitize suggested filenames
+  and never execute downloaded content.
+- Copy and download operate on the raw model output only; no HTML or JavaScript
+  execution.
 - Streaming: render partial Markdown without flicker; throttle re-parsing while
   tokens arrive.
 - Links remain inert until the user explicitly taps them; no automatic opening.
@@ -41,9 +63,10 @@ acceptance; if not approved for MVP, it becomes the first post-MVP step.
 ### Verification
 
 - Unit tests for Markdown parsing and code-language handling.
-- Screenshot tests for light/dark, lists, headings, tables, long code blocks and
-  a partially streamed message.
-- Copy/select and TalkBack checks.
+- Tests for code block copy and the language-to-extension/MIME mapping.
+- Screenshot tests for light/dark, lists, headings, tables, long code blocks,
+  code block toolbar and a partially streamed message.
+- Copy/select, download-picker and TalkBack checks.
 - Real-device check by the owner.
 
 ### Dependencies / decisions
