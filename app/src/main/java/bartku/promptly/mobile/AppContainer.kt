@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import bartku.promptly.mobile.application.ChatService
 import bartku.promptly.mobile.application.attachment.AttachmentProcessor
+import bartku.promptly.mobile.application.notification.ResponseNotifier
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.network.HttpClients
 import bartku.promptly.mobile.data.account.AccountRepository
@@ -43,6 +44,7 @@ class AppContainer(context: Context) {
     )
 
     val settingsRepository = SettingsRepository(appContext)
+    val responseNotifier = ResponseNotifier(appContext)
     val attachmentProcessor = AttachmentProcessor(appContext)
     val attachmentStore = AttachmentStore(File(appContext.filesDir, "attachments"))
     val conversationRepository = ConversationRepository(

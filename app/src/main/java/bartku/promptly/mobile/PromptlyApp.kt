@@ -1,6 +1,7 @@
 package bartku.promptly.mobile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -19,11 +20,22 @@ private object Routes {
 fun PromptlyApp(
     appSettings: AppSettings,
     languageTag: String,
+    openConversationId: String? = null,
+    onOpenConversationConsumed: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onDefaultEffortChange: (EffortLevel) -> Unit,
     onLanguageChange: (String) -> Unit,
 ) {
     val navController = rememberNavController()
+
+    LaunchedEffect(openConversationId) {
+        if (openConversationId != null) {
+            navController.navigate(Routes.CHAT) {
+                popUpTo(Routes.CHAT) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -32,6 +44,8 @@ fun PromptlyApp(
         composable(Routes.CHAT) {
             ChatRoute(
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                openConversationId = openConversationId,
+                onOpenConversationConsumed = onOpenConversationConsumed,
             )
         }
         composable(Routes.SETTINGS) {

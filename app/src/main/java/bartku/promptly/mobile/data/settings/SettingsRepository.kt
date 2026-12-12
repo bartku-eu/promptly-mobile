@@ -1,6 +1,7 @@
 package bartku.promptly.mobile.data.settings
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -40,11 +41,25 @@ data class ModelSelection(
     }
 }
 
+enum class NotificationContentMode(val storageKey: String) {
+    GENERIC("generic"),
+    CONVERSATION("conversation"),
+    PREVIEW("preview"),
+    FULL("full");
+
+    companion object {
+        fun fromStorage(value: String?): NotificationContentMode =
+            entries.firstOrNull { it.storageKey == value } ?: GENERIC
+    }
+}
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
     val activeModel: ModelSelection = ModelSelection(),
     val favoriteModelKeys: Set<String> = emptySet(),
+    val responseNotificationsEnabled: Boolean = false,
+    val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "promptly_settings")
@@ -70,6 +85,10 @@ class SettingsRepository(context: Context) {
                     accountId = preferences[ACTIVE_ACCOUNT_KEY],
                 ),
                 favoriteModelKeys = preferences[FAVORITE_MODELS_KEY].orEmpty(),
+                responseNotificationsEnabled = preferences[RESPONSE_NOTIFICATIONS_KEY] ?: false,
+                notificationContentMode = NotificationContentMode.fromStorage(
+                    preferences[NOTIFICATION_CONTENT_KEY],
+                ),
             )
         }
 
@@ -79,6 +98,14 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDefaultEffort(level: EffortLevel) {
         dataStore.edit { it[EFFORT_KEY] = level.storageKey }
+    }
+
+    suspend fun setResponseNotificationsEnabled(enabled: Boolean) {
+        dataStore.edit { it[RESPONSE_NOTIFICATIONS_KEY] = enabled }
+    }
+
+    suspend fun setNotificationContentMode(mode: NotificationContentMode) {
+        dataStore.edit { it[NOTIFICATION_CONTENT_KEY] = mode.storageKey }
     }
 
     suspend fun toggleFavoriteModel(key: String) {
@@ -122,5 +149,7 @@ class SettingsRepository(context: Context) {
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")
         val FAVORITE_MODELS_KEY = stringSetPreferencesKey("favorite_models")
+        val RESPONSE_NOTIFICATIONS_KEY = booleanPreferencesKey("response_notifications")
+        val NOTIFICATION_CONTENT_KEY = stringPreferencesKey("notification_content")
     }
 }

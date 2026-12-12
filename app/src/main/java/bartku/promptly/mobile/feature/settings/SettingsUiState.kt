@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.settings
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
 
 data class AccountUi(
@@ -41,4 +42,7 @@ data class SettingsUiState(
     val feedback: String? = null,
     val feedbackIsError: Boolean = false,
     val modelsStale: Boolean = false,
+    val notificationsEnabled: Boolean = false,
+    val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
+    val notificationPermissionGranted: Boolean = true,
 )

@@ -37,6 +37,9 @@ fun SettingsRoute(
             feedback = providerState.feedback,
             feedbackIsError = providerState.feedbackIsError,
             modelsStale = providerState.modelsStale,
+            notificationsEnabled = providerState.notificationsEnabled,
+            notificationContentMode = providerState.notificationContentMode,
+            notificationPermissionGranted = providerState.notificationPermissionGranted,
         ),
         onBack = onBack,
         onThemeModeChange = onThemeModeChange,
@@ -48,5 +51,9 @@ fun SettingsRoute(
         onRefreshModels = viewModel::refreshModels,
         onClearFeedback = viewModel::clearFeedback,
         onClearLocalData = viewModel::clearLocalData,
+        onResponseNotificationsChange = viewModel::setResponseNotificationsEnabled,
+        onNotificationContentChange = viewModel::setNotificationContentMode,
+        onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
+        onRefreshNotificationPermission = viewModel::refreshNotificationPermission,
     )
 }

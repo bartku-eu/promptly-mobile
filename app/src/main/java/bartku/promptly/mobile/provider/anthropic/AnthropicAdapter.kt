@@ -269,7 +269,11 @@ class AnthropicAdapter(
                 throw cancellation
             } catch (error: IOException) {
                 if (!failed) {
-                    emit(ChatStreamEvent.Failed(ProviderErrorMapper.fromThrowable(error)))
+                    if (sawDone || sawFinish) {
+                        emit(ChatStreamEvent.Completed)
+                    } else {
+                        emit(ChatStreamEvent.Failed(ProviderErrorMapper.fromThrowable(error)))
+                    }
                 }
             }
         }.flowOn(Dispatchers.IO)

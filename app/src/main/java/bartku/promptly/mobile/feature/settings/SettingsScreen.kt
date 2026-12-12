@@ -1,5 +1,11 @@
 package bartku.promptly.mobile.feature.settings
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +55,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
@@ -98,6 +107,10 @@ fun SettingsScreen(
     onRefreshModels: () -> Unit = {},
     onClearFeedback: () -> Unit = {},
     onClearLocalData: () -> Unit = {},
+    onResponseNotificationsChange: (Boolean) -> Unit = {},
+    onNotificationContentChange: (NotificationContentMode) -> Unit = {},
+    onNotificationPermissionResult: (Boolean) -> Unit = {},
+    onRefreshNotificationPermission: () -> Unit = {},
 ) {
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -106,6 +119,33 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        onNotificationPermissionResult(granted)
+    }
+
+    LaunchedEffect(Unit) {
+        onRefreshNotificationPermission()
+    }
+
+    fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onResponseNotificationsChange(true)
+        }
+    }
+
+    fun openNotificationSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                },
+            )
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -387,6 +427,23 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            item { SectionHeader(stringResource(R.string.section_notifications)) }
+            item {
+                NotificationsCard(
+                    state = state,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !state.notificationPermissionGranted) {
+                            requestNotificationPermission()
+                        } else {
+                            onResponseNotificationsChange(enabled)
+                        }
+                    },
+                    onContentChange = onNotificationContentChange,
+                    onRequestPermission = ::requestNotificationPermission,
+                    onOpenSettings = ::openNotificationSettings,
+                )
             }
 
             item { SectionHeader(stringResource(R.string.section_about)) }
@@ -766,6 +823,77 @@ private fun AddAccountDialog(
             }
         },
     )
+}
+
+@Composable
+private fun NotificationsCard(
+    state: SettingsUiState,
+    onCheckedChange: (Boolean) -> Unit,
+    onContentChange: (NotificationContentMode) -> Unit,
+    onRequestPermission: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    SettingsCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.response_notifications),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.response_notifications_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = state.notificationsEnabled,
+                    onCheckedChange = onCheckedChange,
+                )
+            }
+            if (!state.notificationPermissionGranted) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.notification_permission_missing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Row {
+                    TextButton(onClick = onRequestPermission) {
+                        Text(text = stringResource(R.string.notification_permission_allow))
+                    }
+                    TextButton(onClick = onOpenSettings) {
+                        Text(text = stringResource(R.string.notification_permission_open))
+                    }
+                }
+            }
+            if (state.notificationsEnabled) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = stringResource(R.string.notification_content),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                NotificationContentMode.entries.forEach { mode ->
+                    SettingsRadioRow(
+                        label = stringResource(mode.labelRes()),
+                        selected = state.notificationContentMode == mode,
+                        onClick = { onContentChange(mode) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun NotificationContentMode.labelRes(): Int = when (this) {
+    NotificationContentMode.GENERIC -> R.string.notification_content_generic
+    NotificationContentMode.CONVERSATION -> R.string.notification_content_conversation
+    NotificationContentMode.PREVIEW -> R.string.notification_content_preview
+    NotificationContentMode.FULL -> R.string.notification_content_full
 }
 
 @Composable

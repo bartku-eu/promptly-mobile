@@ -1,5 +1,6 @@
 package bartku.promptly.mobile
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,19 +9,24 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import bartku.promptly.mobile.application.notification.ResponseNotifier
 import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.ui.theme.LocalPromptlyDarkTheme
 import bartku.promptly.mobile.ui.theme.PromptlyTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
+    private val pendingConversationId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        handleIntent(intent)
 
         val settingsRepository = (application as PromptlyApplication).container.settingsRepository
 
@@ -34,6 +40,8 @@ class MainActivity : AppCompatActivity() {
                 PromptlyApp(
                     appSettings = appSettings,
                     languageTag = AppCompatDelegate.getApplicationLocales().toLanguageTags(),
+                    openConversationId = pendingConversationId.value,
+                    onOpenConversationConsumed = { pendingConversationId.value = null },
                     onThemeModeChange = { mode ->
                         lifecycleScope.launch { settingsRepository.setThemeMode(mode) }
                     },
@@ -50,6 +58,18 @@ class MainActivity : AppCompatActivity() {
                     },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent?.getStringExtra(ResponseNotifier.EXTRA_CONVERSATION_ID)?.let {
+            pendingConversationId.value = it
         }
     }
 

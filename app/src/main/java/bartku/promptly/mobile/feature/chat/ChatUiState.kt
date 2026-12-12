@@ -41,6 +41,7 @@ data class UiMessage(
     val isStreaming: Boolean = false,
     val isStopped: Boolean = false,
     val errorText: String? = null,
+    val canRetry: Boolean = false,
 )
 
 data class ChatUiState(

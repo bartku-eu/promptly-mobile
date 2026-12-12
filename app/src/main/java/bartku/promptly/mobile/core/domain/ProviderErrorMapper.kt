@@ -1,7 +1,11 @@
 package bartku.promptly.mobile.core.domain
 
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
 
 object ProviderErrorMapper {
@@ -22,7 +26,12 @@ object ProviderErrorMapper {
     fun fromThrowable(error: Throwable): ProviderFailure = when (error) {
         is CancellationException -> ProviderFailure.Cancelled
         is SocketTimeoutException -> ProviderFailure.Timeout
-        is IOException -> ProviderFailure.NoNetwork
+        is UnknownHostException,
+        is ConnectException,
+        is NoRouteToHostException,
+        -> ProviderFailure.NoNetwork
+        is SocketException -> ProviderFailure.StreamInterrupted
+        is IOException -> ProviderFailure.StreamInterrupted
         else -> ProviderFailure.Unknown(sanitize(error.message))
     }
 

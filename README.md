@@ -15,10 +15,14 @@ rendering are implemented. Supported attachment paths are images
 Conversations, messages, attachment metadata and image files are stored on the
 device; rename, delete and clear-local-data actions are available. Assistant
 and user messages render Markdown with syntax-highlighted code blocks, copy and
-download actions. Models can be favourited with a long press. The temporary
-demo model is gone; a model must be selected before sending. Settings include an
-author section. A development mock provider remains for deterministic testing.
-Live provider verification is still owner-gated.
+download actions. Models can be favourited with a long press; the selected model
+is shown in bold. The temporary demo model is gone; a model must be selected
+before sending. A foreground service keeps generation alive while the app is in
+the background, with one automatic retry before the first token and a manual
+retry after partial output. Optional completion notifications and their content
+mode are configured in Settings. Settings also include an author section. A
+development mock provider remains for deterministic testing. Live provider
+verification is still owner-gated.
 
 ## Development
 

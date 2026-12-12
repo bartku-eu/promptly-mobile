@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -44,6 +45,7 @@ import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ModelSelection
+import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.feature.settings.AccountUi
 import bartku.promptly.mobile.feature.settings.ModelSummaryUi
@@ -354,6 +356,9 @@ $richCode
         } else {
             context.getString(R.string.no_model_selected)
         },
+        notificationsEnabled = true,
+        notificationPermissionGranted = true,
+        notificationContentMode = NotificationContentMode.PREVIEW,
     )
 
     private fun capture(
@@ -500,6 +505,34 @@ $richCode
                             id = "2",
                             role = ChatRole.ASSISTANT,
                             errorText = context.getString(R.string.error_auth_invalid),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun retryableErrorDark() {
+        capture("chat-retry-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    modelProviderLabel = "Development mock",
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = context.getString(R.string.sample_user_1),
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            text = "Partial response",
+                            errorText = context.getString(R.string.error_stream_interrupted),
+                            canRetry = true,
                         ),
                     ),
                 ),
@@ -689,6 +722,22 @@ $richCode
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.favorite_model))
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun selectedModelHasSelectedSemantics() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ModelSheetContent(
+                    choices = modelChoices(),
+                    selected = ModelSelection("mock", "mock-fast", "account-1"),
+                    onSelect = {},
+                    onManageProviders = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Mock Fast").assertIsSelected()
     }
 
     @Test

@@ -110,8 +110,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
@@ -138,9 +142,18 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatRoute(
     onOpenSettings: () -> Unit,
+    openConversationId: String? = null,
+    onOpenConversationConsumed: () -> Unit = {},
     viewModel: ChatViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(openConversationId) {
+        if (openConversationId != null) {
+            viewModel.onSelectConversation(openConversationId)
+            onOpenConversationConsumed()
+        }
+    }
 
     ChatScreen(
         state = state,
@@ -157,6 +170,7 @@ fun ChatRoute(
         onModelSelected = viewModel::onModelSelected,
         onToggleFavoriteModel = viewModel::onToggleFavoriteModel,
         onModelNoticeConsumed = viewModel::onModelNoticeConsumed,
+        onRetryMessage = viewModel::onRetryMessage,
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
@@ -180,6 +194,7 @@ fun ChatScreen(
     onModelSelected: (ModelChoice) -> Unit = {},
     onToggleFavoriteModel: (ModelChoice) -> Unit = {},
     onModelNoticeConsumed: () -> Unit = {},
+    onRetryMessage: (String) -> Unit = {},
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -281,6 +296,7 @@ fun ChatScreen(
                     } else {
                         MessageList(
                             messages = state.messages,
+                            onRetry = onRetryMessage,
                             onScroll = { focusManager.clearFocus() },
                         )
                     }
@@ -460,6 +476,7 @@ private fun WelcomeState(onSuggestionSelected: (String) -> Unit) {
 @Composable
 private fun MessageList(
     messages: List<UiMessage>,
+    onRetry: (String) -> Unit = {},
     onScroll: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -486,13 +503,21 @@ private fun MessageList(
         verticalArrangement = Arrangement.spacedBy(15.dp),
     ) {
         items(messages, key = { it.id }) { message ->
-            MessageBubble(message)
+            MessageBubble(
+                message = message,
+                canRetry = message.canRetry && message.id == messages.lastOrNull()?.id,
+                onRetry = { onRetry(message.id) },
+            )
         }
     }
 }
 
 @Composable
-private fun MessageBubble(message: UiMessage) {
+private fun MessageBubble(
+    message: UiMessage,
+    canRetry: Boolean = false,
+    onRetry: () -> Unit = {},
+) {
     val isUser = message.role == ChatRole.USER
     val bubbleColor =
         if (isUser) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
@@ -562,6 +587,12 @@ private fun MessageBubble(message: UiMessage) {
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                             )
+                        }
+                        if (canRetry) {
+                            Spacer(Modifier.height(4.dp))
+                            TextButton(onClick = onRetry) {
+                                Text(text = stringResource(R.string.retry))
+                            }
                         }
                     }
                     if (message.isStreaming && message.text.isNotEmpty()) {
@@ -1577,6 +1608,8 @@ private fun ModelChoiceRow(
                 },
             )
             .semantics {
+                this.selected = selected
+                role = Role.RadioButton
                 customActions = listOf(
                     CustomAccessibilityAction(toggleLabel) {
                         onToggleFavorite()
@@ -1613,7 +1646,9 @@ private fun ModelChoiceRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = choice.displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
                 )
                 Text(
                     text = buildString {
@@ -1637,16 +1672,6 @@ private fun ModelChoiceRow(
                     contentDescription = stringResource(R.string.favorite_model),
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.primary,
-                )
-                if (selected) {
-                    Spacer(Modifier.width(6.dp))
-                }
-            }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = stringResource(R.string.model),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }

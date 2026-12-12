@@ -17,7 +17,7 @@ Implemented and checkpointed:
 - Stage 8 — model favourites, demo-model removal, no-model state
 - Stage 9 — Beta polish: final branding, author section
 
-Phase: **Beta**. Candidate Build `261212020` (`versionCode` 72) is ready for the
+Phase: **Beta**. Candidate Build `261212022` (`versionCode` 74) is ready for the
 owner's device test and acceptance. The local Beta package and `beta-<BuildID>`
 tag are created only after acceptance.
 
@@ -92,7 +92,7 @@ owner's real-device check.
 
 ## Stage 8 — Beta entry
 
-Status: **implemented** in Build `261212020`. The Beta candidate includes:
+Status: **implemented** in Build `261212022`. The Beta candidate includes:
 
 - model favourites persisted in DataStore; long-press adds or removes a star and
   sorts favourite rows to the top, including search results;
@@ -104,7 +104,7 @@ Status: **implemented** in Build `261212020`. The Beta candidate includes:
 
 ## Stage 9 — Beta polish
 
-Status: **branding and author section implemented** in Build `261212020`; stylistic audit pending.
+Status: **branding and author section implemented** in Build `261212022`; stylistic audit pending.
 
 - Final branding: `assets/branding/Promptly-1024.png` now drives the launcher
   icon (legacy, round, adaptive, monochrome), the Android 12 splash icon and the
@@ -117,7 +117,46 @@ Status: **branding and author section implemented** in Build `261212020`; stylis
   `AndroidViewModelFactory`; a missing constructor caused an immediate crash
   after the splash screen in Build `261212019`.
 
-## Stage 10 — MVP acceptance
+## Stage 10 — Reliable background generation
+
+Status: **implemented** in Build `261212022`.
+
+- Foreground `dataSync` service with a low-importance “Generating response…”
+  notification, active only while a response is being generated.
+- Android 13+ notification permission is requested from Settings; no runtime
+  prompt on first send.
+- `IOException` handling now distinguishes DNS/connect failures, timeouts and
+  interrupted streams instead of showing “No network” for every socket error.
+- A trailing connection error after a finish marker completes successfully
+  instead of discarding the response.
+- One automatic retry before the first token; manual “Try again” after partial
+  text. Retry reuses the same user message and never duplicates it.
+- Debug logcat keeps the exception class only; prompts, keys and response text
+  are not logged.
+
+## Stage 11 — Response notifications
+
+Status: **implemented** in Build `261212022`.
+
+- Completion notification only while the app is in the background.
+- Notification tap opens the matching conversation.
+- Settings section with a switch and four content modes: no AI content,
+  conversation name, short preview and full response.
+- Separate `response_ready` channel and private lock-screen version; no AI text
+  in the public notification.
+- Notification permissions, channel state and a route to system settings.
+- Completion notifications are suppressed while the user is in the app.
+
+## Stage 12 — Model list polish
+
+Status: **implemented** in Build `261212022`.
+
+- Selected model row no longer shows a checkmark.
+- Selected model name is bold; selection background, border and favourite star
+  remain.
+- Rows expose an accessibility “selected” state.
+
+## Stage 13 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

@@ -9,6 +9,7 @@ import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.data.settings.ModelSelection
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,6 +34,32 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ChatViewModelTest {
+    private class RetryChatService(
+        private val failuresBeforeSuccess: Int,
+        private val reply: String,
+    ) : ChatService(ProviderRegistry(emptyList()), { null }) {
+        var attempts = 0
+
+        override fun stream(
+            selection: ModelSelection,
+            model: ModelInfo,
+            messages: List<ChatMessage>,
+            effort: EffortLevel,
+        ): Flow<ChatStreamEvent> = flow {
+            attempts++
+            if (attempts <= failuresBeforeSuccess) {
+                emit(ChatStreamEvent.Failed(ProviderFailure.NoNetwork))
+                return@flow
+            }
+            emit(ChatStreamEvent.Started)
+            reply.chunked(4).forEach { chunk ->
+                emit(ChatStreamEvent.TextDelta(chunk))
+                delay(16)
+            }
+            emit(ChatStreamEvent.Completed)
+        }
+    }
+
     private lateinit var application: Application
     private lateinit var chatService: ChatService
 
@@ -143,6 +171,80 @@ class ChatViewModelTest {
         val state = viewModel.state.value
         assertTrue(state.messages.isEmpty())
         assertEquals(application.getString(R.string.model_required), state.modelNotice)
+    }
+
+    @Test
+    fun retriesTransientFailureBeforeFirstToken() = runBlocking {
+        val reply = application.getString(R.string.mock_reply)
+        val retryService = RetryChatService(failuresBeforeSuccess = 1, reply = reply)
+        val viewModel = ChatViewModel(application, retryService)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Hello")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        val state = viewModel.state.value
+        assertEquals(2, retryService.attempts)
+        assertEquals(2, state.messages.size)
+        assertNull(state.messages.last().errorText)
+        assertEquals(reply, state.messages.last().text)
+    }
+
+    @Test
+    fun manualRetryReusesTheSameUserMessage() = runBlocking {
+        val reply = application.getString(R.string.mock_reply)
+        val retryService = RetryChatService(failuresBeforeSuccess = 2, reply = reply)
+        val viewModel = ChatViewModel(application, retryService)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Hello")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        val failed = viewModel.state.value
+        assertEquals(2, failed.messages.size)
+        assertTrue(failed.messages.last().errorText != null)
+
+        viewModel.onRetryMessage(failed.messages.last().id)
+        awaitIdle(viewModel)
+
+        val completed = viewModel.state.value
+        assertEquals(3, retryService.attempts)
+        assertEquals(2, completed.messages.size)
+        assertEquals("Hello", completed.messages.first().text)
+        assertNull(completed.messages.last().errorText)
+        assertEquals(reply, completed.messages.last().text)
+    }
+
+    @Test
+    fun doesNotRetryAfterPartialText() = runBlocking {
+        val partialService = object : ChatService(ProviderRegistry(emptyList()), { null }) {
+            var attempts = 0
+
+            override fun stream(
+                selection: ModelSelection,
+                model: ModelInfo,
+                messages: List<ChatMessage>,
+                effort: EffortLevel,
+            ): Flow<ChatStreamEvent> = flow {
+                attempts++
+                emit(ChatStreamEvent.Started)
+                emit(ChatStreamEvent.TextDelta("partial"))
+                emit(ChatStreamEvent.Failed(ProviderFailure.StreamInterrupted))
+            }
+        }
+        val viewModel = ChatViewModel(application, partialService)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Hello")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        val state = viewModel.state.value
+        assertEquals(1, partialService.attempts)
+        assertEquals("partial", state.messages.last().text)
+        assertTrue(state.messages.last().errorText != null)
     }
 
     @Test

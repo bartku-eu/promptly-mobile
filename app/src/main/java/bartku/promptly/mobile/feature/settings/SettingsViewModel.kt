@@ -15,8 +15,10 @@ import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
+import bartku.promptly.mobile.application.notification.ResponseNotifier
 import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.data.settings.ModelSelection
+import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import kotlinx.coroutines.CancellationException
@@ -35,6 +37,9 @@ data class ProviderSettingsState(
     val feedback: String? = null,
     val feedbackIsError: Boolean = false,
     val modelsStale: Boolean = false,
+    val notificationsEnabled: Boolean = false,
+    val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
+    val notificationPermissionGranted: Boolean = true,
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -51,6 +56,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         ProviderSettingsState(
             providers = buildProviders(),
             activeModelLabel = app.getString(R.string.no_model_selected),
+            notificationPermissionGranted = ResponseNotifier.canPostNotifications(app),
         ),
     )
     val state: StateFlow<ProviderSettingsState> = _state.asStateFlow()
@@ -327,6 +333,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     )
                 },
                 activeModelLabel = activeModelLabel,
+                notificationsEnabled = settings.responseNotificationsEnabled,
+                notificationContentMode = settings.notificationContentMode,
+                notificationPermissionGranted = ResponseNotifier.canPostNotifications(app),
             )
         }
         viewModelScope.launch {
@@ -334,6 +343,36 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 modelCatalogue.isStale(providerId)
             }
             _state.update { it.copy(modelsStale = stale) }
+        }
+    }
+
+    fun setResponseNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setResponseNotificationsEnabled(enabled)
+        }
+    }
+
+    fun setNotificationContentMode(mode: NotificationContentMode) {
+        viewModelScope.launch {
+            settingsRepository.setNotificationContentMode(mode)
+        }
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        _state.update {
+            it.copy(
+                notificationPermissionGranted = granted,
+                notificationsEnabled = if (granted) true else false,
+            )
+        }
+        viewModelScope.launch {
+            settingsRepository.setResponseNotificationsEnabled(granted)
+        }
+    }
+
+    fun refreshNotificationPermission() {
+        _state.update {
+            it.copy(notificationPermissionGranted = ResponseNotifier.canPostNotifications(app))
         }
     }
 

@@ -8,6 +8,7 @@ import bartku.promptly.mobile.PromptlyApplication
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.ChatService
 import bartku.promptly.mobile.application.attachment.AttachmentFailure
+import bartku.promptly.mobile.application.generation.GenerationService
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.application.attachment.AttachmentLimits
 import bartku.promptly.mobile.application.attachment.AttachmentPreparation
@@ -22,6 +23,7 @@ import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderErrorMapper
+import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.data.account.AccountRepository
@@ -40,6 +42,7 @@ import bartku.promptly.mobile.ui.common.labelRes
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,6 +58,7 @@ class ChatViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
     private val app = application
     private val container = (application as PromptlyApplication).container
+    private val appVisibility = (application as PromptlyApplication).appVisibility
     private val settingsRepository: SettingsRepository = container.settingsRepository
     private val accountRepository: AccountRepository = container.accountRepository
     private val modelCatalogue: ModelCatalogueRepository = container.modelCatalogueRepository
@@ -267,6 +271,7 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
+        GenerationService.start(app)
         generationJob = viewModelScope.launch {
             try {
                 conversationRepository.ensureConversation(
@@ -309,8 +314,9 @@ class ChatViewModel @JvmOverloads constructor(
                 return@launch
             }
 
-            var accumulated = ""
-            chatService.stream(
+            streamResponse(
+                conversationId = conversationId,
+                assistantId = assistantId,
                 selection = selection,
                 model = model,
                 messages = priorMessages + ChatMessage(
@@ -318,14 +324,33 @@ class ChatViewModel @JvmOverloads constructor(
                     parts = partsFor(text, pending),
                 ),
                 effort = current.effort,
+            )
+        }
+    }
+
+    private suspend fun streamResponse(
+        conversationId: String,
+        assistantId: String,
+        selection: ModelSelection,
+        model: ModelInfo,
+        messages: List<ChatMessage>,
+        effort: EffortLevel,
+    ) {
+        var accumulated = ""
+        var attempt = 0
+
+        while (true) {
+            var failure: ProviderFailure? = null
+            var completed = false
+
+            chatService.stream(
+                selection = selection,
+                model = model,
+                messages = messages,
+                effort = effort,
             ).catch { error ->
                 if (error is CancellationException) throw error
-                finishWithFailure(
-                    conversationId = conversationId,
-                    assistantId = assistantId,
-                    text = accumulated,
-                    failureText = failureFormatter.text(ProviderErrorMapper.fromThrowable(error)),
-                )
+                failure = ProviderErrorMapper.fromThrowable(error)
             }.collect { event ->
                 when (event) {
                     ChatStreamEvent.Started -> Unit
@@ -344,19 +369,114 @@ class ChatViewModel @JvmOverloads constructor(
                     }
                     is ChatStreamEvent.ReasoningDelta -> Unit
                     is ChatStreamEvent.Usage -> Unit
-                    ChatStreamEvent.Completed -> finishStreaming(
-                        conversationId = conversationId,
-                        assistantId = assistantId,
-                        text = accumulated,
-                    )
-                    is ChatStreamEvent.Failed -> finishWithFailure(
-                        conversationId = conversationId,
-                        assistantId = assistantId,
-                        text = accumulated,
-                        failureText = failureFormatter.text(event.failure),
-                    )
+                    ChatStreamEvent.Completed -> completed = true
+                    is ChatStreamEvent.Failed -> failure = event.failure
                 }
             }
+
+            if (!_state.value.isGenerating) return
+
+            if (completed) {
+                finishStreaming(
+                    conversationId = conversationId,
+                    assistantId = assistantId,
+                    text = accumulated,
+                )
+                return
+            }
+
+            val providerFailure = failure ?: ProviderFailure.Unknown(null)
+            if (attempt == 0 && accumulated.isEmpty() && providerFailure.isTransient()) {
+                attempt++
+                delay(1_200)
+                continue
+            }
+
+            finishWithFailure(
+                conversationId = conversationId,
+                assistantId = assistantId,
+                text = accumulated,
+                failureText = failureFormatter.text(providerFailure),
+                retryable = providerFailure.isTransient(),
+            )
+            return
+        }
+    }
+
+    private fun ProviderFailure.isTransient(): Boolean = when (this) {
+        ProviderFailure.NoNetwork,
+        ProviderFailure.Timeout,
+        ProviderFailure.StreamInterrupted,
+        -> true
+
+        else -> false
+    }
+
+    fun onRetryMessage(messageId: String) {
+        val current = _state.value
+        if (current.isGenerating) return
+        val index = current.messages.indexOfLast { it.id == messageId }
+        if (index < 0 || index != current.messages.lastIndex) return
+        val failedMessage = current.messages[index]
+        if (
+            failedMessage.role != ChatRole.ASSISTANT ||
+            failedMessage.errorText == null ||
+            !failedMessage.canRetry
+        ) {
+            return
+        }
+
+        val model = activeModel() ?: return
+        val selection = normalizedSelection()
+        val conversationId = activeConversationId ?: current.selectedConversationId ?: return
+        val priorMessages = current.messages
+            .take(index)
+            .filter {
+                it.errorText == null &&
+                    (it.text.isNotBlank() || it.attachments.isNotEmpty())
+            }
+            .map { it.toDomainMessage() }
+
+        activeAssistantId = messageId
+        _state.update { state ->
+            state.copy(
+                messages = state.messages.map { message ->
+                    if (message.id == messageId) {
+                        message.copy(
+                            text = "",
+                            isStreaming = true,
+                            isStopped = false,
+                            errorText = null,
+                            canRetry = false,
+                        )
+                    } else {
+                        message
+                    }
+                },
+                isGenerating = true,
+                attachmentError = null,
+            )
+        }
+
+        GenerationService.start(app)
+        generationJob = viewModelScope.launch {
+            runCatching {
+                conversationRepository.updateMessage(
+                    conversationId = conversationId,
+                    messageId = messageId,
+                    text = "",
+                    status = StoredMessageStatus.STREAMING,
+                    errorText = null,
+                )
+            }
+            streamResponse(
+                conversationId = conversationId,
+                assistantId = messageId,
+                selection = selection,
+                model = model,
+                messages = priorMessages,
+                effort = current.effort,
+            )
         }
     }
 
@@ -368,6 +488,7 @@ class ChatViewModel @JvmOverloads constructor(
         generationJob?.cancel()
         generationJob = null
         activeAssistantId = null
+        GenerationService.stop(app)
         _state.update { state ->
             state.copy(
                 isGenerating = false,
@@ -425,6 +546,7 @@ class ChatViewModel @JvmOverloads constructor(
         generationJob?.cancel()
         generationJob = null
         loadJob?.cancel()
+        container.responseNotifier.cancel(conversationId)
         activeConversationId = conversationId
         activeAssistantId = null
         val summary = _state.value.history.firstOrNull { it.id == conversationId }
@@ -555,6 +677,20 @@ class ChatViewModel @JvmOverloads constructor(
         assistantId: String,
         text: String,
     ) {
+        GenerationService.stop(app)
+        if (text.isNotBlank() && !appVisibility.isInForeground) {
+            val title = _state.value.history
+                .firstOrNull { it.id == conversationId }
+                ?.title
+                ?: app.getString(R.string.new_chat)
+            container.responseNotifier.notifyReady(
+                conversationId = conversationId,
+                conversationTitle = title,
+                responseText = text,
+                enabled = settingsValue.responseNotificationsEnabled,
+                mode = settingsValue.notificationContentMode,
+            )
+        }
         runCatching {
             conversationRepository.updateMessage(
                 conversationId = conversationId,
@@ -586,7 +722,9 @@ class ChatViewModel @JvmOverloads constructor(
         assistantId: String,
         text: String,
         failureText: String,
+        retryable: Boolean = false,
     ) {
+        GenerationService.stop(app)
         runCatching {
             conversationRepository.updateMessage(
                 conversationId = conversationId,
@@ -608,6 +746,7 @@ class ChatViewModel @JvmOverloads constructor(
                             isStreaming = false,
                             isStopped = false,
                             errorText = failureText,
+                            canRetry = retryable,
                         )
                     } else {
                         message
@@ -847,5 +986,12 @@ class ChatViewModel @JvmOverloads constructor(
             favorites = settingsValue.favoriteModelKeys,
             key = { it.favoriteKey },
         )
+    }
+
+    override fun onCleared() {
+        generationJob?.cancel()
+        generationJob = null
+        GenerationService.stop(app)
+        super.onCleared()
     }
 }

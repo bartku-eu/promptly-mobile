@@ -1,7 +1,10 @@
 package bartku.promptly.mobile.core.domain
 
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketException
 import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +26,10 @@ class ProviderErrorMapperTest {
     @Test
     fun mapsTransportFailures() {
         assertEquals(ProviderFailure.Timeout, ProviderErrorMapper.fromThrowable(SocketTimeoutException()))
-        assertEquals(ProviderFailure.NoNetwork, ProviderErrorMapper.fromThrowable(IOException()))
+        assertEquals(ProviderFailure.NoNetwork, ProviderErrorMapper.fromThrowable(UnknownHostException()))
+        assertEquals(ProviderFailure.NoNetwork, ProviderErrorMapper.fromThrowable(ConnectException()))
+        assertEquals(ProviderFailure.StreamInterrupted, ProviderErrorMapper.fromThrowable(IOException()))
+        assertEquals(ProviderFailure.StreamInterrupted, ProviderErrorMapper.fromThrowable(SocketException()))
         assertEquals(ProviderFailure.Cancelled, ProviderErrorMapper.fromThrowable(CancellationException()))
     }
 
