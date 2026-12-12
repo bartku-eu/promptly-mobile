@@ -719,6 +719,42 @@ $richCode
     }
 
     @Test
+    fun effortSheetLight() {
+        capture("effort-sheet-light", ThemeMode.LIGHT) {
+            EffortSheetPreview(effort = EffortLevel.MEDIUM, options = EffortLevel.entries)
+        }
+    }
+
+    @Test
+    fun effortSheetAdaptiveDark() {
+        capture("effort-sheet-adaptive-dark", ThemeMode.DARK) {
+            EffortSheetPreview(
+                effort = EffortLevel.LOW,
+                options = listOf(EffortLevel.LOW, EffortLevel.MEDIUM),
+            )
+        }
+    }
+
+    @Test
+    fun effortSheetSelectsOption() {
+        var selected: EffortLevel? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                EffortSheetContent(
+                    effort = EffortLevel.LOW,
+                    options = EffortLevel.entries,
+                    onSelect = { selected = it },
+                    onDismiss = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Max").performClick()
+        assertEquals(EffortLevel.MAX, selected)
+    }
+
+    @Test
     fun modelSheetLight() {
         capture("model-sheet-light", ThemeMode.LIGHT) {
             ModelSheetPreview(selected = ModelSelection("mock", "mock-fast", "account-1"))
@@ -730,6 +766,27 @@ $richCode
         capture("model-sheet-dark", ThemeMode.DARK) {
             ModelSheetPreview(selected = ModelSelection("mock", "mock-fast", "account-1"))
         }
+    }
+
+    @Test
+    fun modelSheetGearOpensProviderManagement() {
+        var manageOpened = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ModelSheetContent(
+                    choices = modelChoices(),
+                    selected = ModelSelection("mock", "mock-fast", "account-1"),
+                    onSelect = {},
+                    onManageProviders = { manageOpened = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.model_sheet_manage))
+            .performClick()
+        assertEquals(true, manageOpened)
     }
 
     @Test
@@ -856,6 +913,51 @@ $richCode
         composeRule
             .onNodeWithText(context.getString(R.string.link_coming_soon))
             .assertExists()
+    }
+
+    @Composable
+    private fun EffortSheetPreview(
+        effort: EffortLevel,
+        options: List<EffortLevel>,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(32.dp)
+                                .height(4.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    CircleShape,
+                                ),
+                        )
+                    }
+                    EffortSheetContent(
+                        effort = effort,
+                        options = options,
+                        onSelect = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
     }
 
     @Composable

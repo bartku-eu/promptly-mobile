@@ -48,7 +48,6 @@
     <string name="image_reference_only">Jako referencję można dodać tylko obraz.</string>
     <string name="image_ready">Obraz jest gotowy</string>
     <string name="image_models_empty">Brak modeli obrazowych.</string>
-    <string name="image_models_connect_hint">Połącz OpenAI lub Gemini w Ustawieniach, aby wczytać modele obrazowe.</string>
     <string name="image_model_tab">Grafika</string>
     <string name="chat_model_tab">Czat</string>
     <string name="image_prompt_placeholder">Opisz obraz...</string>
@@ -117,6 +116,7 @@
     <string name="providers_empty_title">Brak połączonych kont</string>
     <string name="providers_empty_body">Połącz konto providera, aby wczytać jego modele.</string>
     <string name="section_models">Preferencje modeli</string>
+    <string name="effort_sheet_title">Wybierz wysiłek</string>
     <string name="section_effort">Wysiłek rozumowania</string>
     <string name="effort_default_body">Używany w nowych rozmowach.</string>
     <string name="effort_minimal">Minimalny</string>
@@ -186,8 +186,6 @@
     <string name="effort_unavailable">Niedostępny</string>
     <string name="effort_adjusted">Poziom wysiłku ustawiony na: %1$s (dla tego modelu).</string>
     <string name="effort_help">Wpływa na wewnętrzny budżet rozumowania modelu. Nie jest wysyłany jako tekst wiadomości, więc model nie może go odczytać ani powtórzyć.</string>
-    <string name="model_sheet_connect_hint">Połącz konto providera w Ustawieniach, aby wczytać jego modele.</string>
-    <string name="model_sheet_cached_hint">Modele są buforowane z połączonych kont.</string>
     <string name="model_sheet_manage">Zarządzaj providerami</string>
     <string name="search_models">Szukaj modeli</string>
     <string name="no_models_match">Brak modeli pasujących do wyszukiwania.</string>

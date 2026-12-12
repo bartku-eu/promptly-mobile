@@ -48,7 +48,6 @@
     <string name="image_reference_only">Only images can be used as references.</string>
     <string name="image_ready">Image ready</string>
     <string name="image_models_empty">No image models available.</string>
-    <string name="image_models_connect_hint">Connect OpenAI or Gemini in Settings to load image models.</string>
     <string name="image_model_tab">Graphics</string>
     <string name="chat_model_tab">Chat</string>
     <string name="image_prompt_placeholder">Describe the image…</string>
@@ -117,6 +116,7 @@
     <string name="providers_empty_title">No accounts connected</string>
     <string name="providers_empty_body">Connect a provider account to load its models.</string>
     <string name="section_models">Model preferences</string>
+    <string name="effort_sheet_title">Choose effort</string>
     <string name="section_effort">Reasoning effort</string>
     <string name="effort_default_body">Used for new conversations.</string>
     <string name="effort_minimal">Minimal</string>
@@ -186,8 +186,6 @@
     <string name="effort_unavailable">Unavailable</string>
     <string name="effort_adjusted">Effort level set to %1$s for this model.</string>
     <string name="effort_help">Affects the model\'s internal reasoning budget. It is not sent as message text, so the model cannot read or repeat it.</string>
-    <string name="model_sheet_connect_hint">Connect a provider account in Settings to load its models.</string>
-    <string name="model_sheet_cached_hint">Models are cached from connected accounts.</string>
     <string name="model_sheet_manage">Manage providers</string>
     <string name="search_models">Search models</string>
     <string name="no_models_match">No models match your search.</string>
