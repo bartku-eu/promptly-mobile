@@ -22,9 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -341,6 +344,24 @@ class ScreenScreenshotTest {
         composeRule.onNodeWithTag("composer_input").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("composer_input").assertIsFocused()
+    }
+
+    @Test
+    fun tapOutsideCollapsesComposer() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(history = sampleHistory()),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("composer_input").performClick()
+        composeRule.onNodeWithTag("composer_input").assertIsFocused()
+        composeRule.onNodeWithTag("chat_content").performTouchInput { click() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("composer_input").assertIsNotFocused()
     }
 
     @Test

@@ -9,6 +9,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,6 +95,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -103,6 +107,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -230,14 +235,22 @@ fun ChatScreen(
             ) {
                 ChatTopBar(
                     modelLabel = state.modelLabel,
-                    onMenuClick = { scope.launch { drawerState.open() } },
-                    onModelClick = { showModelSheet = true },
+                    onMenuClick = {
+                        focusManager.clearFocus()
+                        scope.launch { drawerState.open() }
+                    },
+                    onModelClick = {
+                        focusManager.clearFocus()
+                        showModelSheet = true
+                    },
                 )
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .testTag("chat_content")
+                        .clearFocusOnTap(focusManager),
                 ) {
                     if (state.messages.isEmpty()) {
                         WelcomeState(
@@ -713,6 +726,17 @@ private fun decodeAttachmentBitmap(bytes: ByteArray?): ImageBitmap? = runCatchin
     bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size).asImageBitmap() }
 }.getOrNull()
 
+private fun Modifier.clearFocusOnTap(focusManager: FocusManager): Modifier =
+    pointerInput(focusManager) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            val up = waitForUpOrCancellation()
+            if (up != null) {
+                focusManager.clearFocus()
+            }
+        }
+    }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Composer(
@@ -814,7 +838,6 @@ private fun Composer(
                                         text = stringResource(R.string.message_placeholder),
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 6.dp),
                                     )
                                 }
                                 innerTextField()
