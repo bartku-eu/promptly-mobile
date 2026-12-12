@@ -910,6 +910,64 @@ $richCode
                     imageQuality = "medium",
                     imageCostUsd = 0.0132,
                 ),
+                initiallyExpandedImageComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun tappingOutsideCollapsesImageComposer() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        mode = ComposerMode.IMAGE,
+                        modelChoices = imageChoices(),
+                        activeImageSelection = ModelSelection(
+                            providerId = "openai",
+                            modelId = "gpt-image-2.5-flare",
+                            accountId = "account-3",
+                        ),
+                        imageLabel = "GPT Image 2.5 Flare",
+                        imageDraft = "A red bicycle",
+                        imageResolution = "1024x1024",
+                        imageQuality = "medium",
+                        imageCostUsd = 0.0132,
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("image_composer_input").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("image_composer_expanded").assertExists()
+        composeRule.onNodeWithTag("chat_content").performTouchInput { click() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("image_composer_collapsed").assertExists()
+    }
+
+    @Test
+    fun imageComposerCollapsedLight() {
+        capture("chat-image-composer-collapsed-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    mode = ComposerMode.IMAGE,
+                    modelChoices = imageChoices(),
+                    activeImageSelection = ModelSelection(
+                        providerId = "openai",
+                        modelId = "gpt-image-2.5-flare",
+                        accountId = "account-3",
+                    ),
+                    imageLabel = "GPT Image 2.5 Flare",
+                    imageDraft = "A red bicycle at sunset",
+                    imageResolution = "1024x1024",
+                    imageQuality = "medium",
+                    imageCostUsd = 0.0132,
+                ),
                 modifier = Modifier.fillMaxSize(),
             )
         }

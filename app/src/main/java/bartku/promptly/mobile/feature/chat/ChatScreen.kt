@@ -246,6 +246,7 @@ fun ChatScreen(
     onOpenSettings: () -> Unit = {},
     drawerInitiallyOpen: Boolean = false,
     initiallyExpandedComposer: Boolean = false,
+    initiallyExpandedImageComposer: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val drawerState = rememberDrawerState(
@@ -432,6 +433,7 @@ fun ChatScreen(
                         isPreparing = state.isPreparingAttachments,
                         error = state.imageError,
                         costUsd = state.imageCostUsd,
+                        forceExpanded = initiallyExpandedImageComposer,
                         onDraftChange = onImageDraftChange,
                         onAspectChange = onImageAspectChange,
                         onResolutionChange = onImageResolutionChange,
@@ -1318,6 +1320,7 @@ private fun ImageComposer(
     isPreparing: Boolean,
     error: String?,
     costUsd: Double?,
+    forceExpanded: Boolean = false,
     onDraftChange: (String) -> Unit,
     onAspectChange: (String) -> Unit,
     onResolutionChange: (String) -> Unit,
@@ -1327,128 +1330,212 @@ private fun ImageComposer(
     onGenerate: () -> Unit,
     onStop: () -> Unit,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val expanded = forceExpanded ||
+        focused ||
+        isGenerating ||
+        references.isNotEmpty() ||
+        isPreparing ||
+        error != null
+
+    LaunchedEffect(expanded) {
+        if (expanded && focused) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(if (expanded) "image_composer_expanded" else "image_composer_collapsed")
+                .animateContentSize(),
+            shape = RoundedCornerShape(27.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                if (isPreparing) {
-                    Text(
-                        text = stringResource(R.string.attachment_preparing),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                if (references.isNotEmpty()) {
-                    PendingAttachmentRow(
-                        attachments = references,
-                        onRemove = onRemoveReference,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (error != null) {
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 74.dp)
-                        .padding(horizontal = 4.dp),
-                ) {
-                    if (draft.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.image_prompt_placeholder),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = onDraftChange,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("image_composer_input"),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                        ),
-                        minLines = 2,
-                        maxLines = 5,
-                        enabled = !isGenerating,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    OptionChip(aspect, aspect, aspectOptions, !isGenerating, onAspectChange)
-                    if (resolutionOptions.isNotEmpty()) {
-                        OptionChip(resolution, resolution, resolutionOptions, !isGenerating, onResolutionChange)
-                    }
-                    if (qualityOptions.isNotEmpty()) {
-                        OptionChip(quality, quality, qualityOptions, !isGenerating, onQualityChange)
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onAddReference, enabled = !isGenerating) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.image_reference_add),
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Text(
-                        text = costUsd?.let {
-                            stringResource(
-                                R.string.image_estimated_cost,
-                                String.format(Locale.US, "%.3f", it),
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("image_composer_input")
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { focused = it.isFocused },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
+                minLines = if (expanded) 2 else 1,
+                maxLines = if (expanded) 5 else 1,
+                enabled = !isGenerating,
+                decorationBox = { innerTextField ->
+                    if (expanded) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            if (isPreparing) {
+                                Text(
+                                    text = stringResource(R.string.attachment_preparing),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            if (references.isNotEmpty()) {
+                                PendingAttachmentRow(
+                                    attachments = references,
+                                    onRemove = onRemoveReference,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (error != null) {
+                                Text(
+                                    text = error,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 64.dp)
+                                    .padding(horizontal = 4.dp),
+                            ) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.image_prompt_placeholder),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                OptionChip(aspect, aspect, aspectOptions, !isGenerating, onAspectChange)
+                                if (resolutionOptions.isNotEmpty()) {
+                                    OptionChip(resolution, resolution, resolutionOptions, !isGenerating, onResolutionChange)
+                                }
+                                if (qualityOptions.isNotEmpty()) {
+                                    OptionChip(quality, quality, qualityOptions, !isGenerating, onQualityChange)
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(onClick = onAddReference, enabled = !isGenerating) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = stringResource(R.string.image_reference_add),
+                                        modifier = Modifier.size(22.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = costUsd?.let {
+                                        stringResource(
+                                            R.string.image_estimated_cost,
+                                            String.format(Locale.US, "%.3f", it),
+                                        )
+                                    } ?: stringResource(R.string.image_cost_unknown),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                ImageSendButton(
+                                    draft = draft,
+                                    isGenerating = isGenerating,
+                                    compact = false,
+                                    onGenerate = onGenerate,
+                                    onStop = onStop,
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = onAddReference,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = stringResource(R.string.image_reference_add),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 6.dp)
+                                    .heightIn(min = 30.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.image_prompt_placeholder),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            ImageSendButton(
+                                draft = draft,
+                                isGenerating = isGenerating,
+                                compact = true,
+                                onGenerate = onGenerate,
+                                onStop = onStop,
                             )
-                        } ?: stringResource(R.string.image_cost_unknown),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    FilledIconButton(
-                        onClick = if (isGenerating) onStop else onGenerate,
-                        enabled = isGenerating || draft.isNotBlank(),
-                        modifier = Modifier.size(46.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = if (isGenerating) Icons.Outlined.Stop else Icons.Outlined.AutoAwesome,
-                            contentDescription = stringResource(
-                                if (isGenerating) R.string.stop else R.string.image_generate,
-                            ),
-                            modifier = Modifier.size(21.dp),
-                        )
+                        }
                     }
-                }
-            }
+                },
+            )
         }
         Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun ImageSendButton(
+    draft: String,
+    isGenerating: Boolean,
+    compact: Boolean,
+    onGenerate: () -> Unit,
+    onStop: () -> Unit,
+) {
+    FilledIconButton(
+        onClick = if (isGenerating) onStop else onGenerate,
+        enabled = isGenerating || draft.isNotBlank(),
+        modifier = Modifier.size(if (compact) 38.dp else 46.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+    ) {
+        Icon(
+            imageVector = if (isGenerating) Icons.Outlined.Stop else Icons.Outlined.AutoAwesome,
+            contentDescription = stringResource(
+                if (isGenerating) R.string.stop else R.string.image_generate,
+            ),
+            modifier = Modifier.size(if (compact) 18.dp else 21.dp),
+        )
     }
 }
 
