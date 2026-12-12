@@ -92,6 +92,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -101,6 +103,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -161,6 +164,7 @@ fun ChatScreen(
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     drawerInitiallyOpen: Boolean = false,
+    initiallyExpandedComposer: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val drawerState = rememberDrawerState(
@@ -248,6 +252,7 @@ fun ChatScreen(
                     effort = state.effort,
                     effortSupported = state.effortSupported,
                     supportedEfforts = state.supportedEfforts,
+                    forceExpanded = initiallyExpandedComposer,
                     pendingAttachments = state.pendingAttachments,
                     isPreparingAttachments = state.isPreparingAttachments,
                     attachmentError = state.attachmentError,
@@ -704,6 +709,7 @@ private fun Composer(
     effort: EffortLevel,
     effortSupported: Boolean,
     supportedEfforts: Set<EffortLevel>?,
+    forceExpanded: Boolean = false,
     pendingAttachments: List<UiAttachment>,
     isPreparingAttachments: Boolean,
     attachmentError: String?,
@@ -715,11 +721,18 @@ private fun Composer(
     onAttach: () -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
-    val expanded = focused ||
-        draft.isNotBlank() ||
+    val focusRequester = remember { FocusRequester() }
+    val expanded = forceExpanded ||
+        focused ||
         pendingAttachments.isNotEmpty() ||
         isPreparingAttachments ||
         attachmentError != null
+
+    LaunchedEffect(expanded) {
+        if (expanded && focused) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
 
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Surface(
@@ -728,108 +741,148 @@ private fun Composer(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Column(
-                modifier = Modifier.padding(
-                    start = if (expanded) 10.dp else 8.dp,
-                    end = if (expanded) 10.dp else 8.dp,
-                    top = if (expanded) 12.dp else 6.dp,
-                    bottom = if (expanded) 8.dp else 6.dp,
+            BasicTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("composer_input")
+                    .focusRequester(focusRequester)
+                    .onFocusChanged { focused = it.isFocused },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
                 ),
-            ) {
-                if (isPreparingAttachments) {
-                    Text(
-                        text = stringResource(R.string.attachment_preparing),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                if (pendingAttachments.isNotEmpty()) {
-                    PendingAttachmentRow(
-                        attachments = pendingAttachments,
-                        onRemove = onRemoveAttachment,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (attachmentError != null) {
-                    Text(
-                        text = attachmentError,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onFocusChanged { focused = it.isFocused }
-                        .heightIn(
-                            min = if (expanded) 44.dp else 26.dp,
-                            max = 130.dp,
-                        )
-                        .padding(
-                            horizontal = 6.dp,
-                            vertical = if (expanded) 4.dp else 2.dp,
-                        ),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                    ),
-                    minLines = 1,
-                    maxLines = if (expanded) 6 else 1,
-                    decorationBox = { innerTextField ->
-                        Box {
-                            if (draft.isEmpty()) {
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                ),
+                minLines = 1,
+                maxLines = if (expanded) 6 else 1,
+                decorationBox = { innerTextField ->
+                    if (expanded) {
+                        Column(
+                            modifier = Modifier.padding(
+                                start = 10.dp,
+                                end = 10.dp,
+                                top = 12.dp,
+                                bottom = 8.dp,
+                            ),
+                        ) {
+                            if (isPreparingAttachments) {
                                 Text(
-                                    text = stringResource(R.string.message_placeholder),
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    text = stringResource(R.string.attachment_preparing),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = if (expanded) 6.dp else 0.dp),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            if (pendingAttachments.isNotEmpty()) {
+                                PendingAttachmentRow(
+                                    attachments = pendingAttachments,
+                                    onRemove = onRemoveAttachment,
+                                )
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (attachmentError != null) {
+                                Text(
+                                    text = attachmentError,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp)
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            ) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.message_placeholder),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = onAttach,
+                                    modifier = Modifier.size(44.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = stringResource(R.string.add_attachment),
+                                        modifier = Modifier.size(24.dp),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Spacer(Modifier.weight(1f))
+                                EffortChip(
+                                    effort = effort,
+                                    enabled = effortSupported,
+                                    supportedEfforts = supportedEfforts,
+                                    onEffortChange = onEffortChange,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                SendButton(
+                                    draft = draft,
+                                    isGenerating = isGenerating,
+                                    onSend = onSend,
+                                    onStop = onStop,
                                 )
                             }
-                            innerTextField()
                         }
-                    },
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onAttach,
-                        modifier = Modifier.size(if (expanded) 44.dp else 34.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = stringResource(R.string.add_attachment),
-                            modifier = Modifier.size(if (expanded) 24.dp else 20.dp),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = onAttach,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = stringResource(R.string.add_attachment),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 6.dp)
+                                    .heightIn(min = 30.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.message_placeholder),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            SendButton(
+                                draft = draft,
+                                isGenerating = isGenerating,
+                                compact = true,
+                                onSend = onSend,
+                                onStop = onStop,
+                            )
+                        }
                     }
-                    Spacer(Modifier.weight(1f))
-                    EffortChip(
-                        effort = effort,
-                        enabled = effortSupported,
-                        supportedEfforts = supportedEfforts,
-                        compact = !expanded,
-                        onEffortChange = onEffortChange,
-                    )
-                    Spacer(Modifier.width(if (expanded) 8.dp else 6.dp))
-                    SendButton(
-                        draft = draft,
-                        isGenerating = isGenerating,
-                        compact = !expanded,
-                        onSend = onSend,
-                        onStop = onStop,
-                    )
-                }
-            }
+                },
+            )
         }
         Spacer(Modifier.height(10.dp))
     }
@@ -1055,11 +1108,13 @@ private fun DrawerContent(
             Spacer(Modifier.height(20.dp))
 
             Text(
-                text = stringResource(R.string.your_conversations),
-                style = MaterialTheme.typography.titleMedium,
+                text = stringResource(R.string.recent),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 10.dp),
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Column(
                 modifier = Modifier
@@ -1238,27 +1293,19 @@ private fun HistoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(
-                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
             )
             .clickable(onClick = onClick)
             .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
-            )
-            Spacer(Modifier.width(9.dp))
-        }
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
             color = if (selected) {
-                MaterialTheme.colorScheme.onSecondaryContainer
+                MaterialTheme.colorScheme.onSurface
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },

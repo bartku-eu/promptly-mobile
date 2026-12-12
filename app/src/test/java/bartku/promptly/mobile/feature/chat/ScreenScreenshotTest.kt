@@ -21,7 +21,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -325,6 +328,22 @@ class ScreenScreenshotTest {
     }
 
     @Test
+    fun composerFocusExpandsAndKeepsFocus() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(history = sampleHistory()),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("composer_input").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("composer_input").assertIsFocused()
+    }
+
+    @Test
     fun emptyChatDark() {
         capture("chat-empty-dark", ThemeMode.DARK) {
             ChatScreen(
@@ -332,6 +351,42 @@ class ScreenScreenshotTest {
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    @Test
+    fun composerExpandedLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        draft = "Napisz wiadomość...",
+                    ),
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/screenshots/composer-expanded-light.png")
+    }
+
+    @Test
+    fun composerExpandedDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        draft = "Napisz wiadomość...",
+                    ),
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/screenshots/composer-expanded-dark.png")
     }
 
     @Test
