@@ -103,6 +103,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -172,6 +173,7 @@ fun ChatScreen(
     )
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -242,7 +244,10 @@ fun ChatScreen(
                             onSuggestionSelected = onSuggestionSelected,
                         )
                     } else {
-                        MessageList(messages = state.messages)
+                        MessageList(
+                            messages = state.messages,
+                            onScroll = { focusManager.clearFocus() },
+                        )
                     }
                 }
 
@@ -416,8 +421,15 @@ private fun WelcomeState(onSuggestionSelected: (String) -> Unit) {
 }
 
 @Composable
-private fun MessageList(messages: List<UiMessage>) {
+private fun MessageList(
+    messages: List<UiMessage>,
+    onScroll: () -> Unit = {},
+) {
     val listState = rememberLazyListState()
+
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) onScroll()
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
