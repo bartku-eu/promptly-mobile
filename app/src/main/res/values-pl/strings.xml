@@ -55,6 +55,11 @@
     <string name="image_model_tab">Grafika</string>
     <string name="chat_model_tab">Czat</string>
     <string name="image_prompt_placeholder">Opisz obraz...</string>
+    <string name="image_settings_title">Ustawienia obrazu</string>
+    <string name="image_settings_done">Gotowe</string>
+    <string name="image_aspect">Proporcje</string>
+    <string name="image_resolution">Rozmiar</string>
+    <string name="image_quality">Jakość</string>
     <string name="image_options">Opcje obrazu</string>
     <string name="image_reference_add">Dodaj obraz referencyjny</string>
     <string name="image_edit">Edytuj</string>

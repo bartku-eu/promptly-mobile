@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -72,6 +73,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -268,6 +270,7 @@ fun ChatScreen(
         if (uris.isNotEmpty()) onImageReferencesPicked(uris)
     }
     var showImageCostDialog by remember { mutableStateOf(false) }
+    var showImageSettingsSheet by remember { mutableStateOf(false) }
     var pendingFileSave by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingFileOverwrite by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingImageSave by remember { mutableStateOf<UiAttachment?>(null) }
@@ -417,27 +420,24 @@ fun ChatScreen(
                 }
 
                 if (state.mode == ComposerMode.IMAGE) {
+                    val imageOptions = state.imageModelOptions()
+                    val settingsSummary = buildList {
+                        add(state.imageAspect)
+                        add(state.imageResolution)
+                        if (state.imageQuality in (imageOptions?.qualities ?: emptyList())) {
+                            add(state.imageQuality)
+                        }
+                    }.joinToString(" · ")
                     ImageComposer(
                         draft = state.imageDraft,
                         isGenerating = state.isGeneratingImage,
-                        aspect = state.imageAspect,
-                        resolution = state.imageResolution,
-                        quality = state.imageQuality,
-                        aspectOptions = state.imageModelOptions()?.aspectRatios
-                            ?: listOf(state.imageAspect),
-                        resolutionOptions = state.imageModelOptions()?.resolutions
-                            ?: listOf(state.imageResolution),
-                        qualityOptions = state.imageModelOptions()?.qualities
-                            ?: listOf(state.imageQuality),
+                        settingsSummary = settingsSummary,
                         references = state.imageReferences,
                         isPreparing = state.isPreparingAttachments,
                         error = state.imageError,
-                        costUsd = state.imageCostUsd,
                         forceExpanded = initiallyExpandedImageComposer,
                         onDraftChange = onImageDraftChange,
-                        onAspectChange = onImageAspectChange,
-                        onResolutionChange = onImageResolutionChange,
-                        onQualityChange = onImageQualityChange,
+                        onOpenSettings = { showImageSettingsSheet = true },
                         onRemoveReference = onRemoveImageReference,
                         onAddReference = {
                             imageReferenceLauncher.launch(arrayOf("image/*"))
@@ -524,6 +524,26 @@ fun ChatScreen(
                 overwriteFileLauncher.launch(arrayOf("*/*"))
             },
             onClose = onCancelFileEdit,
+        )
+    }
+
+    if (showImageSettingsSheet) {
+        ImageSettingsSheet(
+            modelLabel = state.imageLabel,
+            aspect = state.imageAspect,
+            resolution = state.imageResolution,
+            quality = state.imageQuality,
+            aspectOptions = state.imageModelOptions()?.aspectRatios
+                ?: listOf(state.imageAspect),
+            resolutionOptions = state.imageModelOptions()?.resolutions
+                ?: listOf(state.imageResolution),
+            qualityOptions = state.imageModelOptions()?.qualities
+                ?: emptyList(),
+            costUsd = state.imageCostUsd,
+            onAspectChange = onImageAspectChange,
+            onResolutionChange = onImageResolutionChange,
+            onQualityChange = onImageQualityChange,
+            onDismiss = { showImageSettingsSheet = false },
         )
     }
 
@@ -1305,26 +1325,137 @@ private fun AttachMenuButton(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ImageComposer(
-    draft: String,
-    isGenerating: Boolean,
+private fun ImageSettingsSheet(
+    modelLabel: String,
     aspect: String,
     resolution: String,
     quality: String,
     aspectOptions: List<String>,
     resolutionOptions: List<String>,
     qualityOptions: List<String>,
-    references: List<UiAttachment>,
-    isPreparing: Boolean,
-    error: String?,
     costUsd: Double?,
-    forceExpanded: Boolean = false,
-    onDraftChange: (String) -> Unit,
     onAspectChange: (String) -> Unit,
     onResolutionChange: (String) -> Unit,
     onQualityChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.image_settings_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = modelLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (aspectOptions.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.image_aspect),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    aspectOptions.forEach { option ->
+                        FilterChip(
+                            selected = aspect == option,
+                            onClick = { onAspectChange(option) },
+                            label = { Text(option) },
+                        )
+                    }
+                }
+            }
+            if (resolutionOptions.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.image_resolution),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    resolutionOptions.forEach { option ->
+                        FilterChip(
+                            selected = resolution == option,
+                            onClick = { onResolutionChange(option) },
+                            label = { Text(option) },
+                        )
+                    }
+                }
+            }
+            if (qualityOptions.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.image_quality),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    qualityOptions.forEach { option ->
+                        FilterChip(
+                            selected = quality == option,
+                            onClick = { onQualityChange(option) },
+                            label = { Text(option) },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Text(
+                    text = costUsd?.let {
+                        stringResource(
+                            R.string.image_estimated_cost,
+                            String.format(Locale.US, "%.3f", it),
+                        )
+                    } ?: stringResource(R.string.image_cost_unknown),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.image_settings_done))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ImageComposer(
+    draft: String,
+    isGenerating: Boolean,
+    settingsSummary: String,
+    references: List<UiAttachment>,
+    isPreparing: Boolean,
+    error: String?,
+    forceExpanded: Boolean = false,
+    onDraftChange: (String) -> Unit,
+    onOpenSettings: () -> Unit,
     onRemoveReference: (String) -> Unit,
     onAddReference: () -> Unit,
     onGenerate: () -> Unit,
@@ -1415,19 +1546,6 @@ private fun ImageComposer(
                                 innerTextField()
                             }
                             Spacer(Modifier.height(6.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                OptionChip(aspect, aspect, aspectOptions, !isGenerating, onAspectChange)
-                                if (resolutionOptions.isNotEmpty()) {
-                                    OptionChip(resolution, resolution, resolutionOptions, !isGenerating, onResolutionChange)
-                                }
-                                if (qualityOptions.isNotEmpty()) {
-                                    OptionChip(quality, quality, qualityOptions, !isGenerating, onQualityChange)
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1440,17 +1558,13 @@ private fun ImageComposer(
                                         tint = MaterialTheme.colorScheme.onSurface,
                                     )
                                 }
-                                Text(
-                                    text = costUsd?.let {
-                                        stringResource(
-                                            R.string.image_estimated_cost,
-                                            String.format(Locale.US, "%.3f", it),
-                                        )
-                                    } ?: stringResource(R.string.image_cost_unknown),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                                 Spacer(Modifier.weight(1f))
+                                ImageSettingsChip(
+                                    summary = settingsSummary,
+                                    enabled = !isGenerating,
+                                    onClick = onOpenSettings,
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 ImageSendButton(
                                     draft = draft,
                                     isGenerating = isGenerating,
@@ -1507,6 +1621,45 @@ private fun ImageComposer(
             )
         }
         Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun ImageSettingsChip(
+    summary: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag("image_settings_button"),
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

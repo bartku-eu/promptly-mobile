@@ -55,6 +55,11 @@
     <string name="image_model_tab">Graphics</string>
     <string name="chat_model_tab">Chat</string>
     <string name="image_prompt_placeholder">Describe the image…</string>
+    <string name="image_settings_title">Image settings</string>
+    <string name="image_settings_done">Done</string>
+    <string name="image_aspect">Aspect ratio</string>
+    <string name="image_resolution">Size</string>
+    <string name="image_quality">Quality</string>
     <string name="image_options">Image options</string>
     <string name="image_reference_add">Add reference image</string>
     <string name="image_edit">Edit</string>
