@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -91,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -712,13 +714,28 @@ private fun Composer(
     onRemoveAttachment: (String) -> Unit,
     onAttach: () -> Unit,
 ) {
+    var focused by remember { mutableStateOf(false) }
+    val expanded = focused ||
+        draft.isNotBlank() ||
+        pendingAttachments.isNotEmpty() ||
+        isPreparingAttachments ||
+        attachmentError != null
+
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Surface(
+            modifier = Modifier.animateContentSize(),
             shape = RoundedCornerShape(27.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            Column(modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp)) {
+            Column(
+                modifier = Modifier.padding(
+                    start = if (expanded) 10.dp else 8.dp,
+                    end = if (expanded) 10.dp else 8.dp,
+                    top = if (expanded) 12.dp else 6.dp,
+                    bottom = if (expanded) 8.dp else 6.dp,
+                ),
+            ) {
                 if (isPreparingAttachments) {
                     Text(
                         text = stringResource(R.string.attachment_preparing),
@@ -747,8 +764,15 @@ private fun Composer(
                     onValueChange = onDraftChange,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp, max = 130.dp)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .onFocusChanged { focused = it.isFocused }
+                        .heightIn(
+                            min = if (expanded) 44.dp else 26.dp,
+                            max = 130.dp,
+                        )
+                        .padding(
+                            horizontal = 6.dp,
+                            vertical = if (expanded) 4.dp else 2.dp,
+                        ),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                     ),
@@ -756,6 +780,8 @@ private fun Composer(
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                     ),
+                    minLines = 1,
+                    maxLines = if (expanded) 6 else 1,
                     decorationBox = { innerTextField ->
                         Box {
                             if (draft.isEmpty()) {
@@ -763,7 +789,7 @@ private fun Composer(
                                     text = stringResource(R.string.message_placeholder),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 6.dp),
+                                    modifier = Modifier.padding(top = if (expanded) 6.dp else 0.dp),
                                 )
                             }
                             innerTextField()
@@ -777,11 +803,12 @@ private fun Composer(
                 ) {
                     IconButton(
                         onClick = onAttach,
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(if (expanded) 44.dp else 34.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Add,
                             contentDescription = stringResource(R.string.add_attachment),
+                            modifier = Modifier.size(if (expanded) 24.dp else 20.dp),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
@@ -790,27 +817,21 @@ private fun Composer(
                         effort = effort,
                         enabled = effortSupported,
                         supportedEfforts = supportedEfforts,
+                        compact = !expanded,
                         onEffortChange = onEffortChange,
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(if (expanded) 8.dp else 6.dp))
                     SendButton(
                         draft = draft,
                         isGenerating = isGenerating,
+                        compact = !expanded,
                         onSend = onSend,
                         onStop = onStop,
                     )
                 }
             }
         }
-        Text(
-            text = stringResource(R.string.disclaimer),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp, bottom = 10.dp),
-        )
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -819,6 +840,7 @@ private fun EffortChip(
     effort: EffortLevel,
     enabled: Boolean,
     supportedEfforts: Set<EffortLevel>?,
+    compact: Boolean = false,
     onEffortChange: (EffortLevel) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -841,13 +863,13 @@ private fun EffortChip(
         ) {
             Row(
                 modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .padding(horizontal = 12.dp),
+                    .heightIn(min = if (compact) 30.dp else 38.dp)
+                    .padding(horizontal = if (compact) 9.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(if (compact) 6.dp else 7.dp)
                         .background(
                             if (enabled) {
                                 MaterialTheme.colorScheme.primary
@@ -857,7 +879,7 @@ private fun EffortChip(
                             CircleShape,
                         ),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
                 Text(
                     text = if (enabled) {
                         stringResource(effort.labelRes())
@@ -872,11 +894,11 @@ private fun EffortChip(
                     },
                 )
                 if (enabled) {
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
                     Icon(
                         imageVector = Icons.Outlined.ExpandMore,
                         contentDescription = stringResource(R.string.section_effort),
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(if (compact) 12.dp else 14.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -950,6 +972,7 @@ private fun EffortChip(
 private fun SendButton(
     draft: String,
     isGenerating: Boolean,
+    compact: Boolean = false,
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
@@ -958,7 +981,7 @@ private fun SendButton(
     FilledIconButton(
         onClick = if (isGenerating) onStop else onSend,
         enabled = isGenerating || draft.isNotBlank(),
-        modifier = Modifier.size(46.dp),
+        modifier = Modifier.size(if (compact) 38.dp else 46.dp),
         shape = CircleShape,
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -974,7 +997,7 @@ private fun SendButton(
                 Icons.AutoMirrored.Outlined.Send
             },
             contentDescription = description,
-            modifier = Modifier.size(21.dp),
+            modifier = Modifier.size(if (compact) 18.dp else 21.dp),
         )
     }
 }
