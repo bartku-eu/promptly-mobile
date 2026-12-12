@@ -22,10 +22,11 @@ Implemented and checkpointed:
 - Stage 14 — image generation (OpenAI, Gemini)
 - Stage 15 — AI file editing and creation
 - Stage 16 — OpenRouter/OpenCode images, full-screen gallery, expanded options
+- Stage 17 — background generation across chats, history kinds, new-graphics menu
 
-Phase: **RC**. Candidate Build `261212035` (`versionCode` 87) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261212035/`
-and `rc-261212035` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261212038` (`versionCode` 90) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261212038/`
+and `rc-261212038` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -208,7 +209,33 @@ Status: **implemented** in Build `261212035`.
 - Static curated OpenRouter/OpenCode image lists are used for now; dynamic
   OpenRouter catalogue refresh remains a later refinement.
 
-## Stage 17 — MVP acceptance
+## Stage 17 — Background generation and conversation kinds
+
+Status: **implemented** in Build `261212038`.
+
+- Chat and image generation now run per conversation; switching chats, opening
+  history or starting a new chat no longer cancels another conversation's work.
+- Several conversations can generate at the same time, including an image in
+  one chat while another chat streams a text answer.
+- Image assistant messages are persisted as streaming placeholders, so a
+  conversation reopened mid-generation shows its progress and completion.
+- The foreground service stays active until the last running generation ends.
+- Stop and delete act only on the selected conversation.
+- The history drawer shows an animated three-dot indicator while a conversation
+  generates text or an image.
+- History rows show a cloud icon for text chats, an image icon for graphics
+  chats and a mixed chat/image icon when both content kinds exist.
+- Conversation content flags are stored in the database; existing conversations
+  fall back to their last model for the initial icon.
+- Long-pressing the new-chat button opens **New chat** / **New graphics**.
+  New graphics keeps the last image model and opens the model picker
+  automatically when no image model is available.
+- Provider `InvalidRequest` failures keep a sanitised provider message, and
+  OpenAI image edits retry once with a minimal payload before reporting the
+  reason. Provider failures stay in the message bubble instead of leaking into
+  the composer of a new chat.
+
+## Stage 18 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

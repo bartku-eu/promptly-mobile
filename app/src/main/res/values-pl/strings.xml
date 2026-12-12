@@ -6,6 +6,12 @@
     <string name="open_menu">Otwórz menu</string>
     <string name="close">Zamknij</string>
     <string name="settings">Ustawienia</string>
+    <string name="new_graphics_chat">Nowa grafika</string>
+    <string name="new_chat_long_press">Nowy czat lub grafika</string>
+    <string name="history_generating">Generowanie</string>
+    <string name="history_kind_chat">Czat tekstowy</string>
+    <string name="history_kind_image">Czat graficzny</string>
+    <string name="history_kind_mixed">Czat mieszany</string>
     <string name="new_chat">Nowy chat</string>
     <string name="history_empty">Nie masz jeszcze rozmów.</string>
     <string name="more_options">Więcej opcji</string>
@@ -231,6 +237,7 @@
     <string name="error_unsupported_effort">Wybrany model nie obsługuje tego poziomu wysiłku.</string>
     <string name="error_unsupported_auth">Ta metoda uwierzytelniania nie jest obsługiwana.</string>
     <string name="error_context_too_large">Rozmowa jest zbyt duża dla tego modelu.</string>
+    <string name="error_invalid_request_detail">Provider odrzucił żądanie: %1$s</string>
     <string name="error_invalid_request">Provider odrzucił żądanie.</string>
     <string name="error_server">Serwer providera zwrócił błąd.</string>
     <string name="error_stream_interrupted">Odpowiedź została przerwana.</string>

@@ -7,6 +7,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -53,6 +58,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
@@ -122,6 +128,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -135,6 +142,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.Offset
@@ -148,6 +156,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
+import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ImageModelInfo
@@ -188,6 +197,7 @@ fun ChatRoute(
         onStop = viewModel::onStop,
         onSuggestionSelected = viewModel::onSuggestionSelected,
         onNewChat = viewModel::onNewChat,
+        onNewGraphicsChat = viewModel::onNewGraphicsChat,
         onSelectConversation = viewModel::onSelectConversation,
         onRenameConversation = viewModel::onRenameConversation,
         onDeleteConversation = viewModel::onDeleteConversation,
@@ -227,6 +237,7 @@ fun ChatScreen(
     onStop: () -> Unit = {},
     onSuggestionSelected: (String) -> Unit = {},
     onNewChat: () -> Unit = {},
+    onNewGraphicsChat: () -> Unit = {},
     onSelectConversation: (String) -> Unit = {},
     onRenameConversation: (String, String) -> Unit = { _, _ -> },
     onDeleteConversation: (String) -> Unit = {},
@@ -267,6 +278,7 @@ fun ChatScreen(
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
+    var modelSheetTab by rememberSaveable { mutableStateOf(ComposerMode.CHAT) }
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -355,9 +367,18 @@ fun ChatScreen(
             DrawerContent(
                 history = state.history,
                 selectedId = state.selectedConversationId,
+                generatingConversationIds = state.generatingConversationIds,
                 onNewChat = {
                     onNewChat()
                     scope.launch { drawerState.close() }
+                },
+                onNewGraphicsChat = {
+                    onNewGraphicsChat()
+                    scope.launch { drawerState.close() }
+                    if (!state.hasImageChoice()) {
+                        modelSheetTab = ComposerMode.IMAGE
+                        showModelSheet = true
+                    }
                 },
                 onSelect = { id ->
                     onSelectConversation(id)
@@ -398,6 +419,7 @@ fun ChatScreen(
                     },
                     onModelClick = {
                         focusManager.clearFocus()
+                        modelSheetTab = state.mode
                         showModelSheet = true
                     },
                 )
@@ -585,7 +607,7 @@ fun ChatScreen(
             choices = state.modelChoices,
             selected = state.activeSelection,
             imageSelected = state.activeImageSelection,
-            initialTab = state.mode,
+            initialTab = modelSheetTab,
             favoriteModelKeys = state.favoriteModelKeys,
             onSelect = { choice ->
                 onModelSelected(choice)
@@ -2207,7 +2229,9 @@ private fun SendButton(
 private fun DrawerContent(
     history: List<ConversationSummary>,
     selectedId: String?,
+    generatingConversationIds: Set<String>,
     onNewChat: () -> Unit,
+    onNewGraphicsChat: () -> Unit,
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
@@ -2281,6 +2305,8 @@ private fun DrawerContent(
                     Box {
                         HistoryRow(
                             title = item.title,
+                            kind = item.kind,
+                            isGenerating = item.id in generatingConversationIds,
                             selected = selectedId == item.id,
                             onClick = { onSelect(item.id) },
                             onMenu = { menuForId = item.id },
@@ -2332,7 +2358,10 @@ private fun DrawerContent(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                NewChatButton(onClick = onNewChat)
+                NewChatButton(
+                    onNewChat = onNewChat,
+                    onNewGraphicsChat = onNewGraphicsChat,
+                )
             }
         }
     }
@@ -2411,28 +2440,76 @@ private fun RenameConversationDialog(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NewChatButton(onClick: () -> Unit) {
-    FilledIconButton(
-        onClick = onClick,
-        modifier = Modifier.size(52.dp),
-        shape = RoundedCornerShape(14.dp),
-        colors = IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Edit,
-            contentDescription = stringResource(R.string.new_chat),
-            modifier = Modifier.size(22.dp),
-        )
+private fun NewChatButton(
+    onNewChat: () -> Unit,
+    onNewGraphicsChat: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .combinedClickable(
+                    onClick = onNewChat,
+                    onLongClick = { menuExpanded = true },
+                    onLongClickLabel = stringResource(R.string.new_chat_long_press),
+                )
+                .testTag("new_chat_button"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = stringResource(R.string.new_chat),
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+            modifier = Modifier.width(220.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_chat)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Cloud,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onNewChat()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.new_graphics_chat)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Image,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onNewGraphicsChat()
+                },
+            )
+        }
     }
 }
 
 @Composable
 private fun HistoryRow(
     title: String,
+    kind: ConversationKind,
+    isGenerating: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onMenu: () -> Unit,
@@ -2449,6 +2526,15 @@ private fun HistoryRow(
             .padding(start = 12.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        ConversationKindIcon(
+            kind = kind,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
@@ -2461,6 +2547,10 @@ private fun HistoryRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (isGenerating) {
+            GeneratingDots()
+            Spacer(Modifier.width(4.dp))
+        }
         IconButton(
             onClick = onMenu,
             modifier = Modifier.size(36.dp),
@@ -2473,6 +2563,71 @@ private fun HistoryRow(
             )
         }
     }
+}
+
+@Composable
+private fun ConversationKindIcon(
+    kind: ConversationKind,
+    tint: Color,
+) {
+    val description = stringResource(kind.descriptionRes())
+    when (kind) {
+        ConversationKind.CHAT -> Icon(
+            imageVector = Icons.Outlined.Cloud,
+            contentDescription = description,
+            modifier = Modifier.size(18.dp),
+            tint = tint,
+        )
+        ConversationKind.IMAGE -> Icon(
+            imageVector = Icons.Outlined.Image,
+            contentDescription = description,
+            modifier = Modifier.size(18.dp),
+            tint = tint,
+        )
+        ConversationKind.MIXED -> Icon(
+            painter = painterResource(R.drawable.ic_history_mixed),
+            contentDescription = description,
+            modifier = Modifier.size(18.dp),
+            tint = tint,
+        )
+    }
+}
+
+@Composable
+private fun GeneratingDots() {
+    val transition = rememberInfiniteTransition(label = "history-generating")
+    val description = stringResource(R.string.history_generating)
+    Row(
+        modifier = Modifier.semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(3) { index ->
+            val alpha by transition.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 420, delayMillis = index * 140),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "history-dot-$index",
+            )
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+                        CircleShape,
+                    ),
+            )
+        }
+    }
+}
+
+private fun ConversationKind.descriptionRes(): Int = when (this) {
+    ConversationKind.CHAT -> R.string.history_kind_chat
+    ConversationKind.IMAGE -> R.string.history_kind_image
+    ConversationKind.MIXED -> R.string.history_kind_mixed
 }
 
 @Composable
@@ -2770,6 +2925,13 @@ private fun ModelChoiceRow(
             }
         }
     }
+}
+
+private fun ChatUiState.hasImageChoice(): Boolean = modelChoices.any { choice ->
+    choice.imageModel != null &&
+        choice.providerId == activeImageSelection.providerId &&
+        choice.modelId == activeImageSelection.modelId &&
+        choice.accountId == activeImageSelection.accountId
 }
 
 private fun ChatUiState.imageModelOptions(): ImageModelInfo? =

@@ -31,7 +31,9 @@ import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.ConversationRepository
+import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.data.conversation.StoredAttachmentInput
 import bartku.promptly.mobile.data.conversation.StoredMessage
 import bartku.promptly.mobile.data.conversation.StoredMessageRole
@@ -46,7 +48,10 @@ import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import bartku.promptly.mobile.ui.common.labelRes
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +61,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val MAX_IMAGE_REFERENCES = 4
+
+private enum class RunningKind {
+    CHAT,
+    IMAGE,
+}
+
+private data class RunningGeneration(
+    val kind: RunningKind,
+    val job: Job,
+)
 
 // @JvmOverloads keeps the public (Application) constructor that
 // AndroidViewModelFactory resolves at runtime.
@@ -83,9 +98,9 @@ class ChatViewModel @JvmOverloads constructor(
     private var settingsValue = AppSettings()
     private var cachedModels: List<ModelInfo> = emptyList()
     private var accounts: List<Account> = emptyList()
-    private var generationJob: Job? = null
-    private var imageGenerationJob: Job? = null
+    private val runningJobs = mutableMapOf<String, RunningGeneration>()
     private var fileEditJob: Job? = null
+    private var fileEditRunning = false
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var lastActiveModelKey: String? = null
@@ -116,7 +131,9 @@ class ChatViewModel @JvmOverloads constructor(
         }
         viewModelScope.launch {
             conversationRepository.observeConversations().collect { history ->
-                _state.update { it.copy(history = history) }
+                _state.update { state ->
+                    state.copy(history = history.map { it.withConversationKind() })
+                }
             }
         }
         viewModelScope.launch {
@@ -282,61 +299,67 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
-        GenerationService.start(app)
-        generationJob = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                conversationRepository.ensureConversation(
-                    id = conversationId,
-                    title = title,
-                    providerId = providerId,
-                    accountId = accountId,
-                    modelId = model.modelId,
-                )
-                conversationRepository.updateConversationModel(
-                    conversationId = conversationId,
-                    providerId = providerId,
-                    accountId = accountId,
-                    modelId = model.modelId,
-                )
-                conversationRepository.appendMessage(
-                    conversationId = conversationId,
-                    messageId = userMessageId,
-                    role = StoredMessageRole.USER,
-                    text = text,
-                    status = StoredMessageStatus.COMPLETE,
-                    attachments = pending.map { it.toStoredInput() },
-                )
-                conversationRepository.appendMessage(
-                    conversationId = conversationId,
-                    messageId = assistantId,
-                    role = StoredMessageRole.ASSISTANT,
-                    text = "",
-                    status = StoredMessageStatus.STREAMING,
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                finishWithFailure(
+                try {
+                    conversationRepository.ensureConversation(
+                        id = conversationId,
+                        title = title,
+                        providerId = providerId,
+                        accountId = accountId,
+                        modelId = model.modelId,
+                    )
+                    conversationRepository.updateConversationModel(
+                        conversationId = conversationId,
+                        providerId = providerId,
+                        accountId = accountId,
+                        modelId = model.modelId,
+                    )
+                    conversationRepository.markChatTurn(conversationId)
+                    conversationRepository.appendMessage(
+                        conversationId = conversationId,
+                        messageId = userMessageId,
+                        role = StoredMessageRole.USER,
+                        text = text,
+                        status = StoredMessageStatus.COMPLETE,
+                        attachments = pending.map { it.toStoredInput() },
+                    )
+                    conversationRepository.appendMessage(
+                        conversationId = conversationId,
+                        messageId = assistantId,
+                        role = StoredMessageRole.ASSISTANT,
+                        text = "",
+                        status = StoredMessageStatus.STREAMING,
+                    )
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    finishWithFailure(
+                        conversationId = conversationId,
+                        assistantId = assistantId,
+                        text = "",
+                        failureText = app.getString(R.string.error_unknown),
+                    )
+                    return@launch
+                }
+
+                streamResponse(
                     conversationId = conversationId,
                     assistantId = assistantId,
-                    text = "",
-                    failureText = app.getString(R.string.error_unknown),
+                    selection = selection,
+                    model = model,
+                    messages = priorMessages + ChatMessage(
+                        role = DomainChatRole.USER,
+                        parts = partsFor(text, pending),
+                    ),
+                    effort = current.effort,
                 )
-                return@launch
+            } finally {
+                unregisterRunning(conversationId)
             }
-
-            streamResponse(
-                conversationId = conversationId,
-                assistantId = assistantId,
-                selection = selection,
-                model = model,
-                messages = priorMessages + ChatMessage(
-                    role = DomainChatRole.USER,
-                    parts = partsFor(text, pending),
-                ),
-                effort = current.effort,
-            )
         }
+        registerRunning(conversationId, RunningKind.CHAT, job)
+        job.start()
     }
 
     private suspend fun streamResponse(
@@ -367,7 +390,7 @@ class ChatViewModel @JvmOverloads constructor(
                     ChatStreamEvent.Started -> Unit
                     is ChatStreamEvent.TextDelta -> {
                         accumulated += event.text
-                        updateAssistantUi(assistantId, accumulated, streaming = true)
+                        updateAssistantUi(conversationId, assistantId, accumulated, streaming = true)
                         runCatching {
                             conversationRepository.updateMessage(
                                 conversationId = conversationId,
@@ -385,7 +408,7 @@ class ChatViewModel @JvmOverloads constructor(
                 }
             }
 
-            if (!_state.value.isGenerating) return
+            currentCoroutineContext().ensureActive()
 
             if (completed) {
                 finishStreaming(
@@ -469,44 +492,49 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
-        GenerationService.start(app)
-        generationJob = viewModelScope.launch {
-            runCatching {
-                conversationRepository.updateMessage(
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                runCatching {
+                    conversationRepository.updateMessage(
+                        conversationId = conversationId,
+                        messageId = messageId,
+                        text = "",
+                        status = StoredMessageStatus.STREAMING,
+                        errorText = null,
+                    )
+                }
+                streamResponse(
                     conversationId = conversationId,
-                    messageId = messageId,
-                    text = "",
-                    status = StoredMessageStatus.STREAMING,
-                    errorText = null,
+                    assistantId = messageId,
+                    selection = selection,
+                    model = model,
+                    messages = priorMessages,
+                    effort = current.effort,
                 )
+            } finally {
+                unregisterRunning(conversationId)
             }
-            streamResponse(
-                conversationId = conversationId,
-                assistantId = messageId,
-                selection = selection,
-                model = model,
-                messages = priorMessages,
-                effort = current.effort,
-            )
         }
+        registerRunning(conversationId, RunningKind.CHAT, job)
+        job.start()
     }
 
     fun onStop() {
-        if (_state.value.isGeneratingImage) {
-            onStopImage()
-            return
+        val conversationId = activeConversationId ?: return
+        when (runningJobs[conversationId]?.kind) {
+            RunningKind.IMAGE -> onStopImage()
+            RunningKind.CHAT -> stopChat(conversationId)
+            null -> Unit
         }
-        val current = _state.value
-        if (!current.isGenerating) return
-        val streaming = current.messages.lastOrNull { it.isStreaming } ?: return
-        val conversationId = activeConversationId
-        generationJob?.cancel()
-        generationJob = null
+    }
+
+    private fun stopChat(conversationId: String) {
+        val streaming = _state.value.messages.lastOrNull { it.isStreaming } ?: return
+        runningJobs[conversationId]?.job?.cancel()
+        unregisterRunning(conversationId)
         activeAssistantId = null
-        GenerationService.stop(app)
         _state.update { state ->
             state.copy(
-                isGenerating = false,
                 messages = state.messages.map { message ->
                     if (message.isStreaming) {
                         message.copy(isStreaming = false, isStopped = true)
@@ -516,90 +544,104 @@ class ChatViewModel @JvmOverloads constructor(
                 },
             )
         }
-        if (conversationId != null) {
-            viewModelScope.launch {
-                runCatching {
-                    conversationRepository.updateMessage(
-                        conversationId = conversationId,
-                        messageId = streaming.id,
-                        text = streaming.text,
-                        status = StoredMessageStatus.STOPPED,
-                        errorText = null,
-                    )
-                }
+        viewModelScope.launch {
+            runCatching {
+                conversationRepository.updateMessage(
+                    conversationId = conversationId,
+                    messageId = streaming.id,
+                    text = streaming.text,
+                    status = StoredMessageStatus.STOPPED,
+                    errorText = null,
+                )
             }
         }
     }
 
     fun onNewChat() {
-        if (_state.value.isGenerating) onStop()
-        generationJob?.cancel()
-        generationJob = null
-        imageGenerationJob?.cancel()
-        imageGenerationJob = null
+        startNewConversation(ComposerMode.CHAT)
+    }
+
+    fun onNewGraphicsChat() {
+        startNewConversation(ComposerMode.IMAGE)
+    }
+
+    private fun startNewConversation(mode: ComposerMode) {
         fileEditJob?.cancel()
         fileEditJob = null
-        GenerationService.stop(app)
+        fileEditRunning = false
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
         effortOverride = null
         lastActiveModelKey = null
+        publishGenerationState()
+        refreshGenerationService()
         _state.update {
             it.copy(
                 messages = emptyList(),
                 draft = "",
-                isGenerating = false,
                 selectedConversationId = null,
                 effort = settingsValue.defaultEffort,
                 pendingAttachments = emptyList(),
                 attachmentError = null,
                 isPreparingAttachments = false,
                 fileEdit = null,
+                mode = mode,
+                imageDraft = "",
+                imageReferences = emptyList(),
+                imageError = null,
+                modelNotice = null,
+                effortNotice = null,
             )
         }
         deriveModelState()
     }
 
     fun onSelectConversation(conversationId: String) {
-        if (_state.value.isGenerating) onStop()
-        generationJob?.cancel()
-        generationJob = null
-        imageGenerationJob?.cancel()
-        imageGenerationJob = null
-        GenerationService.stop(app)
         loadJob?.cancel()
         container.responseNotifier.cancel(conversationId)
         activeConversationId = conversationId
         activeAssistantId = null
         val summary = _state.value.history.firstOrNull { it.id == conversationId }
-        if (summary?.providerId != null && summary.modelId != null) {
-            val selection = if (
-                summary.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID ||
-                isImageModel(summary.providerId, summary.modelId)
-            ) {
-                ModelSelection()
-            } else {
-                ModelSelection(
-                    providerId = summary.providerId,
-                    modelId = summary.modelId,
-                    accountId = summary.accountId,
-                )
-            }
-            viewModelScope.launch {
-                settingsRepository.setActiveModel(selection)
-            }
+        val selection = if (summary?.providerId != null && summary.modelId != null) {
+            ModelSelection(
+                providerId = summary.providerId,
+                modelId = summary.modelId,
+                accountId = summary.accountId,
+            )
+        } else {
+            null
         }
+        val imageConversation = isImageModel(selection?.providerId, selection?.modelId)
+        if (selection != null && imageConversation) {
+            viewModelScope.launch { settingsRepository.setActiveImageModel(selection) }
+        } else if (
+            selection != null &&
+            selection.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID
+        ) {
+            viewModelScope.launch { settingsRepository.setActiveModel(selection) }
+        }
+        val runningKind = runningJobs[conversationId]?.kind
         _state.update {
             it.copy(
                 selectedConversationId = conversationId,
                 messages = emptyList(),
                 draft = "",
-                isGenerating = false,
+                isGenerating = runningKind == RunningKind.CHAT,
+                isGeneratingImage = runningKind == RunningKind.IMAGE,
+                mode = when {
+                    imageConversation -> ComposerMode.IMAGE
+                    selection != null -> ComposerMode.CHAT
+                    else -> it.mode
+                },
                 pendingAttachments = emptyList(),
                 attachmentError = null,
                 isPreparingAttachments = false,
+                imageDraft = "",
+                imageReferences = emptyList(),
+                imageError = null,
+                modelNotice = null,
             )
         }
         loadJob = viewModelScope.launch {
@@ -625,15 +667,15 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onDeleteConversation(conversationId: String) {
+        runningJobs[conversationId]?.job?.cancel()
+        if (runningJobs.containsKey(conversationId)) {
+            unregisterRunning(conversationId)
+        }
         if (activeConversationId == conversationId) {
-            if (_state.value.isGenerating) onStop()
-            generationJob?.cancel()
-            generationJob = null
-            imageGenerationJob?.cancel()
-            imageGenerationJob = null
             fileEditJob?.cancel()
             fileEditJob = null
-            GenerationService.stop(app)
+            fileEditRunning = false
+            refreshGenerationService()
             loadJob?.cancel()
             loadJob = null
             activeConversationId = null
@@ -643,9 +685,15 @@ class ChatViewModel @JvmOverloads constructor(
                     messages = emptyList(),
                     selectedConversationId = null,
                     draft = "",
-                    isGenerating = false,
+                    pendingAttachments = emptyList(),
+                    attachmentError = null,
+                    isPreparingAttachments = false,
+                    imageDraft = "",
+                    imageReferences = emptyList(),
+                    imageError = null,
                 )
             }
+            publishGenerationState()
         }
         viewModelScope.launch {
             runCatching { conversationRepository.deleteConversation(conversationId) }
@@ -659,21 +707,28 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     private fun resetActiveChat() {
-        generationJob?.cancel()
-        generationJob = null
+        runningJobs.values.forEach { it.job.cancel() }
+        runningJobs.clear()
+        fileEditJob?.cancel()
+        fileEditJob = null
+        fileEditRunning = false
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
+        publishGenerationState()
+        refreshGenerationService()
         _state.update {
             it.copy(
                 messages = emptyList(),
                 selectedConversationId = null,
                 draft = "",
-                isGenerating = false,
                 pendingAttachments = emptyList(),
                 attachmentError = null,
                 isPreparingAttachments = false,
+                imageDraft = "",
+                imageReferences = emptyList(),
+                imageError = null,
             )
         }
     }
@@ -864,89 +919,92 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
-        GenerationService.startImage(app)
-        imageGenerationJob = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                conversationRepository.ensureConversation(
-                    id = conversationId,
-                    title = title,
-                    providerId = choice.providerId,
-                    accountId = choice.accountId,
-                    modelId = imageModel.modelId,
-                )
-                conversationRepository.updateConversationModel(
-                    conversationId = conversationId,
-                    providerId = choice.providerId,
-                    accountId = choice.accountId,
-                    modelId = imageModel.modelId,
-                )
-                conversationRepository.appendMessage(
-                    conversationId = conversationId,
-                    messageId = userMessageId,
-                    role = StoredMessageRole.USER,
-                    text = prompt,
-                    status = StoredMessageStatus.COMPLETE,
-                    attachments = references.map { it.toStoredInput() },
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                finishImageFailure(
-                    conversationId = conversationId,
-                    assistantId = assistantId,
-                    failureText = app.getString(R.string.error_unknown),
-                )
-                return@launch
-            }
-
-            val result = adapter.generateImage(
-                request = request,
-                credentials = choice.accountId?.let { accountRepository.credentialsFor(it) },
-            )
-            when (result) {
-                is ProviderResult.Success -> {
-                    val generated = result.value.images
-                    val attachments = generated.mapIndexed { index, image ->
-                        image.toUiAttachment(index)
-                    }
-                    _state.update { state ->
-                        state.copy(
-                            messages = state.messages.map { message ->
-                                if (message.id == assistantId) {
-                                    message.copy(
-                                        attachments = attachments,
-                                        isStreaming = false,
-                                    )
-                                } else {
-                                    message
-                                }
-                            },
-                            isGeneratingImage = false,
-                        )
-                    }
-                    runCatching {
-                        conversationRepository.appendMessage(
-                            conversationId = conversationId,
-                            messageId = assistantId,
-                            role = StoredMessageRole.ASSISTANT,
-                            text = "",
-                            status = StoredMessageStatus.COMPLETE,
-                            attachments = attachments.map { it.toStoredInput() },
-                        )
-                    }
-                    GenerationService.stop(app)
-                    notifyImageReady(conversationId, title)
-                }
-
-                is ProviderResult.Failure -> {
+                try {
+                    conversationRepository.ensureConversation(
+                        id = conversationId,
+                        title = title,
+                        providerId = choice.providerId,
+                        accountId = choice.accountId,
+                        modelId = imageModel.modelId,
+                    )
+                    conversationRepository.updateConversationModel(
+                        conversationId = conversationId,
+                        providerId = choice.providerId,
+                        accountId = choice.accountId,
+                        modelId = imageModel.modelId,
+                    )
+                    conversationRepository.markImageTurn(conversationId)
+                    conversationRepository.appendMessage(
+                        conversationId = conversationId,
+                        messageId = userMessageId,
+                        role = StoredMessageRole.USER,
+                        text = prompt,
+                        status = StoredMessageStatus.COMPLETE,
+                        attachments = references.map { it.toStoredInput() },
+                    )
+                    conversationRepository.appendMessage(
+                        conversationId = conversationId,
+                        messageId = assistantId,
+                        role = StoredMessageRole.ASSISTANT,
+                        text = "",
+                        status = StoredMessageStatus.STREAMING,
+                    )
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
                     finishImageFailure(
                         conversationId = conversationId,
                         assistantId = assistantId,
-                        failureText = failureFormatter.text(result.failure),
+                        failureText = app.getString(R.string.error_unknown),
                     )
+                    return@launch
                 }
+
+                val result = adapter.generateImage(
+                    request = request,
+                    credentials = choice.accountId?.let { accountRepository.credentialsFor(it) },
+                )
+                currentCoroutineContext().ensureActive()
+                when (result) {
+                    is ProviderResult.Success -> {
+                        val generated = result.value.images
+                        val attachments = generated.mapIndexed { index, image ->
+                            image.toUiAttachment(index)
+                        }
+                        currentCoroutineContext().ensureActive()
+                        updateMessageUi(conversationId, assistantId) { message ->
+                            message.copy(
+                                attachments = attachments,
+                                isStreaming = false,
+                            )
+                        }
+                        runCatching {
+                            conversationRepository.completeMessageWithAttachments(
+                                conversationId = conversationId,
+                                messageId = assistantId,
+                                attachments = attachments.map { it.toStoredInput() },
+                            )
+                        }
+                        unregisterRunning(conversationId)
+                        notifyImageReady(conversationId, title)
+                    }
+
+                    is ProviderResult.Failure -> {
+                        finishImageFailure(
+                            conversationId = conversationId,
+                            assistantId = assistantId,
+                            failureText = failureFormatter.text(result.failure),
+                        )
+                    }
+                }
+            } finally {
+                unregisterRunning(conversationId)
             }
         }
+        registerRunning(conversationId, RunningKind.IMAGE, job)
+        job.start()
     }
 
     fun onEditFile(attachment: UiAttachment) {
@@ -995,7 +1053,8 @@ class ChatViewModel @JvmOverloads constructor(
     fun onCancelFileEdit() {
         fileEditJob?.cancel()
         fileEditJob = null
-        GenerationService.stop(app)
+        fileEditRunning = false
+        refreshGenerationService()
         _state.update { it.copy(fileEdit = null) }
     }
 
@@ -1033,7 +1092,8 @@ class ChatViewModel @JvmOverloads constructor(
                 ),
             )
         }
-        GenerationService.start(app)
+        fileEditRunning = true
+        refreshGenerationService()
         fileEditJob = viewModelScope.launch {
             var accumulated = ""
             var failure: ProviderFailure? = null
@@ -1064,7 +1124,8 @@ class ChatViewModel @JvmOverloads constructor(
                 }
             }
 
-            GenerationService.stop(app)
+            fileEditRunning = false
+            refreshGenerationService()
             val result = if (completed) FileEditParser.extract(accumulated) else null
             _state.update { state ->
                 val latest = state.fileEdit ?: return@update state
@@ -1101,18 +1162,31 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onStopImage() {
-        if (!_state.value.isGeneratingImage) return
-        imageGenerationJob?.cancel()
-        imageGenerationJob = null
-        GenerationService.stop(app)
+        val conversationId = activeConversationId ?: return
+        if (runningJobs[conversationId]?.kind != RunningKind.IMAGE) return
+        val streaming = _state.value.messages.lastOrNull { it.isStreaming }
+        runningJobs[conversationId]?.job?.cancel()
+        unregisterRunning(conversationId)
         _state.update { state ->
             state.copy(
-                isGeneratingImage = false,
                 messages = state.messages.map { message ->
                     if (message.isStreaming) message.copy(isStreaming = false, isStopped = true)
                     else message
                 },
             )
+        }
+        if (streaming != null) {
+            viewModelScope.launch {
+                runCatching {
+                    conversationRepository.updateMessage(
+                        conversationId = conversationId,
+                        messageId = streaming.id,
+                        text = "",
+                        status = StoredMessageStatus.STOPPED,
+                        errorText = null,
+                    )
+                }
+            }
         }
     }
 
@@ -1121,35 +1195,24 @@ class ChatViewModel @JvmOverloads constructor(
         assistantId: String,
         failureText: String,
     ) {
-        GenerationService.stop(app)
-        _state.update { state ->
-            state.copy(
-                isGeneratingImage = false,
-                imageError = failureText,
-                messages = state.messages.map { message ->
-                    if (message.id == assistantId) {
-                        message.copy(
-                            isStreaming = false,
-                            isStopped = false,
-                            errorText = failureText,
-                            canRetry = false,
-                        )
-                    } else {
-                        message
-                    }
-                },
+        updateMessageUi(conversationId, assistantId) { message ->
+            message.copy(
+                isStreaming = false,
+                isStopped = false,
+                errorText = failureText,
+                canRetry = false,
             )
         }
         runCatching {
-            conversationRepository.appendMessage(
+            conversationRepository.updateMessage(
                 conversationId = conversationId,
                 messageId = assistantId,
-                role = StoredMessageRole.ASSISTANT,
                 text = "",
                 status = StoredMessageStatus.ERROR,
-                attachments = emptyList(),
+                errorText = failureText,
             )
         }
+        unregisterRunning(conversationId)
     }
 
     private fun notifyImageReady(conversationId: String, title: String) {
@@ -1211,7 +1274,6 @@ class ChatViewModel @JvmOverloads constructor(
         assistantId: String,
         text: String,
     ) {
-        GenerationService.stop(app)
         if (text.isNotBlank() && !appVisibility.isInForeground) {
             val title = _state.value.history
                 .firstOrNull { it.id == conversationId }
@@ -1237,18 +1299,10 @@ class ChatViewModel @JvmOverloads constructor(
         if (activeConversationId == conversationId) {
             activeAssistantId = null
         }
-        _state.update { state ->
-            state.copy(
-                messages = state.messages.map { message ->
-                    if (message.id == assistantId) {
-                        message.copy(isStreaming = false)
-                    } else {
-                        message
-                    }
-                },
-                isGenerating = false,
-            )
+        updateMessageUi(conversationId, assistantId) { message ->
+            message.copy(isStreaming = false)
         }
+        unregisterRunning(conversationId)
     }
 
     private suspend fun finishWithFailure(
@@ -1258,7 +1312,6 @@ class ChatViewModel @JvmOverloads constructor(
         failureText: String,
         retryable: Boolean = false,
     ) {
-        GenerationService.stop(app)
         runCatching {
             conversationRepository.updateMessage(
                 conversationId = conversationId,
@@ -1271,41 +1324,26 @@ class ChatViewModel @JvmOverloads constructor(
         if (activeConversationId == conversationId) {
             activeAssistantId = null
         }
-        _state.update { state ->
-            state.copy(
-                messages = state.messages.map { message ->
-                    if (message.id == assistantId) {
-                        message.copy(
-                            text = text,
-                            isStreaming = false,
-                            isStopped = false,
-                            errorText = failureText,
-                            canRetry = retryable,
-                        )
-                    } else {
-                        message
-                    }
-                },
-                isGenerating = false,
+        updateMessageUi(conversationId, assistantId) { message ->
+            message.copy(
+                text = text,
+                isStreaming = false,
+                isStopped = false,
+                errorText = failureText,
+                canRetry = retryable,
             )
         }
+        unregisterRunning(conversationId)
     }
 
     private fun updateAssistantUi(
+        conversationId: String,
         assistantId: String,
         text: String,
         streaming: Boolean,
     ) {
-        _state.update { state ->
-            state.copy(
-                messages = state.messages.map { message ->
-                    if (message.id == assistantId) {
-                        message.copy(text = text, isStreaming = streaming)
-                    } else {
-                        message
-                    }
-                },
-            )
+        updateMessageUi(conversationId, assistantId) { message ->
+            message.copy(text = text, isStreaming = streaming)
         }
     }
 
@@ -1391,6 +1429,68 @@ class ChatViewModel @JvmOverloads constructor(
             reason.maxPages,
         )
         AttachmentFailure.TextTooLong -> app.getString(R.string.attachment_error_text_too_long)
+    }
+
+    private fun ConversationSummary.withConversationKind(): ConversationSummary {
+        val kind = when {
+            hasChatTurns && hasImageTurns -> ConversationKind.MIXED
+            hasImageTurns -> ConversationKind.IMAGE
+            hasChatTurns -> ConversationKind.CHAT
+            isImageModel(providerId, modelId) -> ConversationKind.IMAGE
+            else -> ConversationKind.CHAT
+        }
+        return copy(kind = kind)
+    }
+
+    private fun registerRunning(
+        conversationId: String,
+        kind: RunningKind,
+        job: Job,
+    ) {
+        runningJobs[conversationId] = RunningGeneration(kind = kind, job = job)
+        publishGenerationState()
+        refreshGenerationService()
+    }
+
+    private fun unregisterRunning(conversationId: String) {
+        runningJobs.remove(conversationId)
+        publishGenerationState()
+        refreshGenerationService()
+    }
+
+    private fun publishGenerationState() {
+        val activeKind = activeConversationId?.let { runningJobs[it]?.kind }
+        _state.update {
+            it.copy(
+                generatingConversationIds = runningJobs.keys.toSet(),
+                isGenerating = activeKind == RunningKind.CHAT,
+                isGeneratingImage = activeKind == RunningKind.IMAGE,
+            )
+        }
+    }
+
+    private fun refreshGenerationService() {
+        val runningKinds = runningJobs.values.map { it.kind }
+        when {
+            runningKinds.isEmpty() && !fileEditRunning -> GenerationService.stop(app)
+            RunningKind.IMAGE in runningKinds -> GenerationService.startImage(app)
+            else -> GenerationService.start(app)
+        }
+    }
+
+    private fun updateMessageUi(
+        conversationId: String,
+        messageId: String,
+        update: (UiMessage) -> UiMessage,
+    ) {
+        if (activeConversationId != conversationId) return
+        _state.update { state ->
+            state.copy(
+                messages = state.messages.map { message ->
+                    if (message.id == messageId) update(message) else message
+                },
+            )
+        }
     }
 
     private fun normalizedSelection(): ModelSelection {
@@ -1602,12 +1702,11 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     override fun onCleared() {
-        generationJob?.cancel()
-        generationJob = null
-        imageGenerationJob?.cancel()
-        imageGenerationJob = null
+        runningJobs.values.forEach { it.job.cancel() }
+        runningJobs.clear()
         fileEditJob?.cancel()
         fileEditJob = null
+        fileEditRunning = false
         GenerationService.stop(app)
         super.onCleared()
     }

@@ -6,6 +6,12 @@
     <string name="open_menu">Open menu</string>
     <string name="close">Close</string>
     <string name="settings">Settings</string>
+    <string name="new_graphics_chat">New graphics</string>
+    <string name="new_chat_long_press">New chat or graphics</string>
+    <string name="history_generating">Generating</string>
+    <string name="history_kind_chat">Text chat</string>
+    <string name="history_kind_image">Graphics chat</string>
+    <string name="history_kind_mixed">Mixed chat</string>
     <string name="new_chat">New chat</string>
     <string name="history_empty">No conversations yet.</string>
     <string name="more_options">More options</string>
@@ -231,6 +237,7 @@
     <string name="error_unsupported_effort">The selected model does not support this effort level.</string>
     <string name="error_unsupported_auth">This authentication method is not supported.</string>
     <string name="error_context_too_large">The conversation is too large for this model.</string>
+    <string name="error_invalid_request_detail">Provider rejected the request: %1$s</string>
     <string name="error_invalid_request">The provider rejected the request.</string>
     <string name="error_server">The provider server returned an error.</string>
     <string name="error_stream_interrupted">The response was interrupted.</string>

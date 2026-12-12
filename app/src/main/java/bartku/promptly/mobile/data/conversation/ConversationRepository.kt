@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 
+enum class ConversationKind {
+    CHAT,
+    IMAGE,
+    MIXED,
+}
+
 data class ConversationSummary(
     val id: String,
     val title: String,
@@ -20,6 +26,9 @@ data class ConversationSummary(
     val providerId: String? = null,
     val accountId: String? = null,
     val modelId: String? = null,
+    val hasChatTurns: Boolean = false,
+    val hasImageTurns: Boolean = false,
+    val kind: ConversationKind = ConversationKind.CHAT,
 )
 
 enum class StoredMessageRole {
@@ -81,6 +90,8 @@ class ConversationRepository(
                     providerId = it.providerId,
                     accountId = it.accountId,
                     modelId = it.modelId,
+                    hasChatTurns = it.hasChatTurns,
+                    hasImageTurns = it.hasImageTurns,
                 )
             }
         }
@@ -142,6 +153,14 @@ class ConversationRepository(
             modelId = modelId,
             updatedAt = clock(),
         )
+    }
+
+    suspend fun markChatTurn(conversationId: String) {
+        database.conversationDao().markChatTurn(conversationId, clock())
+    }
+
+    suspend fun markImageTurn(conversationId: String) {
+        database.conversationDao().markImageTurn(conversationId, clock())
     }
 
     suspend fun appendMessage(
@@ -234,6 +253,59 @@ class ConversationRepository(
             )
             database.conversationDao().touch(conversationId, clock())
         }
+    }
+
+    suspend fun completeMessageWithAttachments(
+        conversationId: String,
+        messageId: String,
+        attachments: List<StoredAttachmentInput>,
+    ) {
+        val attachmentEntities = prepareAttachmentEntities(
+            conversationId = conversationId,
+            messageId = messageId,
+            attachments = attachments,
+        )
+        database.withTransaction {
+            database.messageDao().update(
+                id = messageId,
+                text = "",
+                status = StoredMessageStatus.COMPLETE.name,
+                errorText = null,
+            )
+            database.attachmentDao().deleteForMessage(messageId)
+            if (attachmentEntities.isNotEmpty()) {
+                database.attachmentDao().insertAll(attachmentEntities)
+            }
+            database.conversationDao().touch(conversationId, clock())
+        }
+    }
+
+    private suspend fun prepareAttachmentEntities(
+        conversationId: String,
+        messageId: String,
+        attachments: List<StoredAttachmentInput>,
+    ): List<AttachmentEntity> = attachments.map { input ->
+        val attachmentId = input.id
+        val localPath = if (input.kind == AttachmentKind.IMAGE && input.imageBytes != null) {
+            attachmentStore.saveImage(
+                conversationId = conversationId,
+                messageId = messageId,
+                attachmentId = attachmentId,
+                bytes = input.imageBytes,
+            )
+        } else {
+            null
+        }
+        AttachmentEntity(
+            id = attachmentId,
+            messageId = messageId,
+            kind = input.kind.name,
+            displayName = input.displayName,
+            mimeType = input.mimeType,
+            sizeBytes = input.sizeBytes,
+            localPath = localPath,
+            textContent = input.text,
+        )
     }
 
     suspend fun messages(conversationId: String): List<StoredMessage> {

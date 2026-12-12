@@ -41,6 +41,7 @@ import bartku.promptly.mobile.BuildConfig
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
@@ -102,11 +103,36 @@ class ScreenScreenshotTest {
     )
 
     private fun sampleHistory(): List<ConversationSummary> = listOf(
-        ConversationSummary("history-1", context.getString(R.string.history_1), 1L),
-        ConversationSummary("history-2", context.getString(R.string.history_2), 2L),
-        ConversationSummary("history-3", context.getString(R.string.history_3), 3L),
-        ConversationSummary("history-4", context.getString(R.string.history_4), 4L),
-        ConversationSummary("history-5", context.getString(R.string.history_5), 5L),
+        ConversationSummary(
+            "history-1",
+            context.getString(R.string.history_1),
+            1L,
+            kind = ConversationKind.CHAT,
+        ),
+        ConversationSummary(
+            "history-2",
+            context.getString(R.string.history_2),
+            2L,
+            kind = ConversationKind.IMAGE,
+        ),
+        ConversationSummary(
+            "history-3",
+            context.getString(R.string.history_3),
+            3L,
+            kind = ConversationKind.MIXED,
+        ),
+        ConversationSummary(
+            "history-4",
+            context.getString(R.string.history_4),
+            4L,
+            kind = ConversationKind.CHAT,
+        ),
+        ConversationSummary(
+            "history-5",
+            context.getString(R.string.history_5),
+            5L,
+            kind = ConversationKind.CHAT,
+        ),
     )
 
     private fun conversationState(): ChatUiState = ChatUiState(
@@ -678,6 +704,77 @@ $richCode
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    @Test
+    fun drawerGeneratingDark() {
+        capture("chat-drawer-generating-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = conversationState().copy(
+                    generatingConversationIds = setOf("history-2", "history-3"),
+                ),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun longPressNewChatOffersGraphics() {
+        var graphicsRequested = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    onNewGraphicsChat = { graphicsRequested = true },
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.new_graphics_chat))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, graphicsRequested)
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertExists()
+    }
+
+    @Test
+    fun newGraphicsWithSavedModelDoesNotOpenPicker() {
+        val imageChoice = imageChoices().first()
+        val state = conversationState().copy(
+            modelChoices = imageChoices(),
+            activeImageSelection = ModelSelection(
+                providerId = imageChoice.providerId,
+                modelId = imageChoice.modelId,
+                accountId = imageChoice.accountId,
+            ),
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = state,
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.new_graphics_chat))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertDoesNotExist()
     }
 
     @Test

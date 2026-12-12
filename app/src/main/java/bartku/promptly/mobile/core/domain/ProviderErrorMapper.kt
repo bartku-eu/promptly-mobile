@@ -18,7 +18,7 @@ object ProviderErrorMapper {
         402 -> ProviderFailure.QuotaExceeded
         408 -> ProviderFailure.Timeout
         429 -> ProviderFailure.RateLimited(retryAfterSeconds)
-        in 400..499 -> ProviderFailure.InvalidRequest
+        in 400..499 -> ProviderFailure.InvalidRequest(sanitize(providerMessage))
         in 500..599 -> ProviderFailure.ServerError(statusCode)
         else -> ProviderFailure.Unknown(sanitize(providerMessage))
     }

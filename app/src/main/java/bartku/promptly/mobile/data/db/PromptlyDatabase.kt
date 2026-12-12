@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageEntity::class,
         AttachmentEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class PromptlyDatabase : RoomDatabase() {
@@ -28,6 +28,17 @@ abstract class PromptlyDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE models ADD COLUMN effortValues TEXT")
                 database.execSQL("ALTER TABLE models ADD COLUMN defaultEffort TEXT")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE conversations ADD COLUMN hasChatTurns INTEGER NOT NULL DEFAULT 0",
+                )
+                database.execSQL(
+                    "ALTER TABLE conversations ADD COLUMN hasImageTurns INTEGER NOT NULL DEFAULT 0",
+                )
             }
         }
 

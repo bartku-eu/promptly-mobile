@@ -111,7 +111,72 @@ class OpenAiAdapterTest {
         assertTrue(result is ProviderResult.Success)
         val recorded = server.takeRequest()
         assertEquals("/v1/images/edits", recorded.path)
-        assertTrue(recorded.body.readUtf8().contains("image[]"))
+        assertTrue(recorded.body.readUtf8().contains("name=\"image\""))
+    }
+
+    @Test
+    fun imageEditRetriesWithMinimalFieldsWhenRejected() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(6, 7))
+        server.enqueue(
+            MockResponse().setResponseCode(400).setBody(
+                """{"error":{"message":"quality is not supported for edits"}}""",
+            ),
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-3",
+                modelId = "gpt-image-2.6-sunburst",
+                prompt = "Keep the boy, add realism",
+                size = "1024x1024",
+                quality = "medium",
+                referenceImages = listOf(
+                    ContentPart.Image(byteArrayOf(9, 8), "image/png", "ref.png"),
+                ),
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val first = server.takeRequest()
+        val retry = server.takeRequest()
+        assertEquals("/v1/images/edits", first.path)
+        assertEquals("/v1/images/edits", retry.path)
+        val firstBody = first.body.readUtf8()
+        val retryBody = retry.body.readUtf8()
+        assertTrue(firstBody.contains("quality"))
+        assertTrue(firstBody.contains("size"))
+        assertFalse(retryBody.contains("quality"))
+        assertFalse(retryBody.contains("size"))
+        assertTrue(retryBody.contains("image[]"))
+    }
+
+    @Test
+    fun imageFailureKeepsProviderMessage() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(400).setBody(
+                """{"error":{"message":"Image generation is not enabled for this model"}}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-4",
+                modelId = "gpt-image-2.6-sunburst",
+                prompt = "A red bicycle",
+            ),
+            credentials = credentials,
+        )
+
+        val failure = (result as ProviderResult.Failure).failure
+        assertTrue(failure is ProviderFailure.InvalidRequest)
+        val detail = (failure as ProviderFailure.InvalidRequest).detail
+        assertTrue(detail?.contains("not enabled") == true)
     }
 
     @Test

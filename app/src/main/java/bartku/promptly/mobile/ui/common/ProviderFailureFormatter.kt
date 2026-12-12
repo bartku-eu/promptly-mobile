@@ -19,7 +19,9 @@ class ProviderFailureFormatter(private val context: Context) {
         is ProviderFailure.UnsupportedEffort -> context.getString(R.string.error_unsupported_effort)
         ProviderFailure.UnsupportedAuthMethod -> context.getString(R.string.error_unsupported_auth)
         ProviderFailure.ContextTooLarge -> context.getString(R.string.error_context_too_large)
-        ProviderFailure.InvalidRequest -> context.getString(R.string.error_invalid_request)
+        is ProviderFailure.InvalidRequest -> failure.detail?.let { detail ->
+            context.getString(R.string.error_invalid_request_detail, detail)
+        } ?: context.getString(R.string.error_invalid_request)
         is ProviderFailure.ServerError -> context.getString(R.string.error_server)
         ProviderFailure.StreamInterrupted -> context.getString(R.string.error_stream_interrupted)
         ProviderFailure.Cancelled -> context.getString(R.string.error_cancelled)

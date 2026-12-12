@@ -54,7 +54,7 @@ sealed interface ProviderFailure {
     data class UnsupportedEffort(val effort: EffortLevel) : ProviderFailure
     data object UnsupportedAuthMethod : ProviderFailure
     data object ContextTooLarge : ProviderFailure
-    data object InvalidRequest : ProviderFailure
+    data class InvalidRequest(val detail: String? = null) : ProviderFailure
     data class ServerError(val statusCode: Int? = null) : ProviderFailure
     data object StreamInterrupted : ProviderFailure
     data object Cancelled : ProviderFailure

@@ -166,7 +166,7 @@ class OpenCodeAdapter(
                 }
             }
             if (messages.isEmpty()) {
-                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest))
+                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
             }
 
@@ -515,7 +515,7 @@ class OpenCodeAdapter(
                 "maximum context",
                 "token limit",
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
-            code in 400..499 -> ProviderFailure.InvalidRequest
+            code in 400..499 -> ProviderFailure.InvalidRequest()
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
         }

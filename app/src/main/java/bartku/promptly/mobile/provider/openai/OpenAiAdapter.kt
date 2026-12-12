@@ -162,7 +162,7 @@ class OpenAiAdapter(
                 }
             }
             if (messages.isEmpty()) {
-                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest))
+                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
             }
 
@@ -269,70 +269,107 @@ class OpenAiAdapter(
             ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
 
         try {
-            val httpRequest = if (request.referenceImages.isEmpty()) {
-                val body = buildJsonObject {
-                    put("model", request.modelId)
-                    put("prompt", request.prompt)
-                    put("n", request.count.coerceIn(1, 4))
-                    request.size?.let { put("size", it) }
-                    request.quality?.let { put("quality", it) }
-                }
-                requestBuilder("images", "generations")
-                    .header("Authorization", "Bearer $key")
-                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
-                    .build()
+            val first = executeImageRequest(
+                httpRequest = buildImageRequest(request, key, minimal = false),
+                modelId = request.modelId,
+            )
+            if (
+                request.referenceImages.isNotEmpty() &&
+                first is ProviderResult.Failure &&
+                first.failure is ProviderFailure.InvalidRequest
+            ) {
+                executeImageRequest(
+                    httpRequest = buildImageRequest(request, key, minimal = true),
+                    modelId = request.modelId,
+                )
             } else {
-                val body = MultipartBody.Builder()
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart("model", request.modelId)
-                    .addFormDataPart("prompt", request.prompt)
-                    .addFormDataPart("n", request.count.coerceIn(1, 4).toString())
-                    .apply {
-                        request.size?.let { addFormDataPart("size", it) }
-                        request.quality?.let { addFormDataPart("quality", it) }
-                        request.referenceImages.forEachIndexed { index, image ->
-                            addFormDataPart(
-                                "image[]",
-                                "reference-$index.png",
-                                image.bytes.toRequestBody(image.mimeType.toMediaType()),
-                            )
-                        }
-                    }
-                    .build()
-                requestBuilder("images", "edits")
-                    .header("Authorization", "Bearer $key")
-                    .post(body)
-                    .build()
-            }
-
-            client.newCall(httpRequest).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@use ProviderResult.Failure(errorFor(response, request.modelId))
-                }
-                val parsed = runCatching {
-                    json.decodeFromString<OpenAiImagesResponse>(response.body.string())
-                }.getOrNull()
-                    ?: return@use ProviderResult.Failure(
-                        ProviderFailure.Unknown("Invalid image response"),
-                    )
-                val images = parsed.data.mapNotNull { item ->
-                    val encoded = item.b64Json ?: return@mapNotNull null
-                    val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
-                        ?: return@mapNotNull null
-                    GeneratedImage(
-                        bytes = bytes,
-                        mimeType = item.mediaType ?: "image/png",
-                    )
-                }
-                if (images.isEmpty()) {
-                    ProviderResult.Failure(ProviderFailure.Unknown("No image returned"))
-                } else {
-                    ProviderResult.Success(GeneratedImages(images))
-                }
+                first
             }
         } catch (error: IOException) {
             ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
         }
+    }
+
+    private fun buildImageRequest(
+        request: ImageGenerationRequest,
+        key: String,
+        minimal: Boolean,
+    ): Request {
+        if (request.referenceImages.isEmpty()) {
+            val body = buildJsonObject {
+                put("model", request.modelId)
+                put("prompt", request.prompt)
+                put("n", request.count.coerceIn(1, 4))
+                request.size?.let { put("size", it) }
+                request.quality?.let { put("quality", it) }
+            }
+            return requestBuilder("images", "generations")
+                .header("Authorization", "Bearer $key")
+                .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        }
+
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("model", request.modelId)
+            .addFormDataPart("prompt", request.prompt)
+            .apply {
+                if (!minimal) {
+                    addFormDataPart("n", request.count.coerceIn(1, 4).toString())
+                    request.size?.let { addFormDataPart("size", it) }
+                    request.quality?.let { addFormDataPart("quality", it) }
+                }
+                val singleImage = request.referenceImages.size == 1
+                val fieldName = if (singleImage && !minimal) "image" else "image[]"
+                request.referenceImages.forEachIndexed { index, image ->
+                    addFormDataPart(
+                        fieldName,
+                        "reference-$index.${imageExtension(image.mimeType)}",
+                        image.bytes.toRequestBody(image.mimeType.toMediaType()),
+                    )
+                }
+            }
+            .build()
+        return requestBuilder("images", "edits")
+            .header("Authorization", "Bearer $key")
+            .post(body)
+            .build()
+    }
+
+    private fun executeImageRequest(
+        httpRequest: Request,
+        modelId: String,
+    ): ProviderResult<GeneratedImages> =
+        client.newCall(httpRequest).execute().use { response ->
+            if (!response.isSuccessful) {
+                return@use ProviderResult.Failure(errorFor(response, modelId))
+            }
+            val parsed = runCatching {
+                json.decodeFromString<OpenAiImagesResponse>(response.body.string())
+            }.getOrNull()
+                ?: return@use ProviderResult.Failure(
+                    ProviderFailure.Unknown("Invalid image response"),
+                )
+            val images = parsed.data.mapNotNull { item ->
+                val encoded = item.b64Json ?: return@mapNotNull null
+                val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+                    ?: return@mapNotNull null
+                GeneratedImage(
+                    bytes = bytes,
+                    mimeType = item.mediaType ?: "image/png",
+                )
+            }
+            if (images.isEmpty()) {
+                ProviderResult.Failure(ProviderFailure.Unknown("No image returned"))
+            } else {
+                ProviderResult.Success(GeneratedImages(images))
+            }
+        }
+
+    private fun imageExtension(mimeType: String): String = when {
+        mimeType.contains("jpeg") -> "jpg"
+        mimeType.contains("webp") -> "webp"
+        else -> "png"
     }
 
     private fun requestBuilder(vararg segments: String): Request.Builder {
@@ -429,7 +466,9 @@ class OpenAiAdapter(
                 "maximum context",
                 "token limit",
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
-            code in 400..499 -> ProviderFailure.InvalidRequest
+            code in 400..499 -> ProviderFailure.InvalidRequest(
+                ProviderErrorMapper.sanitize(message),
+            )
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
         }

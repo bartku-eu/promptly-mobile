@@ -14,6 +14,8 @@ data class ConversationEntity(
     val modelId: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    val hasChatTurns: Boolean = false,
+    val hasImageTurns: Boolean = false,
 )
 
 @Entity(

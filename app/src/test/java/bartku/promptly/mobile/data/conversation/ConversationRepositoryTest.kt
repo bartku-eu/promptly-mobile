@@ -144,6 +144,66 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun tracksChatAndImageTurnsForHistoryKind() = runBlocking {
+        val conversationId = repository.createConversation(
+            title = "Mixed",
+            providerId = "mock",
+            accountId = null,
+            modelId = "mock-fast",
+        )
+        var summary = repository.observeConversations().first().single()
+        assertFalse(summary.hasChatTurns)
+        assertFalse(summary.hasImageTurns)
+
+        repository.markChatTurn(conversationId)
+        summary = repository.observeConversations().first().single()
+        assertTrue(summary.hasChatTurns)
+        assertFalse(summary.hasImageTurns)
+
+        repository.markImageTurn(conversationId)
+        summary = repository.observeConversations().first().single()
+        assertTrue(summary.hasChatTurns)
+        assertTrue(summary.hasImageTurns)
+    }
+
+    @Test
+    fun completesImageMessageWithAttachments() = runBlocking {
+        val conversationId = repository.createConversation(
+            title = "Image",
+            providerId = "openai",
+            accountId = null,
+            modelId = "gpt-image-test",
+        )
+        val bytes = byteArrayOf(7, 8, 9)
+        repository.appendMessage(
+            conversationId = conversationId,
+            messageId = "assistant-1",
+            role = StoredMessageRole.ASSISTANT,
+            text = "",
+            status = StoredMessageStatus.STREAMING,
+        )
+
+        repository.completeMessageWithAttachments(
+            conversationId = conversationId,
+            messageId = "assistant-1",
+            attachments = listOf(
+                StoredAttachmentInput(
+                    id = "image-1",
+                    kind = AttachmentKind.IMAGE,
+                    displayName = "generated.png",
+                    mimeType = "image/png",
+                    sizeBytes = bytes.size.toLong(),
+                    imageBytes = bytes,
+                ),
+            ),
+        )
+
+        val message = repository.messages(conversationId).single()
+        assertEquals(StoredMessageStatus.COMPLETE, message.status)
+        assertArrayEquals(bytes, message.attachments.single().imageBytes)
+    }
+
+    @Test
     fun marksStreamingMessagesStoppedAndClearsEverything() = runBlocking {
         val conversationId = repository.createConversation(
             title = "Streaming",

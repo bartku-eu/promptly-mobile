@@ -19,7 +19,11 @@ class ProviderErrorMapperTest {
         assertEquals(ProviderFailure.QuotaExceeded, ProviderErrorMapper.fromHttpStatus(402))
         assertEquals(ProviderFailure.Timeout, ProviderErrorMapper.fromHttpStatus(408))
         assertEquals(ProviderFailure.RateLimited(30), ProviderErrorMapper.fromHttpStatus(429, 30))
-        assertEquals(ProviderFailure.InvalidRequest, ProviderErrorMapper.fromHttpStatus(400))
+        assertEquals(ProviderFailure.InvalidRequest(), ProviderErrorMapper.fromHttpStatus(400))
+        assertEquals(
+            ProviderFailure.InvalidRequest("bad image edit"),
+            ProviderErrorMapper.fromHttpStatus(400, providerMessage = "bad image edit"),
+        )
         assertEquals(ProviderFailure.ServerError(503), ProviderErrorMapper.fromHttpStatus(503))
     }
 

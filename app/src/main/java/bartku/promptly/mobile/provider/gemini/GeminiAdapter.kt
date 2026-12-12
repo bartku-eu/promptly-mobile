@@ -164,7 +164,7 @@ class GeminiAdapter(
                 }
             }
             if (contents.isEmpty()) {
-                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest))
+                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
             }
 
@@ -492,7 +492,7 @@ class GeminiAdapter(
                 "token",
                 "input size",
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
-            code in 400..499 -> ProviderFailure.InvalidRequest
+            code in 400..499 -> ProviderFailure.InvalidRequest()
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
         }

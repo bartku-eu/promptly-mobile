@@ -11,6 +11,7 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.ModelSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,8 +109,12 @@ class ChatViewModelTest {
     }
 
     private suspend fun awaitIdle(viewModel: ChatViewModel) {
-        withTimeout(10_000) {
-            while (viewModel.state.value.isGenerating) {
+        awaitGenerationsEmpty(viewModel)
+    }
+
+    private suspend fun awaitGenerationsEmpty(viewModel: ChatViewModel) {
+        withTimeout(15_000) {
+            while (viewModel.state.value.generatingConversationIds.isNotEmpty()) {
                 delay(10)
             }
         }
@@ -281,6 +286,79 @@ class ChatViewModelTest {
         val edit = viewModel.state.value.fileEdit
         assertEquals("# Notes\n\nHello", edit?.resultText)
         assertEquals(null, edit?.error)
+    }
+
+    @Test
+    fun backgroundGenerationContinuesAfterNewChat() = runBlocking {
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("First")
+        viewModel.onSend()
+        val firstConversationId = viewModel.state.value.selectedConversationId
+        assertTrue(firstConversationId != null)
+
+        viewModel.onNewChat()
+        val switched = viewModel.state.value
+        assertFalse(switched.isGenerating)
+        assertTrue(firstConversationId in switched.generatingConversationIds)
+
+        viewModel.onDraftChange("Second")
+        viewModel.onSend()
+        val secondConversationId = viewModel.state.value.selectedConversationId
+        assertTrue(secondConversationId != null)
+        assertTrue(secondConversationId != firstConversationId)
+
+        awaitGenerationsEmpty(viewModel)
+
+        val finished = viewModel.state.value
+        assertFalse(finished.isGenerating)
+        assertTrue(finished.generatingConversationIds.isEmpty())
+
+        viewModel.onSelectConversation(firstConversationId!!)
+        withTimeout(10_000) {
+            while (
+                viewModel.state.value.messages.lastOrNull()?.text !=
+                application.getString(R.string.mock_reply)
+            ) {
+                delay(10)
+            }
+        }
+        assertEquals(
+            application.getString(R.string.mock_reply),
+            viewModel.state.value.messages.last().text,
+        )
+    }
+
+    @Test
+    fun newGraphicsChatSwitchesModeWithoutChangingChatModel() = runBlocking {
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
+        val chatSelection = viewModel.state.value.activeSelection
+
+        viewModel.onNewGraphicsChat()
+        val graphics = viewModel.state.value
+        assertEquals(ComposerMode.IMAGE, graphics.mode)
+        assertTrue(graphics.messages.isEmpty())
+        assertEquals(chatSelection, graphics.activeSelection)
+
+        viewModel.onNewChat()
+        assertEquals(ComposerMode.CHAT, viewModel.state.value.mode)
+    }
+
+    @Test
+    fun newChatClearsImageValidationError() = runBlocking {
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
+
+        viewModel.onGenerateImage()
+        assertEquals(
+            application.getString(R.string.image_prompt_required),
+            viewModel.state.value.imageError,
+        )
+
+        viewModel.onNewChat()
+        assertNull(viewModel.state.value.imageError)
     }
 
     @Test
