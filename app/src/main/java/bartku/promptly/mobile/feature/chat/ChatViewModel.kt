@@ -21,10 +21,15 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.conversation.ConversationRepository
@@ -34,6 +39,7 @@ import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.settings.AppSettings
+import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
@@ -49,6 +55,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private const val MAX_IMAGE_REFERENCES = 4
 
 // @JvmOverloads keeps the public (Application) constructor that
 // AndroidViewModelFactory resolves at runtime.
@@ -75,6 +83,8 @@ class ChatViewModel @JvmOverloads constructor(
     private var cachedModels: List<ModelInfo> = emptyList()
     private var accounts: List<Account> = emptyList()
     private var generationJob: Job? = null
+    private var imageGenerationJob: Job? = null
+    private var fileEditJob: Job? = null
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var lastActiveModelKey: String? = null
@@ -481,6 +491,10 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onStop() {
+        if (_state.value.isGeneratingImage) {
+            onStopImage()
+            return
+        }
         val current = _state.value
         if (!current.isGenerating) return
         val streaming = current.messages.lastOrNull { it.isStreaming } ?: return
@@ -520,6 +534,11 @@ class ChatViewModel @JvmOverloads constructor(
         if (_state.value.isGenerating) onStop()
         generationJob?.cancel()
         generationJob = null
+        imageGenerationJob?.cancel()
+        imageGenerationJob = null
+        fileEditJob?.cancel()
+        fileEditJob = null
+        GenerationService.stop(app)
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
@@ -536,6 +555,7 @@ class ChatViewModel @JvmOverloads constructor(
                 pendingAttachments = emptyList(),
                 attachmentError = null,
                 isPreparingAttachments = false,
+                fileEdit = null,
             )
         }
         deriveModelState()
@@ -545,6 +565,9 @@ class ChatViewModel @JvmOverloads constructor(
         if (_state.value.isGenerating) onStop()
         generationJob?.cancel()
         generationJob = null
+        imageGenerationJob?.cancel()
+        imageGenerationJob = null
+        GenerationService.stop(app)
         loadJob?.cancel()
         container.responseNotifier.cancel(conversationId)
         activeConversationId = conversationId
@@ -602,6 +625,11 @@ class ChatViewModel @JvmOverloads constructor(
             if (_state.value.isGenerating) onStop()
             generationJob?.cancel()
             generationJob = null
+            imageGenerationJob?.cancel()
+            imageGenerationJob = null
+            fileEditJob?.cancel()
+            fileEditJob = null
+            GenerationService.stop(app)
             loadJob?.cancel()
             loadJob = null
             activeConversationId = null
@@ -658,8 +686,492 @@ class ChatViewModel @JvmOverloads constructor(
             accountId = choice.accountId,
         )
         viewModelScope.launch {
-            settingsRepository.setActiveModel(selection)
+            if (choice.imageModel != null) {
+                settingsRepository.setActiveImageModel(selection)
+                settingsRepository.setComposerMode(ComposerMode.IMAGE)
+            } else {
+                settingsRepository.setActiveModel(selection)
+                settingsRepository.setComposerMode(ComposerMode.CHAT)
+            }
         }
+    }
+
+    fun onImageDraftChange(value: String) {
+        _state.update { it.copy(imageDraft = value, imageError = null) }
+    }
+
+    fun onImageAspectChange(value: String) {
+        _state.update { it.copy(imageAspect = value).withImageCost() }
+    }
+
+    fun onImageResolutionChange(value: String) {
+        _state.update { it.copy(imageResolution = value).withImageCost() }
+    }
+
+    fun onImageQualityChange(value: String) {
+        _state.update { it.copy(imageQuality = value).withImageCost() }
+    }
+
+    fun onImageReferencesPicked(uris: List<Uri>) {
+        if (uris.isEmpty() || _state.value.isGeneratingImage) return
+        viewModelScope.launch {
+            _state.update { it.copy(isPreparingAttachments = true, imageError = null) }
+            var references = _state.value.imageReferences
+            var error: String? = null
+            for (uri in uris) {
+                if (references.size >= MAX_IMAGE_REFERENCES) {
+                    error = app.getString(R.string.attachment_error_too_many_images)
+                    break
+                }
+                when (val result = attachmentProcessor.prepare(uri)) {
+                    is AttachmentPreparation.Success -> {
+                        when (val prepared = result.attachment) {
+                            is PreparedAttachment.Image -> {
+                                references = references + UiAttachment(
+                                    id = UUID.randomUUID().toString(),
+                                    kind = AttachmentKind.IMAGE,
+                                    displayName = prepared.displayName,
+                                    mimeType = prepared.mimeType,
+                                    sizeBytes = prepared.sizeBytes,
+                                    imageBytes = prepared.bytes,
+                                )
+                            }
+                            is PreparedAttachment.Document -> {
+                                error = app.getString(R.string.image_reference_only)
+                            }
+                        }
+                    }
+                    is AttachmentPreparation.Failure -> {
+                        error = attachmentErrorText(result.reason)
+                    }
+                }
+            }
+            _state.update {
+                it.copy(
+                    imageReferences = references,
+                    isPreparingAttachments = false,
+                    imageError = error ?: it.imageError,
+                )
+            }
+        }
+    }
+
+    fun onRemoveImageReference(id: String) {
+        _state.update {
+            it.copy(imageReferences = it.imageReferences.filterNot { attachment -> attachment.id == id })
+        }
+    }
+
+    fun onUseImageAsReference(attachment: UiAttachment) {
+        if (attachment.kind != AttachmentKind.IMAGE || attachment.imageBytes == null) return
+        _state.update {
+            it.copy(
+                mode = ComposerMode.IMAGE,
+                imageReferences = listOf(attachment),
+                imageError = null,
+            )
+        }
+        viewModelScope.launch {
+            settingsRepository.setComposerMode(ComposerMode.IMAGE)
+        }
+    }
+
+    fun onGenerateImage() {
+        val current = _state.value
+        if (current.isGeneratingImage || current.isGenerating) return
+        val prompt = current.imageDraft.trim()
+        if (prompt.isEmpty()) {
+            _state.update { it.copy(imageError = app.getString(R.string.image_prompt_required)) }
+            return
+        }
+        val choice = current.imageChoice() ?: run {
+            _state.update { it.copy(imageError = app.getString(R.string.image_model_required)) }
+            return
+        }
+        val imageModel = choice.imageModel ?: return
+        val adapter = registry.find(choice.providerId) as? ImageGenerationAdapter ?: run {
+            _state.update { it.copy(imageError = app.getString(R.string.image_model_required)) }
+            return
+        }
+        val conversationId = activeConversationId ?: UUID.randomUUID().toString()
+        val userMessageId = UUID.randomUUID().toString()
+        val assistantId = UUID.randomUUID().toString()
+        val title = prompt.take(60).trim().ifBlank { app.getString(R.string.new_chat) }
+        val references = current.imageReferences
+        val request = ImageGenerationRequest(
+            requestId = UUID.randomUUID().toString(),
+            modelId = imageModel.modelId,
+            prompt = prompt,
+            count = 1,
+            aspectRatio = current.imageAspect.takeIf { it in imageModel.aspectRatios },
+            resolution = current.imageResolution.takeIf { it in imageModel.resolutions },
+            size = current.imageResolution.takeIf {
+                it in imageModel.resolutions && imageModel.qualities.isNotEmpty()
+            },
+            quality = current.imageQuality.takeIf { it in imageModel.qualities },
+            referenceImages = references.mapNotNull { attachment ->
+                attachment.imageBytes?.let { bytes ->
+                    ContentPart.Image(
+                        bytes = bytes,
+                        mimeType = attachment.mimeType,
+                        displayName = attachment.displayName,
+                    )
+                }
+            },
+        )
+
+        activeConversationId = conversationId
+        _state.update {
+            it.copy(
+                messages = it.messages + UiMessage(
+                    id = userMessageId,
+                    role = ChatRole.USER,
+                    text = prompt,
+                    attachments = references,
+                ) + UiMessage(
+                    id = assistantId,
+                    role = ChatRole.ASSISTANT,
+                    isStreaming = true,
+                ),
+                selectedConversationId = conversationId,
+                imageDraft = "",
+                imageReferences = emptyList(),
+                imageError = null,
+                isGeneratingImage = true,
+                attachmentError = null,
+            )
+        }
+
+        GenerationService.startImage(app)
+        imageGenerationJob = viewModelScope.launch {
+            try {
+                conversationRepository.ensureConversation(
+                    id = conversationId,
+                    title = title,
+                    providerId = choice.providerId,
+                    accountId = choice.accountId,
+                    modelId = imageModel.modelId,
+                )
+                conversationRepository.updateConversationModel(
+                    conversationId = conversationId,
+                    providerId = choice.providerId,
+                    accountId = choice.accountId,
+                    modelId = imageModel.modelId,
+                )
+                conversationRepository.appendMessage(
+                    conversationId = conversationId,
+                    messageId = userMessageId,
+                    role = StoredMessageRole.USER,
+                    text = prompt,
+                    status = StoredMessageStatus.COMPLETE,
+                    attachments = references.map { it.toStoredInput() },
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                finishImageFailure(
+                    conversationId = conversationId,
+                    assistantId = assistantId,
+                    failureText = app.getString(R.string.error_unknown),
+                )
+                return@launch
+            }
+
+            val result = adapter.generateImage(
+                request = request,
+                credentials = choice.accountId?.let { accountRepository.credentialsFor(it) },
+            )
+            when (result) {
+                is ProviderResult.Success -> {
+                    val generated = result.value.images
+                    val attachments = generated.mapIndexed { index, image ->
+                        image.toUiAttachment(index)
+                    }
+                    _state.update { state ->
+                        state.copy(
+                            messages = state.messages.map { message ->
+                                if (message.id == assistantId) {
+                                    message.copy(
+                                        attachments = attachments,
+                                        isStreaming = false,
+                                    )
+                                } else {
+                                    message
+                                }
+                            },
+                            isGeneratingImage = false,
+                        )
+                    }
+                    runCatching {
+                        conversationRepository.appendMessage(
+                            conversationId = conversationId,
+                            messageId = assistantId,
+                            role = StoredMessageRole.ASSISTANT,
+                            text = "",
+                            status = StoredMessageStatus.COMPLETE,
+                            attachments = attachments.map { it.toStoredInput() },
+                        )
+                    }
+                    GenerationService.stop(app)
+                    notifyImageReady(conversationId, title)
+                }
+
+                is ProviderResult.Failure -> {
+                    finishImageFailure(
+                        conversationId = conversationId,
+                        assistantId = assistantId,
+                        failureText = failureFormatter.text(result.failure),
+                    )
+                }
+            }
+        }
+    }
+
+    fun onEditFile(attachment: UiAttachment) {
+        if (attachment.kind != AttachmentKind.DOCUMENT || attachment.text.isNullOrBlank()) {
+            _state.update { it.copy(modelNotice = app.getString(R.string.file_edit_no_text)) }
+            return
+        }
+        _state.update {
+            it.copy(
+                fileEdit = FileEditState(
+                    fileName = attachment.displayName,
+                    originalText = attachment.text,
+                ),
+            )
+        }
+    }
+
+    fun onCreateFile() {
+        _state.update {
+            it.copy(
+                fileEdit = FileEditState(
+                    fileName = "promptly-file.md",
+                    originalText = "",
+                    isCreating = true,
+                ),
+            )
+        }
+    }
+
+    fun onFileEditNameChange(value: String) {
+        _state.update { state ->
+            state.fileEdit?.let { edit ->
+                state.copy(fileEdit = edit.copy(fileName = value))
+            } ?: state
+        }
+    }
+
+    fun onFileEditInstructionChange(value: String) {
+        _state.update { state ->
+            state.fileEdit?.let { edit ->
+                state.copy(fileEdit = edit.copy(instruction = value, error = null))
+            } ?: state
+        }
+    }
+
+    fun onCancelFileEdit() {
+        fileEditJob?.cancel()
+        fileEditJob = null
+        GenerationService.stop(app)
+        _state.update { it.copy(fileEdit = null) }
+    }
+
+    fun onStartFileEdit() {
+        val current = _state.value
+        val edit = current.fileEdit ?: return
+        if (edit.isGenerating) return
+        if (edit.instruction.isBlank()) {
+            _state.update {
+                it.copy(fileEdit = edit.copy(error = app.getString(R.string.file_edit_instruction_required)))
+            }
+            return
+        }
+        val model = activeModel() ?: run {
+            _state.update {
+                it.copy(fileEdit = edit.copy(error = app.getString(R.string.model_required)))
+            }
+            return
+        }
+        val selection = settingsValue.activeModel
+        if (!selection.isSet) {
+            _state.update {
+                it.copy(fileEdit = edit.copy(error = app.getString(R.string.model_required)))
+            }
+            return
+        }
+
+        val prompt = buildFileEditPrompt(edit)
+        _state.update {
+            it.copy(
+                fileEdit = edit.copy(
+                    isGenerating = true,
+                    resultText = null,
+                    error = null,
+                ),
+            )
+        }
+        GenerationService.start(app)
+        fileEditJob = viewModelScope.launch {
+            var accumulated = ""
+            var failure: ProviderFailure? = null
+            var completed = false
+            chatService.stream(
+                selection = selection,
+                model = model,
+                messages = listOf(
+                    ChatMessage(
+                        role = DomainChatRole.USER,
+                        parts = listOf(ContentPart.Text(prompt)),
+                    ),
+                ),
+                effort = EffortLevel.MEDIUM,
+            ).catch { error ->
+                if (error is CancellationException) throw error
+                failure = ProviderErrorMapper.fromThrowable(error)
+            }.collect { event ->
+                when (event) {
+                    ChatStreamEvent.Started -> Unit
+                    is ChatStreamEvent.TextDelta -> accumulated += event.text
+                    is ChatStreamEvent.ReasoningDelta,
+                    is ChatStreamEvent.Usage,
+                    -> Unit
+
+                    ChatStreamEvent.Completed -> completed = true
+                    is ChatStreamEvent.Failed -> failure = event.failure
+                }
+            }
+
+            GenerationService.stop(app)
+            val result = if (completed) FileEditParser.extract(accumulated) else null
+            _state.update { state ->
+                val latest = state.fileEdit ?: return@update state
+                state.copy(
+                    fileEdit = latest.copy(
+                        isGenerating = false,
+                        resultText = result,
+                        error = when {
+                            !completed -> failureFormatter.text(
+                                failure ?: ProviderFailure.Unknown(null),
+                            )
+                            result == null -> app.getString(R.string.file_edit_invalid_response)
+                            else -> null
+                        },
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun buildFileEditPrompt(edit: FileEditState): String = buildString {
+        appendLine("You are editing a file. Follow the instruction and return the complete final file.")
+        appendLine("Respond with exactly one block and no commentary:")
+        appendLine("<<<PROMPTLY_FILE name=\"${edit.fileName}\">>>")
+        appendLine("<complete file content>")
+        appendLine("<<<END_PROMPTLY_FILE>>>")
+        appendLine()
+        appendLine("File name: ${edit.fileName}")
+        appendLine("Instruction: ${edit.instruction}")
+        if (!edit.isCreating) {
+            appendLine("Current file content:")
+            appendLine(edit.originalText)
+        }
+    }
+
+    fun onStopImage() {
+        if (!_state.value.isGeneratingImage) return
+        imageGenerationJob?.cancel()
+        imageGenerationJob = null
+        GenerationService.stop(app)
+        _state.update { state ->
+            state.copy(
+                isGeneratingImage = false,
+                messages = state.messages.map { message ->
+                    if (message.isStreaming) message.copy(isStreaming = false, isStopped = true)
+                    else message
+                },
+            )
+        }
+    }
+
+    private suspend fun finishImageFailure(
+        conversationId: String,
+        assistantId: String,
+        failureText: String,
+    ) {
+        GenerationService.stop(app)
+        _state.update { state ->
+            state.copy(
+                isGeneratingImage = false,
+                imageError = failureText,
+                messages = state.messages.map { message ->
+                    if (message.id == assistantId) {
+                        message.copy(
+                            isStreaming = false,
+                            isStopped = false,
+                            errorText = failureText,
+                            canRetry = false,
+                        )
+                    } else {
+                        message
+                    }
+                },
+            )
+        }
+        runCatching {
+            conversationRepository.appendMessage(
+                conversationId = conversationId,
+                messageId = assistantId,
+                role = StoredMessageRole.ASSISTANT,
+                text = "",
+                status = StoredMessageStatus.ERROR,
+                attachments = emptyList(),
+            )
+        }
+    }
+
+    private fun notifyImageReady(conversationId: String, title: String) {
+        if (appVisibility.isInForeground) return
+        container.responseNotifier.notifyReady(
+            conversationId = conversationId,
+            conversationTitle = title,
+            responseText = app.getString(R.string.image_ready),
+            enabled = settingsValue.responseNotificationsEnabled,
+            mode = settingsValue.notificationContentMode,
+        )
+    }
+
+    private fun ChatUiState.imageChoice(): ModelChoice? = modelChoices.firstOrNull { choice ->
+        choice.imageModel != null &&
+            choice.providerId == activeImageSelection.providerId &&
+            choice.modelId == activeImageSelection.modelId &&
+            choice.accountId == activeImageSelection.accountId
+    }
+
+    private fun ChatUiState.withImageCost(): ChatUiState {
+        val model = imageChoice()?.imageModel
+        val cost = model?.estimateCost(
+            quality = imageQuality.takeIf { it in model.qualities },
+            resolution = imageResolution.takeIf { it in model.resolutions },
+            count = 1,
+        )
+        return copy(imageCostUsd = cost)
+    }
+
+    private fun GeneratedImage.toUiAttachment(index: Int): UiAttachment {
+        val extension = when {
+            mimeType.contains("jpeg") -> "jpg"
+            mimeType.contains("webp") -> "webp"
+            else -> "png"
+        }
+        return UiAttachment(
+            id = UUID.randomUUID().toString(),
+            kind = AttachmentKind.IMAGE,
+            displayName = "generated-${index + 1}.$extension",
+            mimeType = mimeType,
+            sizeBytes = bytes.size.toLong(),
+            imageBytes = bytes,
+        )
     }
 
     fun onToggleFavoriteModel(choice: ModelChoice) {
@@ -925,18 +1437,54 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
+        val imageSelection = settingsValue.activeImageModel
+            .takeUnless { it.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID }
+            ?: ModelSelection()
+        val choices = buildModelChoices()
+        val imageChoice = choices.firstOrNull { choice ->
+            choice.imageModel != null &&
+                choice.providerId == imageSelection.providerId &&
+                choice.modelId == imageSelection.modelId &&
+                choice.accountId == imageSelection.accountId
+        }
+        val imageModel = imageChoice?.imageModel
+        val mode = settingsValue.composerMode
+        val current = _state.value
+        val aspect = imageModel?.aspectRatios
+            ?.let { values -> current.imageAspect.takeIf { it in values } ?: values.firstOrNull() }
+            ?: current.imageAspect
+        val resolution = imageModel?.resolutions
+            ?.let { values -> current.imageResolution.takeIf { it in values } ?: values.firstOrNull() }
+            ?: current.imageResolution
+        val quality = imageModel?.qualities
+            ?.let { values -> current.imageQuality.takeIf { it in values } ?: values.firstOrNull() }
+            ?: current.imageQuality
+        val imageCost = imageModel?.estimateCost(
+            quality = quality.takeIf { it in imageModel.qualities },
+            resolution = resolution.takeIf { it in imageModel.resolutions },
+            count = 1,
+        )
+
         _state.update {
             it.copy(
+                mode = mode,
                 modelLabel = model?.let(::compactModelName)
                     ?: app.getString(R.string.no_model_selected),
                 modelProviderLabel = model?.let { active -> providerNameFor(active.providerId) },
-                modelChoices = buildModelChoices(),
+                modelChoices = choices,
                 favoriteModelKeys = settingsValue.favoriteModelKeys,
+                activeSelection = selection,
+                activeImageSelection = imageSelection,
+                imageLabel = imageChoice?.displayName
+                    ?: app.getString(R.string.no_image_model),
+                imageAspect = aspect,
+                imageResolution = resolution,
+                imageQuality = quality,
+                imageCostUsd = imageCost,
                 effortSupported = effortSupported,
                 supportedEfforts = model?.supportedEfforts,
                 effort = adjustedEffort ?: it.effort,
                 effortNotice = notice ?: it.effortNotice,
-                activeSelection = selection,
             )
         }
     }
@@ -981,6 +1529,26 @@ class ChatViewModel @JvmOverloads constructor(
                         )
                     }
             }
+        registry.all()
+            .filterIsInstance<ImageGenerationAdapter>()
+            .forEach { adapter ->
+                accounts
+                    .filter { it.status == AccountStatus.CONNECTED }
+                    .filter { it.providerId == adapter.providerId }
+                    .forEach { account ->
+                        adapter.imageModels().forEach { imageModel ->
+                            choices += ModelChoice(
+                                providerId = adapter.providerId,
+                                modelId = imageModel.modelId,
+                                accountId = account.id,
+                                displayName = imageModel.displayName,
+                                providerName = account.providerName,
+                                accountLabel = account.label,
+                                imageModel = imageModel,
+                            )
+                        }
+                    }
+            }
         return FavoriteModels.orderByFavorite(
             items = choices,
             favorites = settingsValue.favoriteModelKeys,
@@ -991,6 +1559,10 @@ class ChatViewModel @JvmOverloads constructor(
     override fun onCleared() {
         generationJob?.cancel()
         generationJob = null
+        imageGenerationJob?.cancel()
+        imageGenerationJob = null
+        fileEditJob?.cancel()
+        fileEditJob = null
         GenerationService.stop(app)
         super.onCleared()
     }

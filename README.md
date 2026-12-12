@@ -20,8 +20,12 @@ is shown in bold. The temporary demo model is gone; a model must be selected
 before sending. A foreground service keeps generation alive while the app is in
 the background, with one automatic retry before the first token and a manual
 retry after partial output. Optional completion notifications and their content
-mode are configured in Settings. Settings also include an author section. A
-development mock provider remains for deterministic testing. Live provider
+mode are configured in Settings. The model picker has Chat and Graphics tabs;
+OpenAI and Gemini image models support text-to-image and reference edits, with
+estimated cost confirmation. Text, Markdown, code and PDF-derived text files can
+be edited or created with AI, reviewed as a diff, and saved as a new version or
+overwritten through the system picker. Settings also include an author section.
+A development mock provider remains for deterministic testing. Live provider
 verification is still owner-gated.
 
 ## Development

@@ -2,7 +2,9 @@ package bartku.promptly.mobile.feature.chat
 
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.data.conversation.ConversationSummary
+import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 
@@ -28,10 +30,21 @@ data class ModelChoice(
     val displayName: String,
     val providerName: String,
     val accountLabel: String?,
+    val imageModel: ImageModelInfo? = null,
 ) {
     val favoriteKey: String
         get() = FavoriteModels.key(providerId, modelId, accountId)
 }
+
+data class FileEditState(
+    val fileName: String,
+    val originalText: String,
+    val instruction: String = "",
+    val isCreating: Boolean = false,
+    val isGenerating: Boolean = false,
+    val resultText: String? = null,
+    val error: String? = null,
+)
 
 data class UiMessage(
     val id: String,
@@ -55,11 +68,23 @@ data class ChatUiState(
     val supportedEfforts: Set<EffortLevel>? = null,
     val effortNotice: String? = null,
     val modelNotice: String? = null,
+    val mode: ComposerMode = ComposerMode.CHAT,
     val modelLabel: String = "",
     val modelProviderLabel: String? = null,
     val activeSelection: ModelSelection = ModelSelection(),
+    val activeImageSelection: ModelSelection = ModelSelection(),
+    val imageLabel: String = "",
     val modelChoices: List<ModelChoice> = emptyList(),
     val favoriteModelKeys: Set<String> = emptySet(),
+    val imageDraft: String = "",
+    val imageAspect: String = "1:1",
+    val imageResolution: String = "1K",
+    val imageQuality: String = "medium",
+    val imageReferences: List<UiAttachment> = emptyList(),
+    val isGeneratingImage: Boolean = false,
+    val imageError: String? = null,
+    val imageCostUsd: Double? = null,
+    val fileEdit: FileEditState? = null,
     val pendingAttachments: List<UiAttachment> = emptyList(),
     val isPreparingAttachments: Boolean = false,
     val attachmentError: String? = null,

@@ -7,6 +7,7 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
@@ -56,6 +57,62 @@ class OpenAiAdapterTest {
         effort = effort,
         providerEffort = providerEffort,
     )
+
+    @Test
+    fun generatesImageFromBase64Response() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded","media_type":"image/png"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-1",
+                modelId = "gpt-image-2.5-flare",
+                prompt = "A red bicycle",
+                size = "1024x1024",
+                quality = "medium",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val image = (result as ProviderResult.Success).value.images.single()
+        assertEquals("image/png", image.mimeType)
+        assertEquals(3, image.bytes.size)
+        val recorded = server.takeRequest()
+        assertEquals("/v1/images/generations", recorded.path)
+        assertTrue(recorded.body.readUtf8().contains("gpt-image-2.5-flare"))
+    }
+
+    @Test
+    fun editsImageWithMultipartReference() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(4, 5))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-2",
+                modelId = "gpt-image-2.5-flare",
+                prompt = "Change the background",
+                referenceImages = listOf(
+                    ContentPart.Image(byteArrayOf(9, 8), "image/png", "ref.png"),
+                ),
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals("/v1/images/edits", recorded.path)
+        assertTrue(recorded.body.readUtf8().contains("image[]"))
+    }
 
     @Test
     fun validateUsesAuthenticatedModelsEndpoint() = runTest {

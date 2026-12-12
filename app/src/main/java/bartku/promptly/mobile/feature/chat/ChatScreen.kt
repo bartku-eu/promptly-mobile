@@ -1,5 +1,6 @@
 package bartku.promptly.mobile.feature.chat
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
@@ -65,6 +68,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,6 +87,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
@@ -115,15 +121,18 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -131,13 +140,20 @@ import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.feature.chat.markdown.MarkdownMessage
 import bartku.promptly.mobile.ui.common.descriptionRes
 import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val IMAGE_COST_CONFIRM_THRESHOLD = 0.10
 
 @Composable
 fun ChatRoute(
@@ -171,6 +187,21 @@ fun ChatRoute(
         onToggleFavoriteModel = viewModel::onToggleFavoriteModel,
         onModelNoticeConsumed = viewModel::onModelNoticeConsumed,
         onRetryMessage = viewModel::onRetryMessage,
+        onImageDraftChange = viewModel::onImageDraftChange,
+        onImageAspectChange = viewModel::onImageAspectChange,
+        onImageResolutionChange = viewModel::onImageResolutionChange,
+        onImageQualityChange = viewModel::onImageQualityChange,
+        onImageReferencesPicked = viewModel::onImageReferencesPicked,
+        onRemoveImageReference = viewModel::onRemoveImageReference,
+        onUseImageAsReference = viewModel::onUseImageAsReference,
+        onGenerateImage = viewModel::onGenerateImage,
+        onStopImage = viewModel::onStopImage,
+        onEditFile = viewModel::onEditFile,
+        onCreateFile = viewModel::onCreateFile,
+        onFileEditNameChange = viewModel::onFileEditNameChange,
+        onFileEditInstructionChange = viewModel::onFileEditInstructionChange,
+        onStartFileEdit = viewModel::onStartFileEdit,
+        onCancelFileEdit = viewModel::onCancelFileEdit,
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
@@ -195,6 +226,21 @@ fun ChatScreen(
     onToggleFavoriteModel: (ModelChoice) -> Unit = {},
     onModelNoticeConsumed: () -> Unit = {},
     onRetryMessage: (String) -> Unit = {},
+    onImageDraftChange: (String) -> Unit = {},
+    onImageAspectChange: (String) -> Unit = {},
+    onImageResolutionChange: (String) -> Unit = {},
+    onImageQualityChange: (String) -> Unit = {},
+    onImageReferencesPicked: (List<Uri>) -> Unit = {},
+    onRemoveImageReference: (String) -> Unit = {},
+    onUseImageAsReference: (UiAttachment) -> Unit = {},
+    onGenerateImage: () -> Unit = {},
+    onStopImage: () -> Unit = {},
+    onEditFile: (UiAttachment) -> Unit = {},
+    onCreateFile: () -> Unit = {},
+    onFileEditNameChange: (String) -> Unit = {},
+    onFileEditInstructionChange: (String) -> Unit = {},
+    onStartFileEdit: () -> Unit = {},
+    onCancelFileEdit: () -> Unit = {},
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -208,11 +254,69 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         if (uris.isNotEmpty()) onAttachmentsPicked(uris)
+    }
+    val imageReferenceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) onImageReferencesPicked(uris)
+    }
+    var showImageCostDialog by remember { mutableStateOf(false) }
+    var pendingFileSave by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingFileOverwrite by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingImageSave by remember { mutableStateOf<UiAttachment?>(null) }
+    val createFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        val pending = pendingFileSave
+        pendingFileSave = null
+        if (uri != null && pending != null) {
+            scope.launch {
+                val saved = writeTextToUri(context, uri, pending.second)
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.file_edit_saved else R.string.file_edit_save_failed,
+                    ),
+                )
+            }
+        }
+    }
+    val overwriteFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val pending = pendingFileOverwrite
+        pendingFileOverwrite = null
+        if (uri != null && pending != null) {
+            scope.launch {
+                val saved = writeTextToUri(context, uri, pending.second)
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.file_edit_saved else R.string.file_edit_save_failed,
+                    ),
+                )
+            }
+        }
+    }
+    val saveImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("image/*"),
+    ) { uri ->
+        val pending = pendingImageSave
+        pendingImageSave = null
+        if (uri != null && pending?.imageBytes != null) {
+            scope.launch {
+                val saved = writeBytesToUri(context, uri, pending.imageBytes)
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.image_saved else R.string.image_save_failed,
+                    ),
+                )
+            }
+        }
     }
 
     BackHandler(enabled = drawerState.isOpen) {
@@ -269,9 +373,12 @@ fun ChatScreen(
                     .padding(innerPadding),
             ) {
                 ChatTopBar(
-                    modelLabel = state.modelLabel.ifBlank {
-                        stringResource(R.string.no_model_selected)
+                    modelLabel = if (state.mode == ComposerMode.IMAGE) {
+                        state.imageLabel.ifBlank { stringResource(R.string.no_image_model) }
+                    } else {
+                        state.modelLabel.ifBlank { stringResource(R.string.no_model_selected) }
                     },
+                    isImageMode = state.mode == ComposerMode.IMAGE,
                     onMenuClick = {
                         focusManager.clearFocus()
                         scope.launch { drawerState.open() }
@@ -297,38 +404,133 @@ fun ChatScreen(
                         MessageList(
                             messages = state.messages,
                             onRetry = onRetryMessage,
+                            onEditFile = onEditFile,
+                            onSaveImage = { attachment ->
+                                pendingImageSave = attachment
+                                saveImageLauncher.launch(attachment.displayName)
+                            },
+                            onEditImage = onUseImageAsReference,
                             onScroll = { focusManager.clearFocus() },
                         )
                     }
                 }
 
-                Composer(
-                    draft = state.draft,
-                    isGenerating = state.isGenerating,
-                    effort = state.effort,
-                    effortSupported = state.effortSupported,
-                    supportedEfforts = state.supportedEfforts,
-                    forceExpanded = initiallyExpandedComposer,
-                    pendingAttachments = state.pendingAttachments,
-                    isPreparingAttachments = state.isPreparingAttachments,
-                    attachmentError = state.attachmentError,
-                    onDraftChange = onDraftChange,
-                    onSend = onSend,
-                    onStop = onStop,
-                    onEffortChange = onEffortChange,
-                    onRemoveAttachment = onRemoveAttachment,
-                    onAttach = {
-                        attachmentLauncher.launch(arrayOf("*/*"))
-                    },
-                )
+                if (state.mode == ComposerMode.IMAGE) {
+                    ImageComposer(
+                        draft = state.imageDraft,
+                        isGenerating = state.isGeneratingImage,
+                        aspect = state.imageAspect,
+                        resolution = state.imageResolution,
+                        quality = state.imageQuality,
+                        aspectOptions = state.imageModelOptions()?.aspectRatios
+                            ?: listOf(state.imageAspect),
+                        resolutionOptions = state.imageModelOptions()?.resolutions
+                            ?: listOf(state.imageResolution),
+                        qualityOptions = state.imageModelOptions()?.qualities
+                            ?: listOf(state.imageQuality),
+                        references = state.imageReferences,
+                        isPreparing = state.isPreparingAttachments,
+                        error = state.imageError,
+                        costUsd = state.imageCostUsd,
+                        onDraftChange = onImageDraftChange,
+                        onAspectChange = onImageAspectChange,
+                        onResolutionChange = onImageResolutionChange,
+                        onQualityChange = onImageQualityChange,
+                        onRemoveReference = onRemoveImageReference,
+                        onAddReference = {
+                            imageReferenceLauncher.launch(arrayOf("image/*"))
+                        },
+                        onGenerate = {
+                            val cost = state.imageCostUsd
+                            if (cost != null && cost >= IMAGE_COST_CONFIRM_THRESHOLD) {
+                                showImageCostDialog = true
+                            } else {
+                                onGenerateImage()
+                            }
+                        },
+                        onStop = onStopImage,
+                    )
+                } else {
+                    Composer(
+                        draft = state.draft,
+                        isGenerating = state.isGenerating,
+                        effort = state.effort,
+                        effortSupported = state.effortSupported,
+                        supportedEfforts = state.supportedEfforts,
+                        forceExpanded = initiallyExpandedComposer,
+                        pendingAttachments = state.pendingAttachments,
+                        isPreparingAttachments = state.isPreparingAttachments,
+                        attachmentError = state.attachmentError,
+                        onDraftChange = onDraftChange,
+                        onSend = onSend,
+                        onStop = onStop,
+                        onEffortChange = onEffortChange,
+                        onRemoveAttachment = onRemoveAttachment,
+                        onAttach = {
+                            attachmentLauncher.launch(arrayOf("*/*"))
+                        },
+                    )
+                }
             }
         }
+    }
+
+    if (showImageCostDialog) {
+        val cost = state.imageCostUsd ?: 0.0
+        AlertDialog(
+            onDismissRequest = { showImageCostDialog = false },
+            title = { Text(stringResource(R.string.image_cost_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.image_cost_confirm_body,
+                        String.format(Locale.US, "%.3f", cost),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showImageCostDialog = false
+                        onGenerateImage()
+                    },
+                ) {
+                    Text(stringResource(R.string.image_generate))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImageCostDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    state.fileEdit?.let { edit ->
+        FileEditDialog(
+            edit = edit,
+            onFileNameChange = onFileEditNameChange,
+            onInstructionChange = onFileEditInstructionChange,
+            onStart = onStartFileEdit,
+            onCancel = onCancelFileEdit,
+            onSaveNew = { content ->
+                pendingFileSave = suggestedEditName(edit) to content
+                createFileLauncher.launch(suggestedEditName(edit))
+            },
+            onOverwrite = { content ->
+                pendingFileOverwrite = suggestedEditName(edit) to content
+                overwriteFileLauncher.launch(arrayOf("*/*"))
+            },
+            onClose = onCancelFileEdit,
+        )
     }
 
     if (showModelSheet) {
         ModelSheet(
             choices = state.modelChoices,
             selected = state.activeSelection,
+            imageSelected = state.activeImageSelection,
+            initialTab = state.mode,
             favoriteModelKeys = state.favoriteModelKeys,
             onSelect = { choice ->
                 onModelSelected(choice)
@@ -347,6 +549,7 @@ fun ChatScreen(
 @Composable
 private fun ChatTopBar(
     modelLabel: String,
+    isImageMode: Boolean = false,
     onMenuClick: () -> Unit,
     onModelClick: () -> Unit,
 ) {
@@ -370,6 +573,7 @@ private fun ChatTopBar(
         }
         ModelChip(
             label = modelLabel,
+            isImageMode = isImageMode,
             onClick = onModelClick,
             modifier = Modifier.align(Alignment.Center),
         )
@@ -379,6 +583,7 @@ private fun ChatTopBar(
 @Composable
 private fun ModelChip(
     label: String,
+    isImageMode: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -394,6 +599,15 @@ private fun ModelChip(
             modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (isImageMode) {
+                Icon(
+                    imageVector = Icons.Outlined.Image,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -477,6 +691,9 @@ private fun WelcomeState(onSuggestionSelected: (String) -> Unit) {
 private fun MessageList(
     messages: List<UiMessage>,
     onRetry: (String) -> Unit = {},
+    onEditFile: (UiAttachment) -> Unit = {},
+    onSaveImage: (UiAttachment) -> Unit = {},
+    onEditImage: (UiAttachment) -> Unit = {},
     onScroll: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -507,6 +724,9 @@ private fun MessageList(
                 message = message,
                 canRetry = message.canRetry && message.id == messages.lastOrNull()?.id,
                 onRetry = { onRetry(message.id) },
+                onEditFile = onEditFile,
+                onSaveImage = onSaveImage,
+                onEditImage = onEditImage,
             )
         }
     }
@@ -517,6 +737,9 @@ private fun MessageBubble(
     message: UiMessage,
     canRetry: Boolean = false,
     onRetry: () -> Unit = {},
+    onEditFile: (UiAttachment) -> Unit = {},
+    onSaveImage: (UiAttachment) -> Unit = {},
+    onEditImage: (UiAttachment) -> Unit = {},
 ) {
     val isUser = message.role == ChatRole.USER
     val bubbleColor =
@@ -553,7 +776,12 @@ private fun MessageBubble(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
                     if (message.attachments.isNotEmpty()) {
-                        MessageAttachmentRow(message.attachments)
+                        MessageAttachmentRow(
+                            attachments = message.attachments,
+                            onEditFile = onEditFile,
+                            onSaveImage = onSaveImage,
+                            onEditImage = onEditImage,
+                        )
                         if (message.text.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                         }
@@ -687,7 +915,12 @@ private fun PendingAttachmentRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MessageAttachmentRow(attachments: List<UiAttachment>) {
+private fun MessageAttachmentRow(
+    attachments: List<UiAttachment>,
+    onEditFile: (UiAttachment) -> Unit = {},
+    onSaveImage: (UiAttachment) -> Unit = {},
+    onEditImage: (UiAttachment) -> Unit = {},
+) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -698,20 +931,61 @@ private fun MessageAttachmentRow(attachments: List<UiAttachment>) {
                     decodeAttachmentBitmap(attachment.imageBytes)
                 }
                 if (bitmap != null) {
-                    Image(
-                        bitmap = bitmap,
-                        contentDescription = stringResource(R.string.attachment_image),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .width(110.dp)
-                            .height(82.dp)
-                            .clip(RoundedCornerShape(10.dp)),
-                    )
+                    Column {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = stringResource(R.string.attachment_image),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(110.dp)
+                                .height(82.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                        )
+                        Row {
+                            TextButton(
+                                onClick = { onSaveImage(attachment) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.image_save),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                            TextButton(
+                                onClick = { onEditImage(attachment) },
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.image_edit),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
+                    }
                 } else {
                     DocumentAttachmentChip(attachment.displayName)
                 }
             } else {
-                DocumentAttachmentChip(attachment.displayName)
+                Column {
+                    DocumentAttachmentChip(attachment.displayName)
+                    if (attachment.kind == AttachmentKind.DOCUMENT && !attachment.text.isNullOrBlank()) {
+                        TextButton(
+                            onClick = { onEditFile(attachment) },
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.file_edit_edit_with_ai),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -782,6 +1056,452 @@ private fun decodeAttachmentBitmap(bytes: ByteArray?): ImageBitmap? = runCatchin
     bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size).asImageBitmap() }
 }.getOrNull()
 
+private fun suggestedEditName(edit: FileEditState): String {
+    val name = edit.fileName.ifBlank { "promptly-file.md" }
+    if (edit.isCreating) return name
+    val base = name.substringBeforeLast('.', name)
+    val extension = name.substringAfterLast('.', "md").lowercase()
+    val outputExtension = if (extension == "pdf") "md" else extension
+    return "$base-edited.$outputExtension"
+}
+
+private suspend fun writeTextToUri(context: Context, uri: Uri, text: String): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val stream = context.contentResolver.openOutputStream(uri, "wt") ?: return@runCatching false
+            stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+            true
+        }.getOrDefault(false)
+    }
+
+private suspend fun writeBytesToUri(context: Context, uri: Uri, bytes: ByteArray): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val stream = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+            stream.use { it.write(bytes) }
+            true
+        }.getOrDefault(false)
+    }
+
+@Composable
+private fun FileEditDialog(
+    edit: FileEditState,
+    onFileNameChange: (String) -> Unit,
+    onInstructionChange: (String) -> Unit,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+    onSaveNew: (String) -> Unit,
+    onOverwrite: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    if (edit.isGenerating) {
+        AlertDialog(
+            onDismissRequest = onCancel,
+            title = { Text(stringResource(R.string.file_edit_title)) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(stringResource(R.string.file_edit_generating))
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+        return
+    }
+
+    val result = edit.resultText
+    if (result == null) {
+        AlertDialog(
+            onDismissRequest = onCancel,
+            title = {
+                Text(
+                    stringResource(
+                        if (edit.isCreating) R.string.file_edit_create_title else R.string.file_edit_title,
+                    ),
+                )
+            },
+            text = {
+                Column {
+                    if (edit.isCreating) {
+                        OutlinedTextField(
+                            value = edit.fileName,
+                            onValueChange = onFileNameChange,
+                            label = { Text(stringResource(R.string.file_edit_name)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    } else {
+                        Text(
+                            text = edit.fileName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    OutlinedTextField(
+                        value = edit.instruction,
+                        onValueChange = onInstructionChange,
+                        label = { Text(stringResource(R.string.file_edit_instruction)) },
+                        placeholder = { Text(stringResource(R.string.file_edit_placeholder)) },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    edit.error?.let { error ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onStart) {
+                    Text(
+                        stringResource(
+                            if (edit.isCreating) R.string.file_edit_start else R.string.file_edit_start,
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+        return
+    }
+
+    val canOverwrite = !edit.isCreating && !edit.fileName.endsWith(".pdf", ignoreCase = true)
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = stringResource(R.string.file_edit_result),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = suggestedEditName(edit),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                FileDiffView(edit.originalText, result)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    TextButton(onClick = { onSaveNew(result) }) {
+                        Text(stringResource(R.string.file_edit_save_new))
+                    }
+                    if (canOverwrite) {
+                        TextButton(onClick = { onOverwrite(result) }) {
+                            Text(stringResource(R.string.file_edit_overwrite))
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onClose) {
+                        Text(stringResource(R.string.file_edit_close))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileDiffView(original: String, updated: String) {
+    val lines = remember(original, updated) { diffLines(original, updated) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        if (lines.all { it.kind == FileDiffKind.CONTEXT }) {
+            Text(
+                text = stringResource(R.string.file_edit_unchanged),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        lines.forEach { line ->
+            val prefix = when (line.kind) {
+                FileDiffKind.CONTEXT -> "  "
+                FileDiffKind.ADDED -> "+ "
+                FileDiffKind.REMOVED -> "- "
+            }
+            val color = when (line.kind) {
+                FileDiffKind.CONTEXT -> MaterialTheme.colorScheme.onSurfaceVariant
+                FileDiffKind.ADDED -> MaterialTheme.colorScheme.primary
+                FileDiffKind.REMOVED -> MaterialTheme.colorScheme.error
+            }
+            Text(
+                text = prefix + line.text,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                color = color,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttachMenuButton(
+    onAttach: () -> Unit,
+    onCreateFile: () -> Unit,
+    buttonSize: Dp,
+    iconSize: Dp,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.size(buttonSize),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Add,
+                contentDescription = stringResource(R.string.add_attachment),
+                modifier = Modifier.size(iconSize),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.file_attach)) },
+                onClick = {
+                    expanded = false
+                    onAttach()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.file_create_with_ai)) },
+                onClick = {
+                    expanded = false
+                    onCreateFile()
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ImageComposer(
+    draft: String,
+    isGenerating: Boolean,
+    aspect: String,
+    resolution: String,
+    quality: String,
+    aspectOptions: List<String>,
+    resolutionOptions: List<String>,
+    qualityOptions: List<String>,
+    references: List<UiAttachment>,
+    isPreparing: Boolean,
+    error: String?,
+    costUsd: Double?,
+    onDraftChange: (String) -> Unit,
+    onAspectChange: (String) -> Unit,
+    onResolutionChange: (String) -> Unit,
+    onQualityChange: (String) -> Unit,
+    onRemoveReference: (String) -> Unit,
+    onAddReference: () -> Unit,
+    onGenerate: () -> Unit,
+    onStop: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                if (isPreparing) {
+                    Text(
+                        text = stringResource(R.string.attachment_preparing),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (references.isNotEmpty()) {
+                    PendingAttachmentRow(
+                        attachments = references,
+                        onRemove = onRemoveReference,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (error != null) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 74.dp)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.image_prompt_placeholder),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("image_composer_input"),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                        ),
+                        minLines = 2,
+                        maxLines = 5,
+                        enabled = !isGenerating,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OptionChip(aspect, aspect, aspectOptions, !isGenerating, onAspectChange)
+                    if (resolutionOptions.isNotEmpty()) {
+                        OptionChip(resolution, resolution, resolutionOptions, !isGenerating, onResolutionChange)
+                    }
+                    if (qualityOptions.isNotEmpty()) {
+                        OptionChip(quality, quality, qualityOptions, !isGenerating, onQualityChange)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onAddReference, enabled = !isGenerating) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = stringResource(R.string.image_reference_add),
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = costUsd?.let {
+                            stringResource(
+                                R.string.image_estimated_cost,
+                                String.format(Locale.US, "%.3f", it),
+                            )
+                        } ?: stringResource(R.string.image_cost_unknown),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    FilledIconButton(
+                        onClick = if (isGenerating) onStop else onGenerate,
+                        enabled = isGenerating || draft.isNotBlank(),
+                        modifier = Modifier.size(46.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (isGenerating) Icons.Outlined.Stop else Icons.Outlined.AutoAwesome,
+                            contentDescription = stringResource(
+                                if (isGenerating) R.string.stop else R.string.image_generate,
+                            ),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OptionChip(
+    label: String,
+    selected: String,
+    options: List<String>,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { if (enabled) expanded = true },
+            shape = RoundedCornerShape(18.dp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            enabled = enabled,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        expanded = false
+                        onSelect(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
 private fun Modifier.clearFocusOnTap(focusManager: FocusManager): Modifier =
     pointerInput(focusManager) {
         awaitEachGesture {
@@ -811,6 +1531,7 @@ private fun Composer(
     onEffortChange: (EffortLevel) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onAttach: () -> Unit,
+    onCreateFile: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -902,17 +1623,12 @@ private fun Composer(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                IconButton(
-                                    onClick = onAttach,
-                                    modifier = Modifier.size(44.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = stringResource(R.string.add_attachment),
-                                        modifier = Modifier.size(24.dp),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
+                                AttachMenuButton(
+                                    onAttach = onAttach,
+                                    onCreateFile = onCreateFile,
+                                    buttonSize = 44.dp,
+                                    iconSize = 24.dp,
+                                )
                                 Spacer(Modifier.weight(1f))
                                 EffortChip(
                                     effort = effort,
@@ -936,17 +1652,12 @@ private fun Composer(
                                 .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(
-                                onClick = onAttach,
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Add,
-                                    contentDescription = stringResource(R.string.add_attachment),
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
+                            AttachMenuButton(
+                                onAttach = onAttach,
+                                onCreateFile = onCreateFile,
+                                buttonSize = 34.dp,
+                                iconSize = 20.dp,
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -1452,6 +2163,8 @@ private fun SettingsRow(
 private fun ModelSheet(
     choices: List<ModelChoice>,
     selected: ModelSelection,
+    imageSelected: ModelSelection,
+    initialTab: ComposerMode,
     favoriteModelKeys: Set<String>,
     onSelect: (ModelChoice) -> Unit,
     onToggleFavorite: (ModelChoice) -> Unit,
@@ -1469,6 +2182,8 @@ private fun ModelSheet(
         ModelSheetContent(
             choices = choices,
             selected = selected,
+            imageSelected = imageSelected,
+            initialTab = initialTab,
             favoriteModelKeys = favoriteModelKeys,
             onSelect = onSelect,
             onToggleFavorite = onToggleFavorite,
@@ -1483,17 +2198,29 @@ fun ModelSheetContent(
     selected: ModelSelection,
     onSelect: (ModelChoice) -> Unit,
     onManageProviders: () -> Unit,
+    imageSelected: ModelSelection = ModelSelection(),
+    initialTab: ComposerMode = ComposerMode.CHAT,
     favoriteModelKeys: Set<String> = emptySet(),
     onToggleFavorite: (ModelChoice) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    val tabChoices = remember(choices, selectedTab) {
+        choices.filter { choice ->
+            if (selectedTab == ComposerMode.IMAGE) {
+                choice.imageModel != null
+            } else {
+                choice.imageModel == null
+            }
+        }
+    }
     val normalizedQuery = query.trim().lowercase()
-    val filtered = remember(choices, normalizedQuery, favoriteModelKeys) {
+    val filtered = remember(tabChoices, normalizedQuery, favoriteModelKeys) {
         val matching = if (normalizedQuery.isEmpty()) {
-            choices
+            tabChoices
         } else {
-            choices.filter { choice ->
+            tabChoices.filter { choice ->
                 choice.displayName.lowercase().contains(normalizedQuery) ||
                     choice.providerName.lowercase().contains(normalizedQuery) ||
                     choice.modelId.lowercase().contains(normalizedQuery) ||
@@ -1506,6 +2233,7 @@ fun ModelSheetContent(
             key = { it.favoriteKey },
         )
     }
+    val selectedForTab = if (selectedTab == ComposerMode.IMAGE) imageSelected else selected
 
     Column(
         modifier = modifier
@@ -1517,6 +2245,23 @@ fun ModelSheetContent(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        Spacer(Modifier.height(12.dp))
+        TabRow(
+            selectedTabIndex = if (selectedTab == ComposerMode.IMAGE) 1 else 0,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
+        ) {
+            Tab(
+                selected = selectedTab == ComposerMode.CHAT,
+                onClick = { selectedTab = ComposerMode.CHAT },
+                text = { Text(stringResource(R.string.chat_model_tab)) },
+            )
+            Tab(
+                selected = selectedTab == ComposerMode.IMAGE,
+                onClick = { selectedTab = ComposerMode.IMAGE },
+                text = { Text(stringResource(R.string.image_model_tab)) },
+            )
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = query,
@@ -1536,7 +2281,13 @@ fun ModelSheetContent(
 
         if (filtered.isEmpty()) {
             Text(
-                text = stringResource(R.string.no_models_match),
+                text = stringResource(
+                    if (selectedTab == ComposerMode.IMAGE && tabChoices.isEmpty()) {
+                        R.string.image_models_empty
+                    } else {
+                        R.string.no_models_match
+                    },
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1555,9 +2306,9 @@ fun ModelSheetContent(
                 ) { choice ->
                     ModelChoiceRow(
                         choice = choice,
-                        selected = selected.providerId == choice.providerId &&
-                            selected.modelId == choice.modelId &&
-                            selected.accountId == choice.accountId,
+                        selected = selectedForTab.providerId == choice.providerId &&
+                            selectedForTab.modelId == choice.modelId &&
+                            selectedForTab.accountId == choice.accountId,
                         favorite = choice.favoriteKey in favoriteModelKeys,
                         onSelect = { onSelect(choice) },
                         onToggleFavorite = { onToggleFavorite(choice) },
@@ -1568,8 +2319,12 @@ fun ModelSheetContent(
 
         Spacer(Modifier.height(14.dp))
         Text(
-            text = if (choices.isEmpty()) {
-                stringResource(R.string.model_sheet_connect_hint)
+            text = if (tabChoices.isEmpty()) {
+                if (selectedTab == ComposerMode.IMAGE) {
+                    stringResource(R.string.image_models_connect_hint)
+                } else {
+                    stringResource(R.string.model_sheet_connect_hint)
+                }
             } else {
                 stringResource(R.string.model_sheet_cached_hint)
             },
@@ -1677,3 +2432,11 @@ private fun ModelChoiceRow(
         }
     }
 }
+
+private fun ChatUiState.imageModelOptions(): ImageModelInfo? =
+    modelChoices.firstOrNull { choice ->
+        choice.imageModel != null &&
+            choice.providerId == activeImageSelection.providerId &&
+            choice.modelId == activeImageSelection.modelId &&
+            choice.accountId == activeImageSelection.accountId
+    }?.imageModel

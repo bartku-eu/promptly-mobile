@@ -8,6 +8,11 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.GeneratedImages
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderAdapter
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -34,6 +39,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -41,7 +47,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class OpenAiAdapter(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl,
-) : ProviderAdapter {
+) : ProviderAdapter, ImageGenerationAdapter {
+    override val providerId: String = PROVIDER_ID
     override val descriptor = ProviderDescriptor(
         id = PROVIDER_ID,
         displayName = "OpenAI",
@@ -252,6 +259,82 @@ class OpenAiAdapter(
         }.flowOn(Dispatchers.IO)
     }
 
+    override fun imageModels(): List<ImageModelInfo> = OPENAI_IMAGE_MODELS
+
+    override suspend fun generateImage(
+        request: ImageGenerationRequest,
+        credentials: ProviderCredentials?,
+    ): ProviderResult<GeneratedImages> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+
+        try {
+            val httpRequest = if (request.referenceImages.isEmpty()) {
+                val body = buildJsonObject {
+                    put("model", request.modelId)
+                    put("prompt", request.prompt)
+                    put("n", request.count.coerceIn(1, 4))
+                    request.size?.let { put("size", it) }
+                    request.quality?.let { put("quality", it) }
+                }
+                requestBuilder("images", "generations")
+                    .header("Authorization", "Bearer $key")
+                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build()
+            } else {
+                val body = MultipartBody.Builder()
+                    .setType(MultipartBody.FORM)
+                    .addFormDataPart("model", request.modelId)
+                    .addFormDataPart("prompt", request.prompt)
+                    .addFormDataPart("n", request.count.coerceIn(1, 4).toString())
+                    .apply {
+                        request.size?.let { addFormDataPart("size", it) }
+                        request.quality?.let { addFormDataPart("quality", it) }
+                        request.referenceImages.forEachIndexed { index, image ->
+                            addFormDataPart(
+                                "image[]",
+                                "reference-$index.png",
+                                image.bytes.toRequestBody(image.mimeType.toMediaType()),
+                            )
+                        }
+                    }
+                    .build()
+                requestBuilder("images", "edits")
+                    .header("Authorization", "Bearer $key")
+                    .post(body)
+                    .build()
+            }
+
+            client.newCall(httpRequest).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@use ProviderResult.Failure(errorFor(response, request.modelId))
+                }
+                val parsed = runCatching {
+                    json.decodeFromString<OpenAiImagesResponse>(response.body.string())
+                }.getOrNull()
+                    ?: return@use ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image response"),
+                    )
+                val images = parsed.data.mapNotNull { item ->
+                    val encoded = item.b64Json ?: return@mapNotNull null
+                    val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+                        ?: return@mapNotNull null
+                    GeneratedImage(
+                        bytes = bytes,
+                        mimeType = item.mediaType ?: "image/png",
+                    )
+                }
+                if (images.isEmpty()) {
+                    ProviderResult.Failure(ProviderFailure.Unknown("No image returned"))
+                } else {
+                    ProviderResult.Success(GeneratedImages(images))
+                }
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     private fun requestBuilder(vararg segments: String): Request.Builder {
         var url = baseUrl
         segments.forEach { segment ->
@@ -421,5 +504,71 @@ class OpenAiAdapter(
     companion object {
         const val PROVIDER_ID = "openai"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val OPENAI_IMAGE_MODELS = listOf(
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gpt-image-2.6-flare",
+                displayName = "GPT Image 2.6 Flare",
+                description = "Fast image generation and editing.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3"),
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 4,
+                costs = mapOf(
+                    "low" to 0.0247,
+                    "medium" to 0.0435,
+                    "high" to 0.0527,
+                ),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gpt-image-2.6-sunburst",
+                displayName = "GPT Image 2.6 Sunburst",
+                description = "Detailed images and precise edits.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3"),
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 4,
+                costs = mapOf(
+                    "low" to 0.0247,
+                    "medium" to 0.0435,
+                    "high" to 0.0527,
+                ),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gpt-image-2.5-flare",
+                displayName = "GPT Image 2.5 Flare",
+                description = "Lower-cost drafts and everyday images.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3"),
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 4,
+                costs = mapOf(
+                    "low" to 0.0059,
+                    "medium" to 0.0132,
+                    "high" to 0.0527,
+                ),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gpt-image-2.5-sunburst",
+                displayName = "GPT Image 2.5 Sunburst",
+                description = "Detailed images at the 2.5 rate.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3"),
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 4,
+                costs = mapOf(
+                    "low" to 0.0059,
+                    "medium" to 0.0132,
+                    "high" to 0.0527,
+                ),
+            ),
+        )
     }
 }

@@ -9,6 +9,11 @@ import bartku.promptly.mobile.core.domain.ContentModality
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.GeneratedImages
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderAdapter
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -28,6 +33,14 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -37,7 +50,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 class GeminiAdapter(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl,
-) : ProviderAdapter {
+) : ProviderAdapter, ImageGenerationAdapter {
+    override val providerId: String = PROVIDER_ID
     override val descriptor = ProviderDescriptor(
         id = PROVIDER_ID,
         displayName = "Google Gemini",
@@ -288,6 +302,110 @@ class GeminiAdapter(
         return normalized.startsWith("gemini-3") || normalized.startsWith("gemini-4")
     }
 
+    override fun imageModels(): List<ImageModelInfo> = GEMINI_IMAGE_MODELS
+
+    override suspend fun generateImage(
+        request: ImageGenerationRequest,
+        credentials: ProviderCredentials?,
+    ): ProviderResult<GeneratedImages> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        val url = baseUrl.resolve("models/${request.modelId}:generateContent")
+            ?: return@withContext ProviderResult.Failure(
+                ProviderFailure.ModelUnavailable(request.modelId),
+            )
+
+        val parts = buildJsonArray {
+            add(buildJsonObject { put("text", request.prompt) })
+            request.referenceImages.forEach { image ->
+                add(
+                    buildJsonObject {
+                        putJsonObject("inlineData") {
+                            put("mimeType", image.mimeType)
+                            put("data", Base64.getEncoder().encodeToString(image.bytes))
+                        }
+                    },
+                )
+            }
+        }
+        val generationConfig = buildJsonObject {
+            putJsonArray("responseModalities") {
+                add(kotlinx.serialization.json.JsonPrimitive("IMAGE"))
+            }
+            if (request.aspectRatio != null || request.resolution != null) {
+                putJsonObject("imageConfig") {
+                    request.aspectRatio?.let { put("aspectRatio", it) }
+                    request.resolution?.let { put("imageSize", it) }
+                }
+            }
+        }
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                add(
+                    buildJsonObject {
+                        put("role", "user")
+                        put("parts", parts)
+                    },
+                )
+            }
+            put("generationConfig", generationConfig)
+        }
+
+        try {
+            client.newCall(
+                Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", key)
+                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@use ProviderResult.Failure(
+                        errorFor(response, request.modelId),
+                    )
+                }
+                val root = runCatching {
+                    json.parseToJsonElement(response.body.string()).jsonObject
+                }.getOrNull()
+                    ?: return@use ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image response"),
+                    )
+                val parts = root["candidates"]
+                    ?.jsonArray
+                    ?.firstOrNull()
+                    ?.jsonObject
+                    ?.get("content")
+                    ?.jsonObject
+                    ?.get("parts")
+                    ?.jsonArray
+                val images = parts.orEmpty().mapNotNull { part ->
+                    val inline = part.jsonObject["inlineData"]?.jsonObject
+                        ?: part.jsonObject["inline_data"]?.jsonObject
+                        ?: return@mapNotNull null
+                    val encoded = inline["data"]?.jsonPrimitive?.content
+                        ?: return@mapNotNull null
+                    val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+                        ?: return@mapNotNull null
+                    GeneratedImage(
+                        bytes = bytes,
+                        mimeType = inline["mimeType"]?.jsonPrimitive?.content
+                            ?: inline["mime_type"]?.jsonPrimitive?.content
+                            ?: "image/png",
+                    )
+                }
+                if (images.isEmpty()) {
+                    ProviderResult.Failure(
+                        ProviderFailure.Unknown("No image returned"),
+                    )
+                } else {
+                    ProviderResult.Success(GeneratedImages(images))
+                }
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     private fun requestBuilder(vararg segments: String, limitPageSize: Int? = null): Request.Builder {
         var url = baseUrl
         segments.forEach { segment ->
@@ -425,5 +543,47 @@ class GeminiAdapter(
     companion object {
         const val PROVIDER_ID = "gemini"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val GEMINI_IMAGE_MODELS = listOf(
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gemini-nano-banana-2.1",
+                displayName = "Nano Banana 2.1",
+                description = "Fast image generation and conversational edits.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.0336, "2K" to 0.0504, "4K" to 0.113),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gemini-3.1-flash-image",
+                displayName = "Nano Banana 2",
+                description = "Higher-quality Gemini image generation.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.067, "2K" to 0.101, "4K" to 0.151),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gemini-3-pro-image",
+                displayName = "Nano Banana Pro",
+                description = "Detailed images and strong text rendering.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.134, "2K" to 0.134, "4K" to 0.24),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gemini-3.1-flash-lite-image",
+                displayName = "Nano Banana 2 Lite",
+                description = "Fast, low-cost image generation at 1K.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                resolutions = listOf("1K"),
+                costs = mapOf("1K" to 0.0336),
+            ),
+        )
     }
 }

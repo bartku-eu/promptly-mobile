@@ -44,6 +44,8 @@ import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
@@ -239,6 +241,45 @@ $richCode
             displayName = "Paid Chat",
             providerName = "OpenCode",
             accountLabel = "OpenCode",
+        ),
+    )
+
+    private fun imageChoices(): List<ModelChoice> = listOf(
+        ModelChoice(
+            providerId = "openai",
+            modelId = "gpt-image-2.5-flare",
+            accountId = "account-3",
+            displayName = "GPT Image 2.5 Flare",
+            providerName = "OpenAI",
+            accountLabel = "Research",
+            imageModel = ImageModelInfo(
+                providerId = "openai",
+                modelId = "gpt-image-2.5-flare",
+                displayName = "GPT Image 2.5 Flare",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3"),
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 4,
+                costs = mapOf("low" to 0.0059, "medium" to 0.0132, "high" to 0.0527),
+            ),
+        ),
+        ModelChoice(
+            providerId = "gemini",
+            modelId = "gemini-nano-banana-2.1",
+            accountId = "account-6",
+            displayName = "Nano Banana 2.1",
+            providerName = "Google Gemini",
+            accountLabel = "Gemini",
+            imageModel = ImageModelInfo(
+                providerId = "gemini",
+                modelId = "gemini-nano-banana-2.1",
+                displayName = "Nano Banana 2.1",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16"),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.0336, "2K" to 0.0504, "4K" to 0.113),
+            ),
         ),
     )
 
@@ -787,6 +828,9 @@ $richCode
     @Composable
     private fun ModelSheetPreview(
         selected: ModelSelection,
+        imageSelected: ModelSelection = ModelSelection(),
+        initialTab: ComposerMode = ComposerMode.CHAT,
+        choices: List<ModelChoice> = modelChoices(),
         favoriteModelKeys: Set<String> = emptySet(),
         onToggleFavorite: (ModelChoice) -> Unit = {},
     ) {
@@ -820,16 +864,149 @@ $richCode
                         )
                     }
                     ModelSheetContent(
-                        choices = modelChoices(),
+                        choices = choices,
                         selected = selected,
                         onSelect = {},
                         onManageProviders = {},
+                        imageSelected = imageSelected,
+                        initialTab = initialTab,
                         favoriteModelKeys = favoriteModelKeys,
                         onToggleFavorite = onToggleFavorite,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun imageModelSheetLight() {
+        capture("model-sheet-image-light", ThemeMode.LIGHT) {
+            ModelSheetPreview(
+                selected = ModelSelection("mock", "mock-fast", "account-1"),
+                imageSelected = ModelSelection("openai", "gpt-image-2.5-flare", "account-3"),
+                initialTab = ComposerMode.IMAGE,
+                choices = modelChoices() + imageChoices(),
+            )
+        }
+    }
+
+    @Test
+    fun imageComposerLight() {
+        capture("chat-image-composer-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    mode = ComposerMode.IMAGE,
+                    modelChoices = imageChoices(),
+                    activeImageSelection = ModelSelection(
+                        providerId = "openai",
+                        modelId = "gpt-image-2.5-flare",
+                        accountId = "account-3",
+                    ),
+                    imageLabel = "GPT Image 2.5 Flare",
+                    imageDraft = "A red bicycle at sunset",
+                    imageResolution = "1024x1024",
+                    imageQuality = "medium",
+                    imageCostUsd = 0.0132,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun imageResultLight() {
+        capture("chat-image-result-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    mode = ComposerMode.IMAGE,
+                    modelChoices = imageChoices(),
+                    activeImageSelection = ModelSelection(
+                        providerId = "openai",
+                        modelId = "gpt-image-2.5-flare",
+                        accountId = "account-3",
+                    ),
+                    imageLabel = "GPT Image 2.5 Flare",
+                    imageResolution = "1024x1024",
+                    imageQuality = "medium",
+                    imageCostUsd = 0.0132,
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "A red bicycle at sunset",
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            attachments = listOf(
+                                UiAttachment(
+                                    id = "image-1",
+                                    kind = AttachmentKind.IMAGE,
+                                    displayName = "generated-1.png",
+                                    mimeType = "image/png",
+                                    sizeBytes = 512,
+                                    imageBytes = samplePng(),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun generatedImageHasSaveAction() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        messages = listOf(
+                            UiMessage(
+                                id = "1",
+                                role = ChatRole.ASSISTANT,
+                                attachments = listOf(
+                                    UiAttachment(
+                                        id = "image-1",
+                                        kind = AttachmentKind.IMAGE,
+                                        displayName = "generated-1.png",
+                                        mimeType = "image/png",
+                                        sizeBytes = 512,
+                                        imageBytes = samplePng(),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.image_save)).assertExists()
+    }
+
+    @Test
+    fun fileEditResultLight() {
+        capture("file-edit-result-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    fileEdit = FileEditState(
+                        fileName = "Project.md",
+                        originalText = "# Project\n\nHello",
+                        instruction = "add a comment",
+                        resultText = "# Project\n\nHello\n\n<!-- Zmiana testowa — edycja się udała. -->",
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 

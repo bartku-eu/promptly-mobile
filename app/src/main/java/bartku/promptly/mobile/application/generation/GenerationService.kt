@@ -37,7 +37,15 @@ class GenerationService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_promptly)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(R.string.generation_notification_text))
+            .setContentText(
+                getString(
+                    if (intent?.getBooleanExtra(EXTRA_IMAGE, false) == true) {
+                        R.string.generation_image_text
+                    } else {
+                        R.string.generation_notification_text
+                    },
+                ),
+            )
             .setContentIntent(openAppIntent())
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -92,12 +100,23 @@ class GenerationService : Service() {
         private const val CHANNEL_ID = "generation_progress"
         private const val NOTIFICATION_ID = 1001
         private const val ACTION_STOP = "bartku.promptly.mobile.action.STOP_GENERATION"
+        private const val EXTRA_IMAGE = "bartku.promptly.mobile.extra.IMAGE"
 
         fun start(context: Context) {
             runCatching {
                 ContextCompat.startForegroundService(
                     context,
                     Intent(context, GenerationService::class.java),
+                )
+            }
+        }
+
+        fun startImage(context: Context) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, GenerationService::class.java)
+                        .putExtra(EXTRA_IMAGE, true),
                 )
             }
         }

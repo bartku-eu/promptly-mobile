@@ -7,6 +7,7 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
@@ -58,6 +59,38 @@ class GeminiAdapterTest {
         effort = effort,
         providerEffort = providerEffort,
     )
+
+    @Test
+    fun generatesImageFromInlineData() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(7, 8, 9))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"$encoded"}}]}}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-1",
+                modelId = "gemini-nano-banana-2.1",
+                prompt = "A red bicycle",
+                aspectRatio = "1:1",
+                resolution = "1K",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val image = (result as ProviderResult.Success).value.images.single()
+        assertEquals("image/png", image.mimeType)
+        assertEquals(3, image.bytes.size)
+        val recorded = server.takeRequest()
+        assertEquals(
+            "/v1beta/models/gemini-nano-banana-2.1:generateContent",
+            recorded.path,
+        )
+        assertTrue(recorded.body.readUtf8().contains("responseModalities"))
+    }
 
     @Test
     fun validateUsesModelsEndpointAndApiKeyHeader() = runTest {

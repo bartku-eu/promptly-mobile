@@ -248,6 +248,42 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun createsFileFromModelResponse() = runBlocking {
+        val service = object : ChatService(ProviderRegistry(emptyList()), { null }) {
+            override fun stream(
+                selection: ModelSelection,
+                model: ModelInfo,
+                messages: List<ChatMessage>,
+                effort: EffortLevel,
+            ): Flow<ChatStreamEvent> = flow {
+                emit(ChatStreamEvent.Started)
+                emit(
+                    ChatStreamEvent.TextDelta(
+                        "<<<PROMPTLY_FILE name=\"notes.md\">>>\n# Notes\n\nHello\n<<<END_PROMPTLY_FILE>>>",
+                    ),
+                )
+                emit(ChatStreamEvent.Completed)
+            }
+        }
+        val viewModel = ChatViewModel(application, service)
+        awaitModel(viewModel)
+
+        viewModel.onCreateFile()
+        viewModel.onFileEditNameChange("notes.md")
+        viewModel.onFileEditInstructionChange("write a short note")
+        viewModel.onStartFileEdit()
+        withTimeout(10_000) {
+            while (viewModel.state.value.fileEdit?.isGenerating == true) {
+                delay(10)
+            }
+        }
+
+        val edit = viewModel.state.value.fileEdit
+        assertEquals("# Notes\n\nHello", edit?.resultText)
+        assertEquals(null, edit?.error)
+    }
+
+    @Test
     fun newChatClearsMessagesAndDraft() = runBlocking {
         val viewModel = ChatViewModel(application, chatService)
         awaitModel(viewModel)

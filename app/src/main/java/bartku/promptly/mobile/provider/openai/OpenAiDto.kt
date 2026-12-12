@@ -66,3 +66,15 @@ internal data class OpenAiUsage(
     @SerialName("prompt_tokens") val promptTokens: Int? = null,
     @SerialName("completion_tokens") val completionTokens: Int? = null,
 )
+
+@Serializable
+internal data class OpenAiImagesResponse(
+    val data: List<OpenAiImageData> = emptyList(),
+)
+
+@Serializable
+internal data class OpenAiImageData(
+    @SerialName("b64_json") val b64Json: String? = null,
+    val url: String? = null,
+    @SerialName("media_type") val mediaType: String? = null,
+)

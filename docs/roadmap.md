@@ -17,7 +17,7 @@ Implemented and checkpointed:
 - Stage 8 — model favourites, demo-model removal, no-model state
 - Stage 9 — Beta polish: final branding, author section
 
-Phase: **Beta**. Candidate Build `261212022` (`versionCode` 74) is ready for the
+Phase: **Beta**. Candidate Build `261212024` (`versionCode` 76) is ready for the
 owner's device test and acceptance. The local Beta package and `beta-<BuildID>`
 tag are created only after acceptance.
 
@@ -156,7 +156,42 @@ Status: **implemented** in Build `261212022`.
   remain.
 - Rows expose an accessibility “selected” state.
 
-## Stage 13 — MVP acceptance
+## Stage 14 — Image generation
+
+Status: **OpenAI and Gemini implemented** in Build `261212024`.
+
+- Model picker tabs `Chat` and `Graphics`; each tab remembers its own model.
+- Selecting an image model switches the composer to image mode without changing
+  the chat model.
+- OpenAI Images API (`gpt-image-2.5/2.6 Flare/Sunburst`) and Gemini Nano Banana
+  models, including reference images.
+- Aspect/size/quality options, estimated cost and confirmation above $0.10.
+- Generated images are stored in the conversation and can be saved via SAF.
+- Foreground service and completion notifications are reused.
+- OpenRouter and OpenCode image models are not implemented yet.
+
+## Stage 15 — File editing and creation
+
+Status: **implemented** in Build `261212024`.
+
+- “Edit with AI” on text, Markdown and code attachments; PDFs are extracted to
+  text first.
+- “Create file with AI” from the composer attachment menu.
+- The model returns the complete file in a sentinel block; fenced output is a
+  fallback.
+- Before/after line diff, new-version save and an optional overwrite picker.
+- PDFs are always saved as new `.md`/`.txt` files; the original PDF is not
+  overwritten.
+- Large-file diff/patch mode and workspace editing remain pending.
+
+## Stage 16 — Image breadth
+
+- OpenRouter image catalogue and `/api/v1/images`.
+- OpenCode Console image models with a price warning.
+- Image editing directly from a generated image card.
+- More provider-specific size/quality options and gallery polish.
+
+## Stage 17 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).
