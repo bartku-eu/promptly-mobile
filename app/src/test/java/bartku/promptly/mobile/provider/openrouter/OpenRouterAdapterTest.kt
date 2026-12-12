@@ -160,10 +160,10 @@ class OpenRouterAdapterTest {
         assertEquals(Support.SUPPORTED, gemini.support(Capability.FILES))
         assertEquals(Support.UNKNOWN, gemini.support(Capability.PDF))
         assertEquals(
-            setOf(EffortLevel.LOW, EffortLevel.MEDIUM),
+            setOf(EffortLevel.MINIMAL, EffortLevel.MEDIUM),
             gemini.supportedEfforts,
         )
-        assertEquals("minimal", gemini.effortValues?.get(EffortLevel.LOW))
+        assertEquals("minimal", gemini.effortValues?.get(EffortLevel.MINIMAL))
     }
 
     @Test

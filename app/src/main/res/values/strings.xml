@@ -119,6 +119,10 @@
     <string name="section_models">Model preferences</string>
     <string name="section_effort">Reasoning effort</string>
     <string name="effort_default_body">Used for new conversations.</string>
+    <string name="effort_minimal">Minimal</string>
+    <string name="effort_max">Max</string>
+    <string name="effort_minimal_desc">Fastest, minimal reasoning</string>
+    <string name="effort_max_desc">Maximum reasoning budget</string>
     <string name="effort_low">Low</string>
     <string name="effort_medium">Medium</string>
     <string name="effort_high">High</string>

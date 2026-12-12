@@ -18,6 +18,13 @@ class FavoriteModelsTest {
     }
 
     @Test
+    fun chatAndImageRowsHaveDifferentKeys() {
+        val chat = FavoriteModels.key("gemini", "gemini-nano-banana-3", "account")
+        val image = FavoriteModels.key("gemini", "gemini-nano-banana-3", "account", isImage = true)
+        assertNotEquals(chat, image)
+    }
+
+    @Test
     fun keyIsStable() {
         assertEquals(
             FavoriteModels.key("provider", "model", "account"),

@@ -33,7 +33,7 @@ data class ModelChoice(
     val imageModel: ImageModelInfo? = null,
 ) {
     val favoriteKey: String
-        get() = FavoriteModels.key(providerId, modelId, accountId)
+        get() = FavoriteModels.key(providerId, modelId, accountId, isImage = imageModel != null)
 }
 
 data class FileEditState(

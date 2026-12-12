@@ -23,9 +23,9 @@ Implemented and checkpointed:
 - Stage 15 — AI file editing and creation
 - Stage 16 — OpenRouter/OpenCode images, full-screen gallery, expanded options
 
-Phase: **RC**. Candidate Build `261212032` (`versionCode` 84) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261212032/`
-and `rc-261212032` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261212034` (`versionCode` 86) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261212034/`
+and `rc-261212034` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -194,7 +194,7 @@ Status: **implemented** in Build `261212031`.
 
 ## Stage 16 — Image breadth
 
-Status: **implemented** in Build `261212032`.
+Status: **implemented** in Build `261212034`.
 
 - OpenRouter image models via `POST /api/v1/images`.
 - OpenCode Console image models via its native OpenAI, Gemini and xAI endpoints,

@@ -7,16 +7,20 @@ import bartku.promptly.mobile.data.settings.ThemeMode
 
 @StringRes
 fun EffortLevel.labelRes(): Int = when (this) {
+    EffortLevel.MINIMAL -> R.string.effort_minimal
     EffortLevel.LOW -> R.string.effort_low
     EffortLevel.MEDIUM -> R.string.effort_medium
     EffortLevel.HIGH -> R.string.effort_high
+    EffortLevel.MAX -> R.string.effort_max
 }
 
 @StringRes
 fun EffortLevel.descriptionRes(): Int = when (this) {
+    EffortLevel.MINIMAL -> R.string.effort_minimal_desc
     EffortLevel.LOW -> R.string.effort_low_desc
     EffortLevel.MEDIUM -> R.string.effort_medium_desc
     EffortLevel.HIGH -> R.string.effort_high_desc
+    EffortLevel.MAX -> R.string.effort_max_desc
 }
 
 @StringRes

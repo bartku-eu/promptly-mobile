@@ -7,8 +7,17 @@ package bartku.promptly.mobile.data.settings
 object FavoriteModels {
     private const val SEPARATOR = '\u001F'
 
-    fun key(providerId: String, modelId: String, accountId: String?): String =
+    fun key(
+        providerId: String,
+        modelId: String,
+        accountId: String?,
+        isImage: Boolean = false,
+    ): String =
         buildString {
+            if (isImage) {
+                append("image")
+                append(SEPARATOR)
+            }
             append(providerId)
             append(SEPARATOR)
             append(modelId)

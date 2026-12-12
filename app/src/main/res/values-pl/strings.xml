@@ -119,6 +119,10 @@
     <string name="section_models">Preferencje modeli</string>
     <string name="section_effort">Wysiłek rozumowania</string>
     <string name="effort_default_body">Używany w nowych rozmowach.</string>
+    <string name="effort_minimal">Minimalny</string>
+    <string name="effort_max">Maksymalny</string>
+    <string name="effort_minimal_desc">Najszybszy, minimalny namysł</string>
+    <string name="effort_max_desc">Maksymalny budżet namysłu</string>
     <string name="effort_low">Niski</string>
     <string name="effort_medium">Średni</string>
     <string name="effort_high">Wysoki</string>

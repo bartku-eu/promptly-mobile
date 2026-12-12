@@ -470,18 +470,13 @@ class OpenRouterAdapter(
         val rawEfforts = reasoningObject?.supportedEfforts?.mapNotNull { it?.lowercase() }
         val effortValues = rawEfforts?.let { values ->
             buildMap {
+                values.firstOrNull { it == "minimal" }?.let { put(EffortLevel.MINIMAL, it) }
                 values.firstOrNull { it == "low" }?.let { put(EffortLevel.LOW, it) }
-                if (EffortLevel.LOW !in this) {
-                    values.firstOrNull { it == "minimal" }?.let { put(EffortLevel.LOW, it) }
-                }
                 values.firstOrNull { it == "medium" }?.let { put(EffortLevel.MEDIUM, it) }
                 values.firstOrNull { it == "high" }?.let { put(EffortLevel.HIGH, it) }
-                if (EffortLevel.HIGH !in this) {
-                    values.firstOrNull { it == "xhigh" }?.let { put(EffortLevel.HIGH, it) }
-                }
-                if (EffortLevel.HIGH !in this) {
-                    values.firstOrNull { it == "max" }?.let { put(EffortLevel.HIGH, it) }
-                }
+                (values.firstOrNull { it == "max" }
+                    ?: values.firstOrNull { it == "xhigh" })
+                    ?.let { put(EffortLevel.MAX, it) }
             }
         }
 

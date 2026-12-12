@@ -543,10 +543,14 @@ class OpenCodeAdapter(
         val effortValues = if (reasoning?.supported == true) {
             val raw = reasoning.effort.orEmpty().map { it.lowercase() }.toSet()
             buildMap {
-                if ("low" in raw || "minimal" in raw) put(EffortLevel.LOW, "low")
+                if ("minimal" in raw) put(EffortLevel.MINIMAL, "minimal")
+                if ("low" in raw) put(EffortLevel.LOW, "low")
                 if ("medium" in raw) put(EffortLevel.MEDIUM, "medium")
-                if ("high" in raw || "xhigh" in raw || "max" in raw) {
-                    put(EffortLevel.HIGH, "high")
+                if ("high" in raw) put(EffortLevel.HIGH, "high")
+                if ("max" in raw) {
+                    put(EffortLevel.MAX, "max")
+                } else if ("xhigh" in raw) {
+                    put(EffortLevel.MAX, "xhigh")
                 }
             }
         } else {

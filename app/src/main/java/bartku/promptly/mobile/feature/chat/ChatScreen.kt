@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -114,6 +115,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -134,6 +137,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1914,6 +1922,66 @@ private fun Composer(
 }
 
 @Composable
+private fun EffortGauge(
+    effort: EffortLevel,
+    options: List<EffortLevel>,
+    size: Dp,
+    enabled: Boolean,
+) {
+    val color = if (enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    }
+    val fraction = remember(effort, options) {
+        if (options.size <= 1) {
+            0.5f
+        } else {
+            options.indexOf(effort).coerceAtLeast(0).toFloat() / (options.size - 1)
+        }
+    }
+    Canvas(modifier = Modifier.size(size)) {
+        val strokeWidth = 2.dp.toPx()
+        val radius = size.toPx() / 2f - strokeWidth
+        val center = Offset(size.toPx() / 2f, size.toPx() / 2f)
+        val arcSize = Size(radius * 2f, radius * 2f)
+        val arcTopLeft = Offset(center.x - radius, center.y - radius)
+        val startAngle = 135f
+        val sweep = 270f
+        drawArc(
+            color = color.copy(alpha = 0.28f),
+            startAngle = startAngle,
+            sweepAngle = sweep,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = color,
+            startAngle = startAngle,
+            sweepAngle = sweep * fraction,
+            useCenter = false,
+            topLeft = arcTopLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+        )
+        val angle = (startAngle + sweep * fraction) * PI.toFloat() / 180f
+        val needleLength = radius * 0.58f
+        drawLine(
+            color = color,
+            start = center,
+            end = Offset(
+                center.x + cos(angle) * needleLength,
+                center.y + sin(angle) * needleLength,
+            ),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
 private fun EffortChip(
     effort: EffortLevel,
     enabled: Boolean,
@@ -1945,17 +2013,14 @@ private fun EffortChip(
                     .padding(horizontal = if (compact) 9.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(if (compact) 6.dp else 7.dp)
-                        .background(
-                            if (enabled) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            },
-                            CircleShape,
-                        ),
+                EffortGauge(
+                    effort = effort,
+                    options = supportedEfforts
+                        ?.sortedBy { it.ordinal }
+                        ?.ifEmpty { EffortLevel.entries }
+                        ?: EffortLevel.entries,
+                    size = if (compact) 18.dp else 20.dp,
+                    enabled = enabled,
                 )
                 Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
                 Text(

@@ -73,6 +73,8 @@ class ChatViewModel @JvmOverloads constructor(
     private val conversationRepository: ConversationRepository = container.conversationRepository
     private val attachmentProcessor = container.attachmentProcessor
     private val registry: ProviderRegistry = container.providerRegistry
+    private val imageAdapters: List<ImageGenerationAdapter> =
+        registry.all().filterIsInstance<ImageGenerationAdapter>()
     private val failureFormatter = ProviderFailureFormatter(application)
 
     private val _state = MutableStateFlow(ChatUiState())
@@ -573,7 +575,10 @@ class ChatViewModel @JvmOverloads constructor(
         activeAssistantId = null
         val summary = _state.value.history.firstOrNull { it.id == conversationId }
         if (summary?.providerId != null && summary.modelId != null) {
-            val selection = if (summary.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID) {
+            val selection = if (
+                summary.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID ||
+                isImageModel(summary.providerId, summary.modelId)
+            ) {
                 ModelSelection()
             } else {
                 ModelSelection(
@@ -1390,7 +1395,21 @@ class ChatViewModel @JvmOverloads constructor(
 
     private fun normalizedSelection(): ModelSelection {
         val selection = settingsValue.activeModel
-        return if (selection.isSet) selection else ModelSelection()
+        return if (
+            selection.isSet &&
+            !isImageModel(selection.providerId, selection.modelId)
+        ) {
+            selection
+        } else {
+            ModelSelection()
+        }
+    }
+
+    private fun isImageModel(providerId: String?, modelId: String?): Boolean {
+        if (providerId == null || modelId == null) return false
+        return imageAdapters.any { adapter ->
+            adapter.providerId == providerId && adapter.imageModels().any { it.modelId == modelId }
+        }
     }
 
     private fun activeModel(): ModelInfo? {
@@ -1400,6 +1419,7 @@ class ChatViewModel @JvmOverloads constructor(
         }
         val providerId = selection.providerId ?: return null
         val modelId = selection.modelId ?: return null
+        if (isImageModel(providerId, modelId)) return null
         return cachedModels.firstOrNull {
             it.providerId == providerId && it.modelId == modelId
         } ?: ModelInfo(
@@ -1411,7 +1431,10 @@ class ChatViewModel @JvmOverloads constructor(
 
     private fun deriveModelState() {
         val selection = settingsValue.activeModel
-            .takeUnless { it.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID }
+            .takeUnless {
+                it.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID ||
+                    isImageModel(it.providerId, it.modelId)
+            }
             ?: ModelSelection()
         val model = activeModel()
         val effortSupported =
@@ -1441,7 +1464,7 @@ class ChatViewModel @JvmOverloads constructor(
             lastActiveModelKey = modelKey
             if (effortSupported && !model.supportsEffort(_state.value.effort)) {
                 val replacement = model.defaultEffort?.takeIf { model.supportsEffort(it) }
-                    ?: listOf(EffortLevel.MEDIUM, EffortLevel.LOW, EffortLevel.HIGH)
+                    ?: listOf(EffortLevel.MEDIUM, EffortLevel.LOW, EffortLevel.HIGH, EffortLevel.MINIMAL, EffortLevel.MAX)
                         .firstOrNull { model.supportsEffort(it) }
                 if (replacement != null && replacement != _state.value.effort) {
                     adjustedEffort = replacement
@@ -1533,11 +1556,15 @@ class ChatViewModel @JvmOverloads constructor(
 
     private fun buildModelChoices(): List<ModelChoice> {
         val choices = mutableListOf<ModelChoice>()
+        val imageModelKeys = imageAdapters
+            .flatMap { adapter -> adapter.imageModels().map { adapter.providerId to it.modelId } }
+            .toSet()
         accounts
             .filter { it.status == AccountStatus.CONNECTED }
             .forEach { account ->
                 cachedModels
                     .filter { it.providerId == account.providerId }
+                    .filter { (it.providerId to it.modelId) !in imageModelKeys }
                     .forEach { model ->
                         choices += ModelChoice(
                             providerId = model.providerId,
@@ -1549,9 +1576,7 @@ class ChatViewModel @JvmOverloads constructor(
                         )
                     }
             }
-        registry.all()
-            .filterIsInstance<ImageGenerationAdapter>()
-            .forEach { adapter ->
+        imageAdapters.forEach { adapter ->
                 accounts
                     .filter { it.status == AccountStatus.CONNECTED }
                     .filter { it.providerId == adapter.providerId }

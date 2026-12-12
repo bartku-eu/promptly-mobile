@@ -8,6 +8,7 @@ import bartku.promptly.mobile.R
 import bartku.promptly.mobile.core.domain.Account
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.AuthMethod
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
@@ -380,13 +381,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val selection = settings.activeModel
         if (
             !selection.isSet ||
-            selection.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID
+            selection.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID ||
+            isImageModel(selection.providerId, selection.modelId)
         ) {
             return app.getString(R.string.no_model_selected)
         }
         return models.firstOrNull {
             it.providerId == selection.providerId && it.modelId == selection.modelId
         }?.displayName ?: selection.modelId ?: app.getString(R.string.no_model_selected)
+    }
+
+    private fun isImageModel(providerId: String?, modelId: String?): Boolean {
+        if (providerId == null || modelId == null) return false
+        return registry.all()
+            .filterIsInstance<ImageGenerationAdapter>()
+            .any { adapter ->
+                adapter.providerId == providerId &&
+                    adapter.imageModels().any { it.modelId == modelId }
+            }
     }
 
     private fun buildProviders(): List<ProviderChoiceUi> = registry.all()
