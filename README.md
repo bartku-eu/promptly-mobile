@@ -9,11 +9,13 @@ experience across independent AI providers, with provider-specific behaviour
 isolated behind adapters.
 
 **Status:** Pre-Alpha. The application shell, provider-neutral core, all five
-planned providers, attachments and persistent local history are implemented.
-Supported attachment paths are images (JPEG/PNG/WebP), plain-text files and
-PDFs extracted locally to text. Conversations, messages, attachment metadata
-and image files are stored on the device; rename, delete and clear-local-data
-actions are available. A development mock provider remains for deterministic
+planned providers, attachments, persistent local history and rich message
+rendering are implemented. Supported attachment paths are images
+(JPEG/PNG/WebP), plain-text files and PDFs extracted locally to text.
+Conversations, messages, attachment metadata and image files are stored on the
+device; rename, delete and clear-local-data actions are available. Assistant
+and user messages render Markdown with syntax-highlighted code blocks, copy and
+download actions. A development mock provider remains for deterministic
 testing. Live provider verification is still owner-gated.
 
 ## Development

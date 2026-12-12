@@ -17,10 +17,10 @@ Implemented and checkpointed:
 Phase: Pre-Alpha. The owner still needs to run the combined device test and
 accept the stages.
 
-## Next step: Rich message rendering
+## Stage 7 — Rich message rendering
 
-Status: **planned, not implemented**. Proposed to be inserted before MVP
-acceptance; if not approved for MVP, it becomes the first post-MVP step.
+Status: **implemented** in Build `261212015` (Pre-Alpha). Still awaiting the
+owner's real-device check.
 
 ### Scope
 
@@ -38,7 +38,7 @@ acceptance; if not approved for MVP, it becomes the first post-MVP step.
   - feedback after copy/download, accessible content descriptions and 48 dp
     targets;
   - actions are shown only when the fenced block is complete; while streaming a
-    partial block, the toolbar is disabled or hidden until the closing fence.
+    partial block, the toolbar is hidden until the closing fence.
 - Suggested file mapping (unknown languages fall back to `.txt` / `text/plain`):
   `html` → `.html` / `text/html`, `css` → `.css` / `text/css`,
   `js`/`javascript` → `.js` / `text/javascript`, `ts` → `.ts`,
@@ -48,35 +48,45 @@ acceptance; if not approved for MVP, it becomes the first post-MVP step.
   `xml` → `.xml` / `application/xml`, `md`/`markdown` → `.md` / `text/markdown`,
   `txt` → `.txt` / `text/plain`.
 - Downloads use the Storage Access Framework (`CreateDocument`); no broad storage
-  permission and no silent write to shared storage. Sanitize suggested filenames
-  and never execute downloaded content.
+  permission and no silent write to shared storage. Suggested filenames are
+  fixed and sanitized; downloaded content is never executed.
 - Copy and download operate on the raw model output only; no HTML or JavaScript
   execution.
-- Streaming: render partial Markdown without flicker; throttle re-parsing while
-  tokens arrive.
-- Links remain inert until the user explicitly taps them; no automatic opening.
-- No HTML or JavaScript rendering, no WebView, no remote images by default.
-- Treat model output as untrusted input; validate URL schemes and keep code
-  inert.
-- Keep provider, domain and persistence layers unchanged.
+- Streaming: render partial Markdown without flicker; re-parsing is sampled at a
+  fixed cadence while tokens arrive and snaps to the final text when streaming
+  stops.
+- Links are only opened by an explicit tap, and only for `http`, `https` and
+  `mailto` URLs. No automatic opening.
+- No HTML or JavaScript rendering, no WebView, no remote images.
+- Treat model output as untrusted input; unsafe link schemes stay plain text and
+  code stays inert.
+- Provider, domain and persistence layers are unchanged.
+
+### Implementation decisions
+
+- A small in-repository parser and highlighter were chosen over a third-party
+  Markdown library. This avoids an unverified dependency and licence, keeps the
+  APK small and makes streaming behaviour and security review explicit.
+- New code lives in `feature/chat/markdown/`:
+  `MarkdownModels`, `MarkdownParser`, `SyntaxHighlighter`, `CodeFileTypes` and
+  `MarkdownText` (Compose renderer).
+- The highlighter recognises comments, strings, numbers, keywords and literals
+  for Kotlin, Java, C#, JavaScript/TypeScript, Python, shell, SQL, C/C++, Go,
+  Rust, HTML/XML, CSS, JSON and YAML. Unknown languages render as plain text.
+- Syntax colours use existing Material roles (primary, secondary, tertiary,
+  onSurfaceVariant), so Light and Dark themes stay consistent.
 
 ### Verification
 
-- Unit tests for Markdown parsing and code-language handling.
-- Tests for code block copy and the language-to-extension/MIME mapping.
-- Screenshot tests for light/dark, lists, headings, tables, long code blocks,
-  code block toolbar and a partially streamed message.
-- Copy/select, download-picker and TalkBack checks.
-- Real-device check by the owner.
+- Unit tests for Markdown parsing, language handling, highlighting and
+  language-to-extension/MIME mapping.
+- Tests for code block copy.
+- Screenshot tests for Light/Dark, compact width, tables, lists, headings, long
+  code blocks, the code block toolbar and a partially streamed code fence.
+- Owner real-device check of selection, copy, the download picker and TalkBack
+  remains pending.
 
-### Dependencies / decisions
-
-- Choose a maintained Compose Markdown renderer and syntax-highlighting library,
-  or a small custom parser plus highlighter. Verify licences and pinned versions
-  before implementation.
-- Confirm whether this is part of MVP acceptance or a post-MVP enhancement.
-
-## Stage 7 — MVP acceptance
+## Stage 8 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

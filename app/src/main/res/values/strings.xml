@@ -36,6 +36,11 @@
     <string name="model_sheet_note">Provider connections arrive in a later stage.</string>
     <string name="generating">Generating…</string>
     <string name="stopped">Stopped</string>
+    <string name="code_block_copy">Copy code</string>
+    <string name="code_block_copied">Copied</string>
+    <string name="code_block_download">Download code</string>
+    <string name="code_block_saved">Saved</string>
+    <string name="code_block_save_failed">Could not save</string>
     <string name="disclaimer">AI can make mistakes. Check important information.</string>
     <string name="attachments_soon">Attachments arrive in a later stage.</string>
     <string name="attachment_remove">Remove attachment</string>

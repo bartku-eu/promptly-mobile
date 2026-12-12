@@ -37,6 +37,11 @@
     <string name="model_sheet_note">Połączenia z providerami pojawią się w kolejnym etapie.</string>
     <string name="generating">Generuję...</string>
     <string name="stopped">Zatrzymano</string>
+    <string name="code_block_copy">Kopiuj kod</string>
+    <string name="code_block_copied">Skopiowano</string>
+    <string name="code_block_download">Pobierz kod</string>
+    <string name="code_block_saved">Zapisano</string>
+    <string name="code_block_save_failed">Nie udało się zapisać</string>
     <string name="disclaimer">AI może popełniać błędy. Sprawdzaj ważne informacje.</string>
     <string name="attachments_soon">Załączniki pojawią się w kolejnym etapie.</string>
     <string name="attachment_remove">Usuń załącznik</string>

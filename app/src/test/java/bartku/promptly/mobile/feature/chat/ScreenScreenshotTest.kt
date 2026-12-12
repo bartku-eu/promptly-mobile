@@ -1,5 +1,6 @@
 package bartku.promptly.mobile.feature.chat
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
@@ -49,6 +51,7 @@ import bartku.promptly.mobile.ui.theme.PromptlyTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -122,6 +125,54 @@ class ScreenScreenshotTest {
                 id = "4",
                 role = ChatRole.ASSISTANT,
                 text = context.getString(R.string.sample_assistant_2),
+            ),
+        ),
+        effort = EffortLevel.MEDIUM,
+    )
+
+    private val richCode = """
+fun greet(name: String): String {
+    val message = "Hello, " + name // greeting
+    return message
+}
+""".trimIndent()
+
+    private fun richMarkdown(): String = """
+# Rich rendering
+
+This is **bold**, *italic*, ~~struck~~ and `inline code`.
+
+## Checklist
+
+- First item
+- Second item with a [link](https://example.com)
+  1. Nested step
+  2. Another step
+
+> A quote with **emphasis**.
+
+| Element | Status |
+| --- | --- |
+| Parser | ready |
+| Tests | 123 |
+
+```kotlin
+$richCode
+```
+""".trimIndent()
+
+    private fun richState(): ChatUiState = ChatUiState(
+        history = sampleHistory(),
+        messages = listOf(
+            UiMessage(
+                id = "1",
+                role = ChatRole.USER,
+                text = "Show me rich rendering.",
+            ),
+            UiMessage(
+                id = "2",
+                role = ChatRole.ASSISTANT,
+                text = richMarkdown(),
             ),
         ),
         effort = EffortLevel.MEDIUM,
@@ -687,6 +738,86 @@ class ScreenScreenshotTest {
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun richMessageLight() {
+        capture("chat-rich-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = richState(),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun richMessageDark() {
+        capture("chat-rich-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = richState(),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w360dp-h1700dp-xxhdpi")
+    fun richMessageCompactPolishDark() {
+        capture("chat-rich-compact-pl-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = richState(),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun streamingCodeBlockLight() {
+        capture("chat-streaming-code-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Write a Kotlin function.",
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            text = "Here is the code:\n\n```kotlin\nfun main() {",
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun codeBlockCopyWritesToClipboard() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = richState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.code_block_copy))
+            .performClick()
+        composeRule.waitForIdle()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(
+            richCode,
+            clipboard.primaryClip?.getItemAt(0)?.text?.toString(),
+        )
     }
 
     @Test

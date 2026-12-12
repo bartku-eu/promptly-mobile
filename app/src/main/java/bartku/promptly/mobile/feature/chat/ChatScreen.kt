@@ -120,6 +120,7 @@ import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ModelSelection
+import bartku.promptly.mobile.feature.chat.markdown.MarkdownMessage
 import bartku.promptly.mobile.ui.common.descriptionRes
 import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
@@ -511,10 +512,11 @@ private fun MessageBubble(message: UiMessage) {
                     }
                     if (message.text.isNotEmpty()) {
                         SelectionContainer {
-                            Text(
+                            MarkdownMessage(
                                 text = message.text,
-                                style = MaterialTheme.typography.bodyLarge,
                                 color = textColor,
+                                isUser = isUser,
+                                isStreaming = message.isStreaming,
                             )
                         }
                     } else if (message.isStreaming) {
