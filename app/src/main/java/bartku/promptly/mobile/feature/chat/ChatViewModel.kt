@@ -24,7 +24,6 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.GeneratedImage
 import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
 import bartku.promptly.mobile.core.domain.ImageGenerationRequest
-import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure

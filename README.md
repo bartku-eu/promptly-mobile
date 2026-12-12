@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/branding/promptly-logo.jpg" width="160" alt="Promptly Mobile logo">
+  <img src="assets/branding/Promptly-1024.png" width="160" alt="Promptly Mobile logo">
 </p>
 
 # Promptly Mobile
@@ -8,7 +8,7 @@ A provider-neutral AI chat application for Android. One conversation
 experience across independent AI providers, with provider-specific behaviour
 isolated behind adapters.
 
-**Status:** Beta. The application shell, provider-neutral core, all five
+**Status:** RC candidate. The application shell, provider-neutral core, all five
 planned providers, attachments, persistent local history and rich message
 rendering are implemented. Supported attachment paths are images
 (JPEG/PNG/WebP), plain-text files and PDFs extracted locally to text.
@@ -21,8 +21,9 @@ before sending. A foreground service keeps generation alive while the app is in
 the background, with one automatic retry before the first token and a manual
 retry after partial output. Optional completion notifications and their content
 mode are configured in Settings. The model picker has Chat and Graphics tabs;
-OpenAI and Gemini image models support text-to-image and reference edits, with
-estimated cost confirmation. Text, Markdown, code and PDF-derived text files can
+OpenAI, Gemini, OpenRouter and OpenCode image models support text-to-image and
+reference edits, with estimated cost confirmation and a full-screen zoomable
+gallery. Text, Markdown, code and PDF-derived text files can
 be edited or created with AI, reviewed as a diff, and saved as a new version or
 overwritten through the system picker. Settings also include an author section.
 A development mock provider remains for deterministic testing. Live provider

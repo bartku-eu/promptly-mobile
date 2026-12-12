@@ -8,6 +8,11 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.GeneratedImages
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderAdapter
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -31,7 +36,13 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -43,7 +54,9 @@ class OpenRouterAdapter(
     private val client: OkHttpClient,
     private val baseUrl: HttpUrl,
     private val appTitle: String = "Promptly Mobile",
-) : ProviderAdapter {
+) : ProviderAdapter, ImageGenerationAdapter {
+    override val providerId: String = PROVIDER_ID
+
     override val descriptor = ProviderDescriptor(
         id = PROVIDER_ID,
         displayName = "OpenRouter",
@@ -257,6 +270,84 @@ class OpenRouterAdapter(
         }.flowOn(Dispatchers.IO)
     }
 
+    override fun imageModels(): List<ImageModelInfo> = OPENROUTER_IMAGE_MODELS
+
+    override suspend fun generateImage(
+        request: ImageGenerationRequest,
+        credentials: ProviderCredentials?,
+    ): ProviderResult<GeneratedImages> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        val body = buildJsonObject {
+            put("model", request.modelId)
+            put("prompt", request.prompt)
+            put("n", request.count.coerceIn(1, 4))
+            request.aspectRatio?.let { put("aspect_ratio", it) }
+            request.resolution?.let { put("resolution", it) }
+            request.quality?.let { put("quality", it) }
+            if (request.referenceImages.isNotEmpty()) {
+                putJsonArray("input_references") {
+                    request.referenceImages.forEach { image ->
+                        add(
+                            buildJsonObject {
+                                put("type", "image_url")
+                                putJsonObject("image_url") {
+                                    put(
+                                        "url",
+                                        "data:${image.mimeType};base64," +
+                                            Base64.getEncoder().encodeToString(image.bytes),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        try {
+            client.newCall(
+                requestBuilder("images")
+                    .header("Authorization", "Bearer $key")
+                    .header("X-Title", appTitle)
+                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@use ProviderResult.Failure(errorFor(response, request.modelId))
+                }
+                val root = runCatching {
+                    json.parseToJsonElement(response.body.string()).jsonObject
+                }.getOrNull()
+                    ?: return@use ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image response"),
+                    )
+                val images = root["data"]?.jsonArray?.mapNotNull { element ->
+                    val item = element.jsonObject
+                    val encoded = item["b64_json"]?.jsonPrimitive?.content
+                        ?: return@mapNotNull null
+                    val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+                        ?: return@mapNotNull null
+                    GeneratedImage(
+                        bytes = bytes,
+                        mimeType = item["media_type"]?.jsonPrimitive?.content ?: "image/png",
+                    )
+                }.orEmpty()
+                if (images.isEmpty()) {
+                    ProviderResult.Failure(ProviderFailure.Unknown("No image returned"))
+                } else {
+                    val cost = root["usage"]
+                        ?.jsonObject
+                        ?.get("cost")
+                        ?.jsonPrimitive
+                        ?.doubleOrNull
+                    ProviderResult.Success(GeneratedImages(images, cost))
+                }
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     private fun requestBuilder(vararg segments: String): Request.Builder {
         var url = baseUrl
         segments.forEach { segment ->
@@ -444,6 +535,57 @@ class OpenRouterAdapter(
 
     companion object {
         const val PROVIDER_ID = "openrouter"
+        private val OPENROUTER_IMAGE_MODELS = listOf(
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "openai/gpt-image-2.5-sunburst",
+                displayName = "GPT Image 2.5 Sunburst",
+                description = "OpenAI image generation and edits via OpenRouter.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3", "16:9", "9:16"),
+                resolutions = listOf("1K", "2K", "4K"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 4,
+                costs = mapOf("low" to 0.0132, "medium" to 0.0435, "high" to 0.0527),
+                sizeMultipliers = mapOf("2K" to 2.0, "4K" to 4.0),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "google/gemini-nano-banana-2.1",
+                displayName = "Nano Banana 2.1",
+                description = "Gemini image generation with edits.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf(
+                    "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1",
+                    "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+                ),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.0336, "2K" to 0.0504, "4K" to 0.113),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "google/gemini-3.1-flash-image",
+                displayName = "Nano Banana 2",
+                description = "Higher-quality Gemini image generation.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf(
+                    "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1",
+                    "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+                ),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.067, "2K" to 0.101, "4K" to 0.151),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "black-forest-labs/flux.2-pro",
+                displayName = "FLUX.2 Pro",
+                description = "Detailed open image generation via OpenRouter.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16", "4:3", "3:4"),
+                resolutions = listOf("1K", "2K"),
+                costs = mapOf("1K" to 0.03, "2K" to 0.06),
+            ),
+        )
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

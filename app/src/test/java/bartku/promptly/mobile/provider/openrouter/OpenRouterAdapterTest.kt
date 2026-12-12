@@ -7,6 +7,7 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
@@ -55,6 +56,35 @@ class OpenRouterAdapterTest {
         messages = listOf(ChatMessage(DomainChatRole.USER, parts)),
         effort = effort,
     )
+
+    @Test
+    fun generatesImageThroughImageApi() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded","media_type":"image/png"}],"usage":{"cost":0.04}}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-1",
+                modelId = "google/gemini-nano-banana-2.1",
+                prompt = "A red bicycle",
+                aspectRatio = "1:1",
+                resolution = "1K",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val value = (result as ProviderResult.Success).value
+        assertEquals(3, value.images.single().bytes.size)
+        assertEquals(0.04, value.costUsd!!, 0.0001)
+        val recorded = server.takeRequest()
+        assertEquals("/api/v1/images", recorded.path)
+        assertTrue(recorded.body.readUtf8().contains("gemini-nano-banana-2.1"))
+    }
 
     @Test
     fun validateUsesAuthenticatedKeyEndpoint() = runTest {

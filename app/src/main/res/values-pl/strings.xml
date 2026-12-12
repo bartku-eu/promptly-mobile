@@ -2,13 +2,11 @@
 <resources>
     <string name="app_name">Promptly Mobile</string>
     <string name="brand_short">Promptly</string>
-    <string name="brand_tagline">Neutralny wobec providerów czat AI</string>
 
     <string name="open_menu">Otwórz menu</string>
     <string name="close">Zamknij</string>
     <string name="settings">Ustawienia</string>
     <string name="new_chat">Nowy chat</string>
-    <string name="your_conversations">Twoje rozmowy</string>
     <string name="history_empty">Nie masz jeszcze rozmów.</string>
     <string name="more_options">Więcej opcji</string>
     <string name="rename">Zmień nazwę</string>
@@ -37,7 +35,6 @@
     <string name="favorite_add">Dodaj do ulubionych</string>
     <string name="favorite_remove">Usuń z ulubionych</string>
     <string name="model_sheet_title">Wybierz model</string>
-    <string name="model_sheet_note">Połączenia z providerami pojawią się w kolejnym etapie.</string>
     <string name="generating">Generuję...</string>
     <string name="stopped">Zatrzymano</string>
     <string name="retry">Spróbuj ponownie</string>
@@ -62,7 +59,6 @@
     <string name="image_aspect">Proporcje</string>
     <string name="image_resolution">Rozmiar</string>
     <string name="image_quality">Jakość</string>
-    <string name="image_options">Opcje obrazu</string>
     <string name="image_reference_add">Dodaj obraz referencyjny</string>
     <string name="image_edit">Edytuj</string>
     <string name="image_save">Zapisz obraz</string>
@@ -93,14 +89,11 @@
     <string name="file_edit_edit_with_ai">Edytuj z AI</string>
     <string name="file_attach">Załącz plik</string>
     <string name="file_create_with_ai">Utwórz plik z AI</string>
-    <string name="image_mode_hint">Tryb grafiki — wybierz model czatu, aby wrócić do rozmowy.</string>
     <string name="code_block_copy">Kopiuj kod</string>
     <string name="code_block_copied">Skopiowano</string>
     <string name="code_block_download">Pobierz kod</string>
     <string name="code_block_saved">Zapisano</string>
     <string name="code_block_save_failed">Nie udało się zapisać</string>
-    <string name="disclaimer">AI może popełniać błędy. Sprawdzaj ważne informacje.</string>
-    <string name="attachments_soon">Załączniki pojawią się w kolejnym etapie.</string>
     <string name="attachment_remove">Usuń załącznik</string>
     <string name="attachment_image">Obraz</string>
     <string name="attachment_document">Dokument</string>
@@ -124,8 +117,6 @@
     <string name="providers_empty_title">Brak połączonych kont</string>
     <string name="providers_empty_body">Połącz konto providera, aby wczytać jego modele.</string>
     <string name="section_models">Preferencje modeli</string>
-    <string name="default_model">Domyślny model</string>
-    <string name="not_selected">Nie wybrano</string>
     <string name="section_effort">Wysiłek rozumowania</string>
     <string name="effort_default_body">Używany w nowych rozmowach.</string>
     <string name="effort_low">Niski</string>
@@ -164,7 +155,6 @@
     <string name="clear_local_data_body">Spowoduje to usunięcie wszystkich rozmów i lokalnych załączników. Połączone konta i ustawienia pozostaną.</string>
     <string name="clear_local_data_confirm">Wyczyść</string>
     <string name="local_data_cleared">Rozmowy i załączniki zostały usunięte.</string>
-    <string name="coming_soon">Wkrótce</string>
     <string name="section_about">O programie</string>
     <string name="about_body">Promptly Mobile to neutralny wobec providerów czat AI na Androida. Rozmowy, wiadomości i załączniki pozostają na tym urządzeniu.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>

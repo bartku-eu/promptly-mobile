@@ -7,6 +7,7 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
@@ -57,6 +58,61 @@ class OpenCodeAdapterTest {
         effort = effort,
         providerEffort = providerEffort,
     )
+
+    @Test
+    fun generatesImageThroughOpenAiImageEndpoint() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(4, 5))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-1",
+                modelId = "gpt-image-2.5-sunburst",
+                prompt = "A red bicycle",
+                size = "1024x1024",
+                quality = "medium",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        assertEquals(2, (result as ProviderResult.Success).value.images.single().bytes.size)
+        val recorded = server.takeRequest()
+        assertEquals("/inference/openai/v1/images/generations", recorded.path)
+        assertEquals("Bearer oc_sk_test", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun generatesGeminiImageThroughConsole() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(6, 7))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"$encoded"}}]}}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-2",
+                modelId = "gemini-nano-banana-2.1",
+                prompt = "A red bicycle",
+                aspectRatio = "1:1",
+                resolution = "1K",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals(
+            "/inference/google/v1beta/models/gemini-nano-banana-2.1:generateContent",
+            recorded.path,
+        )
+    }
 
     @Test
     fun validateUsesConsoleModelsEndpoint() = runTest {

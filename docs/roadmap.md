@@ -16,10 +16,16 @@ Implemented and checkpointed:
 - Stage 7 — rich message rendering, syntax-highlighted code, copy/download
 - Stage 8 — model favourites, demo-model removal, no-model state
 - Stage 9 — Beta polish: final branding, author section
+- Stage 10 — reliable background generation
+- Stage 11 — response notifications
+- Stage 12 — model list polish
+- Stage 14 — image generation (OpenAI, Gemini)
+- Stage 15 — AI file editing and creation
+- Stage 16 — OpenRouter/OpenCode images, full-screen gallery, expanded options
 
-Phase: **Beta**. Candidate Build `261212031` (`versionCode` 83) is ready for the
-owner's device test and acceptance. The local Beta package and `beta-<BuildID>`
-tag are created only after acceptance.
+Phase: **RC**. Candidate Build `261212032` (`versionCode` 84) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261212032/`
+and `rc-261212032` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -188,10 +194,19 @@ Status: **implemented** in Build `261212031`.
 
 ## Stage 16 — Image breadth
 
-- OpenRouter image catalogue and `/api/v1/images`.
-- OpenCode Console image models with a price warning.
-- Image editing directly from a generated image card.
-- More provider-specific size/quality options and gallery polish.
+Status: **implemented** in Build `261212032`.
+
+- OpenRouter image models via `POST /api/v1/images`.
+- OpenCode Console image models via its native OpenAI, Gemini and xAI endpoints,
+  with a price warning for GPT Image.
+- Full-screen image viewer with pinch-to-zoom, pan, double-tap reset, save and
+  edit.
+- Expanded aspect, size and quality options, including OpenAI mapped sizes and
+  Gemini 0.5K/8K tiers where supported.
+- Gallery thumbnails now open the full-screen viewer; generated images can be
+  saved or reused as references.
+- Static curated OpenRouter/OpenCode image lists are used for now; dynamic
+  OpenRouter catalogue refresh remains a later refinement.
 
 ## Stage 17 — MVP acceptance
 

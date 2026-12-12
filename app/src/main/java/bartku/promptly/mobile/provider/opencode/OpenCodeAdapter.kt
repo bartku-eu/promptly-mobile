@@ -8,6 +8,11 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.GeneratedImages
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderAdapter
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -31,7 +36,12 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -42,7 +52,9 @@ class OpenCodeAdapter(
     private val client: OkHttpClient,
     private val inferenceBaseUrl: HttpUrl,
     private val consoleBaseUrl: HttpUrl,
-) : ProviderAdapter {
+) : ProviderAdapter, ImageGenerationAdapter {
+    override val providerId: String = PROVIDER_ID
+
     override val descriptor = ProviderDescriptor(
         id = PROVIDER_ID,
         displayName = "OpenCode",
@@ -247,6 +259,159 @@ class OpenCodeAdapter(
         }.flowOn(Dispatchers.IO)
     }
 
+    override fun imageModels(): List<ImageModelInfo> = OPENCODE_IMAGE_MODELS
+
+    override suspend fun generateImage(
+        request: ImageGenerationRequest,
+        credentials: ProviderCredentials?,
+    ): ProviderResult<GeneratedImages> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        val isGemini = request.modelId.startsWith("gemini-")
+        val isGrok = request.modelId.startsWith("grok-")
+        val body = if (isGemini) {
+            buildJsonObject {
+                putJsonArray("contents") {
+                    add(
+                        buildJsonObject {
+                            put("role", "user")
+                            putJsonArray("parts") {
+                                add(buildJsonObject { put("text", request.prompt) })
+                                request.referenceImages.forEach { image ->
+                                    add(
+                                        buildJsonObject {
+                                            putJsonObject("inlineData") {
+                                                put("mimeType", image.mimeType)
+                                                put(
+                                                    "data",
+                                                    Base64.getEncoder().encodeToString(image.bytes),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+                putJsonObject("generationConfig") {
+                    putJsonArray("responseModalities") {
+                        add(JsonPrimitive("IMAGE"))
+                    }
+                    if (request.aspectRatio != null || request.resolution != null) {
+                        putJsonObject("imageConfig") {
+                            request.aspectRatio?.let { put("aspectRatio", it) }
+                            request.resolution?.let { put("imageSize", it) }
+                        }
+                    }
+                }
+            }
+        } else {
+            buildJsonObject {
+                put("model", request.modelId)
+                put("prompt", request.prompt)
+                put("n", request.count.coerceIn(1, 4))
+                request.size?.let { put("size", it) }
+                request.quality?.let { put("quality", it) }
+                if (isGrok) {
+                    put("response_format", "b64_json")
+                    request.aspectRatio?.let { put("aspect_ratio", it) }
+                    request.resolution?.let { put("resolution", it) }
+                }
+                if (request.referenceImages.isNotEmpty()) {
+                    putJsonArray("input_references") {
+                        request.referenceImages.forEach { image ->
+                            add(
+                                buildJsonObject {
+                                    put("type", "image_url")
+                                    putJsonObject("image_url") {
+                                        put(
+                                            "url",
+                                            "data:${image.mimeType};base64," +
+                                                Base64.getEncoder().encodeToString(image.bytes),
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val url = when {
+            isGemini -> inferenceBaseUrl.resolve(
+                "google/v1beta/models/${request.modelId}:generateContent",
+            )
+            isGrok -> inferenceBaseUrl.resolve("xai/v1/images/generations")
+            else -> inferenceBaseUrl.resolve("openai/v1/images/generations")
+        } ?: return@withContext ProviderResult.Failure(
+            ProviderFailure.ModelUnavailable(request.modelId),
+        )
+
+        try {
+            client.newCall(
+                Request.Builder()
+                    .url(url)
+                    .header("Authorization", "Bearer $key")
+                    .header("Content-Type", "application/json")
+                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@use ProviderResult.Failure(errorFor(response, request.modelId))
+                }
+                val root = runCatching {
+                    json.parseToJsonElement(response.body.string()).jsonObject
+                }.getOrNull()
+                    ?: return@use ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image response"),
+                    )
+                val images = if (isGemini) {
+                    root["candidates"]
+                        ?.jsonArray
+                        ?.firstOrNull()
+                        ?.jsonObject
+                        ?.get("content")
+                        ?.jsonObject
+                        ?.get("parts")
+                        ?.jsonArray
+                        ?.mapNotNull { part ->
+                            val inline = part.jsonObject["inlineData"]?.jsonObject
+                                ?: part.jsonObject["inline_data"]?.jsonObject
+                                ?: return@mapNotNull null
+                            val encoded = inline["data"]?.jsonPrimitive?.content
+                                ?: return@mapNotNull null
+                            GeneratedImage(
+                                bytes = Base64.getDecoder().decode(encoded),
+                                mimeType = inline["mimeType"]?.jsonPrimitive?.content
+                                    ?: "image/png",
+                            )
+                        }
+                        .orEmpty()
+                } else {
+                    root["data"]?.jsonArray?.mapNotNull { element ->
+                        val encoded = element.jsonObject["b64_json"]
+                            ?.jsonPrimitive?.content
+                            ?: return@mapNotNull null
+                        GeneratedImage(
+                            bytes = Base64.getDecoder().decode(encoded),
+                            mimeType = element.jsonObject["media_type"]
+                                ?.jsonPrimitive?.content
+                                ?: "image/png",
+                        )
+                    }.orEmpty()
+                }
+                if (images.isEmpty()) {
+                    ProviderResult.Failure(ProviderFailure.Unknown("No image returned"))
+                } else {
+                    ProviderResult.Success(GeneratedImages(images))
+                }
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     private fun inferenceRequest(vararg segments: String): Request.Builder {
         var url = inferenceBaseUrl
         segments.forEach { segment ->
@@ -423,6 +588,43 @@ class OpenCodeAdapter(
 
     companion object {
         const val PROVIDER_ID = "opencode"
+        private val OPENCODE_IMAGE_MODELS = listOf(
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gpt-image-2.5-sunburst",
+                displayName = "GPT Image 2.5 Sunburst",
+                description = "OpenAI image generation via OpenCode Console. Billed at $1/image plus token usage.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "3:2", "2:3"),
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536"),
+                qualities = listOf("low", "medium", "high"),
+                maxImages = 1,
+                costs = mapOf("low" to 1.0, "medium" to 1.0, "high" to 1.0),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "gemini-nano-banana-2.1",
+                displayName = "Nano Banana 2.1",
+                description = "Gemini image generation through OpenCode Console.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf(
+                    "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1",
+                    "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+                ),
+                resolutions = listOf("1K", "2K", "4K"),
+                costs = mapOf("1K" to 0.0336, "2K" to 0.0504, "4K" to 0.113),
+            ),
+            ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = "grok-imagine-image-2.0",
+                displayName = "Grok Imagine 2.0",
+                description = "xAI image generation through OpenCode Console.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1", "16:9", "9:16"),
+                resolutions = listOf("1K"),
+                costs = mapOf("1K" to 0.04),
+            ),
+        )
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
