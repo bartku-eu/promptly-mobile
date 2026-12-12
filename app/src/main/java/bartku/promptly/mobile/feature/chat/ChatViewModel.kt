@@ -685,13 +685,14 @@ class ChatViewModel @JvmOverloads constructor(
             modelId = choice.modelId,
             accountId = choice.accountId,
         )
+        _state.update {
+            it.copy(mode = if (choice.imageModel != null) ComposerMode.IMAGE else ComposerMode.CHAT)
+        }
         viewModelScope.launch {
             if (choice.imageModel != null) {
                 settingsRepository.setActiveImageModel(selection)
-                settingsRepository.setComposerMode(ComposerMode.IMAGE)
             } else {
                 settingsRepository.setActiveModel(selection)
-                settingsRepository.setComposerMode(ComposerMode.CHAT)
             }
         }
     }
@@ -790,9 +791,6 @@ class ChatViewModel @JvmOverloads constructor(
                 imageReferences = listOf(attachment),
                 imageError = null,
             )
-        }
-        viewModelScope.launch {
-            settingsRepository.setComposerMode(ComposerMode.IMAGE)
         }
     }
 
@@ -1468,7 +1466,6 @@ class ChatViewModel @JvmOverloads constructor(
                 choice.accountId == imageSelection.accountId
         }
         val imageModel = imageChoice?.imageModel
-        val mode = settingsValue.composerMode
         val current = _state.value
         val aspect = imageModel?.aspectRatios
             ?.let { values -> current.imageAspect.takeIf { it in values } ?: values.firstOrNull() }
@@ -1492,7 +1489,6 @@ class ChatViewModel @JvmOverloads constructor(
 
         _state.update {
             it.copy(
-                mode = mode,
                 modelLabel = model?.let(::compactModelName)
                     ?: app.getString(R.string.no_model_selected),
                 modelProviderLabel = model?.let { active -> providerNameFor(active.providerId) },

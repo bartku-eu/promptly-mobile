@@ -17,7 +17,7 @@ Implemented and checkpointed:
 - Stage 8 — model favourites, demo-model removal, no-model state
 - Stage 9 — Beta polish: final branding, author section
 
-Phase: **Beta**. Candidate Build `261212030` (`versionCode` 82) is ready for the
+Phase: **Beta**. Candidate Build `261212031` (`versionCode` 83) is ready for the
 owner's device test and acceptance. The local Beta package and `beta-<BuildID>`
 tag are created only after acceptance.
 
@@ -158,7 +158,7 @@ Status: **implemented** in Build `261212022`.
 
 ## Stage 14 — Image generation
 
-Status: **OpenAI and Gemini implemented** in Build `261212030`.
+Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 - Model picker tabs `Chat` and `Graphics`; each tab remembers its own model.
 - Selecting an image model switches the composer to image mode without changing
@@ -174,7 +174,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212030`.
 
 ## Stage 15 — File editing and creation
 
-Status: **implemented** in Build `261212030`.
+Status: **implemented** in Build `261212031`.
 
 - “Edit with AI” on text, Markdown and code attachments; PDFs are extracted to
   text first.

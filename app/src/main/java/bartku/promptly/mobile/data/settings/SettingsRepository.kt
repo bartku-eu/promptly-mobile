@@ -68,7 +68,6 @@ data class AppSettings(
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
     val activeModel: ModelSelection = ModelSelection(),
     val activeImageModel: ModelSelection = ModelSelection(),
-    val composerMode: ComposerMode = ComposerMode.CHAT,
     val favoriteModelKeys: Set<String> = emptySet(),
     val responseNotificationsEnabled: Boolean = false,
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
@@ -101,7 +100,6 @@ class SettingsRepository(context: Context) {
                     modelId = preferences[ACTIVE_IMAGE_MODEL_KEY],
                     accountId = preferences[ACTIVE_IMAGE_ACCOUNT_KEY],
                 ),
-                composerMode = ComposerMode.fromStorage(preferences[COMPOSER_MODE_KEY]),
                 favoriteModelKeys = preferences[FAVORITE_MODELS_KEY].orEmpty(),
                 responseNotificationsEnabled = preferences[RESPONSE_NOTIFICATIONS_KEY] ?: false,
                 notificationContentMode = NotificationContentMode.fromStorage(
@@ -164,10 +162,6 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    suspend fun setComposerMode(mode: ComposerMode) {
-        dataStore.edit { it[COMPOSER_MODE_KEY] = mode.storageKey }
-    }
-
     private fun writeSelection(
         preferences: androidx.datastore.preferences.core.MutablePreferences,
         selection: ModelSelection,
@@ -201,7 +195,6 @@ class SettingsRepository(context: Context) {
         val ACTIVE_IMAGE_PROVIDER_KEY = stringPreferencesKey("active_image_provider")
         val ACTIVE_IMAGE_MODEL_KEY = stringPreferencesKey("active_image_model")
         val ACTIVE_IMAGE_ACCOUNT_KEY = stringPreferencesKey("active_image_account")
-        val COMPOSER_MODE_KEY = stringPreferencesKey("composer_mode")
         val FAVORITE_MODELS_KEY = stringSetPreferencesKey("favorite_models")
         val RESPONSE_NOTIFICATIONS_KEY = booleanPreferencesKey("response_notifications")
         val NOTIFICATION_CONTENT_KEY = stringPreferencesKey("notification_content")
