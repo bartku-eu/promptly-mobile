@@ -16,8 +16,8 @@ import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.settings.AppSettings
+import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
-import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +50,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _state = MutableStateFlow(
         ProviderSettingsState(
             providers = buildProviders(),
-            activeModelLabel = app.getString(R.string.demo_model),
+            activeModelLabel = app.getString(R.string.no_model_selected),
         ),
     )
     val state: StateFlow<ProviderSettingsState> = _state.asStateFlow()
@@ -339,12 +339,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private fun resolveActiveModelLabel(): String {
         val selection = settings.activeModel
-        if (!selection.isSet || selection.providerId == DemoProviderAdapter.PROVIDER_ID) {
-            return app.getString(R.string.demo_model)
+        if (
+            !selection.isSet ||
+            selection.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID
+        ) {
+            return app.getString(R.string.no_model_selected)
         }
         return models.firstOrNull {
             it.providerId == selection.providerId && it.modelId == selection.modelId
-        }?.displayName ?: selection.modelId ?: app.getString(R.string.demo_model)
+        }?.displayName ?: selection.modelId ?: app.getString(R.string.no_model_selected)
     }
 
     private fun buildProviders(): List<ProviderChoiceUi> = registry.all()

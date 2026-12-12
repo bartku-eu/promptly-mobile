@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import bartku.promptly.mobile.core.domain.EffortLevel
 import java.io.IOException
@@ -29,12 +30,21 @@ data class ModelSelection(
 ) {
     val isSet: Boolean
         get() = providerId != null && modelId != null
+
+    companion object {
+        /**
+         * The removed Pre-Alpha placeholder provider. Persisted selections from
+         * older builds are treated as "no model selected".
+         */
+        const val LEGACY_DEMO_PROVIDER_ID = "demo"
+    }
 }
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
     val activeModel: ModelSelection = ModelSelection(),
+    val favoriteModelKeys: Set<String> = emptySet(),
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "promptly_settings")
@@ -59,6 +69,7 @@ class SettingsRepository(context: Context) {
                     modelId = preferences[ACTIVE_MODEL_KEY],
                     accountId = preferences[ACTIVE_ACCOUNT_KEY],
                 ),
+                favoriteModelKeys = preferences[FAVORITE_MODELS_KEY].orEmpty(),
             )
         }
 
@@ -68,6 +79,20 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDefaultEffort(level: EffortLevel) {
         dataStore.edit { it[EFFORT_KEY] = level.storageKey }
+    }
+
+    suspend fun toggleFavoriteModel(key: String) {
+        dataStore.edit { preferences ->
+            val favorites = preferences[FAVORITE_MODELS_KEY].orEmpty().toMutableSet()
+            if (!favorites.add(key)) {
+                favorites.remove(key)
+            }
+            if (favorites.isEmpty()) {
+                preferences.remove(FAVORITE_MODELS_KEY)
+            } else {
+                preferences[FAVORITE_MODELS_KEY] = favorites
+            }
+        }
     }
 
     suspend fun setActiveModel(selection: ModelSelection) {
@@ -96,5 +121,6 @@ class SettingsRepository(context: Context) {
         val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")
+        val FAVORITE_MODELS_KEY = stringSetPreferencesKey("favorite_models")
     }
 }

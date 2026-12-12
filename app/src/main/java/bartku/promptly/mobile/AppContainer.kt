@@ -15,7 +15,6 @@ import bartku.promptly.mobile.data.security.AndroidKeystoreCipher
 import bartku.promptly.mobile.data.security.FileSecretStore
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.provider.anthropic.AnthropicAdapter
-import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.provider.gemini.GeminiAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
 import bartku.promptly.mobile.provider.openai.OpenAiAdapter
@@ -74,7 +73,6 @@ class AppContainer(context: Context) {
                 inferenceBaseUrl = "https://opencode.ai/inference/".toHttpUrl(),
                 consoleBaseUrl = "https://opencode.ai/console/".toHttpUrl(),
             ),
-            DemoProviderAdapter { appContext.getString(R.string.mock_reply) },
             MockProviderAdapter { appContext.getString(R.string.mock_reply) },
         ),
     )

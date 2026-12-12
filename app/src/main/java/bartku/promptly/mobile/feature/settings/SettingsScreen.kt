@@ -44,6 +44,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
@@ -55,15 +57,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import bartku.promptly.mobile.R
@@ -72,6 +79,9 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
+import kotlinx.coroutines.launch
+
+private const val GITHUB_URL = "https://github.com/baciany"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,9 +102,14 @@ fun SettingsScreen(
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
     var showClearDataDialog by rememberSaveable { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -411,6 +426,20 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+
+            item { SectionHeader(stringResource(R.string.section_author)) }
+            item {
+                AuthorCard(
+                    onGithubClick = { uriHandler.openUri(GITHUB_URL) },
+                    onComingSoon = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.link_coming_soon),
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -737,6 +766,85 @@ private fun AddAccountDialog(
             }
         },
     )
+}
+
+@Composable
+private fun AuthorCard(
+    onGithubClick: () -> Unit,
+    onComingSoon: () -> Unit,
+) {
+    SettingsCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.author_studio),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SocialButton(
+                    iconRes = R.drawable.ic_social_pinterest,
+                    label = stringResource(R.string.social_pinterest),
+                    onClick = onComingSoon,
+                )
+                SocialButton(
+                    iconRes = R.drawable.ic_social_facebook,
+                    label = stringResource(R.string.social_facebook),
+                    onClick = onComingSoon,
+                )
+                SocialButton(
+                    iconRes = R.drawable.ic_social_x,
+                    label = stringResource(R.string.social_x),
+                    onClick = onComingSoon,
+                )
+                SocialButton(
+                    iconRes = R.drawable.ic_social_github,
+                    label = stringResource(R.string.social_github),
+                    onClick = onGithubClick,
+                )
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = stringResource(R.string.copyright_author),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SocialButton(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.size(52.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
 }
 
 @Composable

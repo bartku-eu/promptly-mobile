@@ -8,15 +8,17 @@ A provider-neutral AI chat application for Android. One conversation
 experience across independent AI providers, with provider-specific behaviour
 isolated behind adapters.
 
-**Status:** Pre-Alpha. The application shell, provider-neutral core, all five
+**Status:** Beta. The application shell, provider-neutral core, all five
 planned providers, attachments, persistent local history and rich message
 rendering are implemented. Supported attachment paths are images
 (JPEG/PNG/WebP), plain-text files and PDFs extracted locally to text.
 Conversations, messages, attachment metadata and image files are stored on the
 device; rename, delete and clear-local-data actions are available. Assistant
 and user messages render Markdown with syntax-highlighted code blocks, copy and
-download actions. A development mock provider remains for deterministic
-testing. Live provider verification is still owner-gated.
+download actions. Models can be favourited with a long press. The temporary
+demo model is gone; a model must be selected before sending. Settings include an
+author section. A development mock provider remains for deterministic testing.
+Live provider verification is still owner-gated.
 
 ## Development
 

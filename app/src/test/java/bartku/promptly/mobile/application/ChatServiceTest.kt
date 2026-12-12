@@ -19,7 +19,6 @@ import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.data.settings.ModelSelection
-import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -56,12 +55,7 @@ class ChatServiceTest {
     }
 
     private val adapter = RecordingAdapter()
-    private val registry = ProviderRegistry(
-        listOf(
-            adapter,
-            DemoProviderAdapter { "demo reply" },
-        ),
-    )
+    private val registry = ProviderRegistry(listOf(adapter))
     private val credentialsProvider: suspend (String) -> ProviderCredentials? = { accountId ->
         if (accountId == "account") ProviderCredentials.ApiKey("key") else null
     }
@@ -191,20 +185,15 @@ class ChatServiceTest {
     }
 
     @Test
-    fun demoSelectionUsesDemoProvider() = runTest {
-        val demoModel = ModelInfo(
-            providerId = DemoProviderAdapter.PROVIDER_ID,
-            modelId = DemoProviderAdapter.MODEL_ID,
-            displayName = "Demo",
-        )
+    fun emptySelectionFailsWithoutCallingAdapter() = runTest {
         val events = service.stream(
             selection = ModelSelection(),
-            model = demoModel,
+            model = model(Support.SUPPORTED),
             messages = messages(),
             effort = EffortLevel.MEDIUM,
         ).toList()
 
-        assertTrue(events.first() is ChatStreamEvent.Started)
-        assertTrue(events.last() is ChatStreamEvent.Completed)
+        assertTrue(events.single() is ChatStreamEvent.Failed)
+        assertNull(adapter.lastRequest)
     }
 }

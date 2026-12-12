@@ -31,7 +31,11 @@
     <string name="send">Send</string>
     <string name="stop">Stop</string>
     <string name="model">Model</string>
-    <string name="demo_model">Demo model</string>    <string name="demo_model_subtitle">Not connected to a provider</string>
+    <string name="no_model_selected">No model selected</string>
+    <string name="model_required">Select a model to send. Connect a provider in Settings.</string>
+    <string name="favorite_model">Favorite model</string>
+    <string name="favorite_add">Add to favorites</string>
+    <string name="favorite_remove">Remove from favorites</string>
     <string name="model_sheet_title">Choose a model</string>
     <string name="model_sheet_note">Provider connections arrive in a later stage.</string>
     <string name="generating">Generating…</string>
@@ -93,9 +97,17 @@
     <string name="local_data_cleared">Conversations and attachments removed.</string>
     <string name="coming_soon">Coming soon</string>
     <string name="section_about">About</string>
-    <string name="about_body">Provider-neutral AI chat for Android.</string>
+    <string name="about_body">Promptly Mobile is a provider-neutral AI chat app for Android. Conversations, messages and attachments stay on this device.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>
     <string name="version_label">Version %1$s</string>
+    <string name="section_author">Author</string>
+    <string name="author_studio">BARTKU Dev Studio</string>
+    <string name="copyright_author">Copyright 2026 by Bartku</string>
+    <string name="social_pinterest">Pinterest</string>
+    <string name="social_facebook">Facebook</string>
+    <string name="social_x">X</string>
+    <string name="social_github">GitHub</string>
+    <string name="link_coming_soon">This link will be available soon.</string>
 
     <string name="history_1">Example conversation · Debian server</string>
     <string name="history_2">Example conversation · Model comparison</string>
@@ -108,7 +120,6 @@
     <string name="sample_user_2">What should we test first?</string>
     <string name="sample_assistant_2">The build, unit tests, and screenshots in both themes.</string>
 
-    <string name="demo_provider_name">Promptly Demo</string>
     <string name="effort_unavailable">Unavailable</string>
     <string name="effort_adjusted">Effort level set to %1$s for this model.</string>
     <string name="effort_help">Affects the model\'s internal reasoning budget. It is not sent as message text, so the model cannot read or repeat it.</string>

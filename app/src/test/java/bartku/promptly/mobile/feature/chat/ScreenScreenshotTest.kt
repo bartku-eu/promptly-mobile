@@ -20,14 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
@@ -179,14 +182,6 @@ $richCode
     )
 
     private fun modelChoices(): List<ModelChoice> = listOf(
-        ModelChoice(
-            providerId = "demo",
-            modelId = "demo-model",
-            accountId = null,
-            displayName = context.getString(R.string.demo_model),
-            providerName = context.getString(R.string.demo_provider_name),
-            accountLabel = null,
-        ),
         ModelChoice(
             providerId = "mock",
             modelId = "mock-fast",
@@ -354,7 +349,11 @@ $richCode
         } else {
             emptyList()
         },
-        activeModelLabel = if (connected) "Gemini 3.8 Flash" else context.getString(R.string.demo_model),
+        activeModelLabel = if (connected) {
+            "Gemini 3.8 Flash"
+        } else {
+            context.getString(R.string.no_model_selected)
+        },
     )
 
     private fun capture(
@@ -615,7 +614,7 @@ $richCode
     @Test
     fun modelSheetLight() {
         capture("model-sheet-light", ThemeMode.LIGHT) {
-            ModelSheetPreview(selected = ModelSelection("demo", "demo-model", null))
+            ModelSheetPreview(selected = ModelSelection("mock", "mock-fast", "account-1"))
         }
     }
 
@@ -626,8 +625,122 @@ $richCode
         }
     }
 
+    @Test
+    fun modelSheetFavoritesLight() {
+        val favorite = modelChoices()[2].favoriteKey
+        capture("model-sheet-favorites-light", ThemeMode.LIGHT) {
+            ModelSheetPreview(
+                selected = ModelSelection("mock", "mock-fast", "account-1"),
+                favoriteModelKeys = setOf(favorite),
+            )
+        }
+    }
+
+    @Test
+    fun modelSheetFavoritesDark() {
+        val favorite = modelChoices()[2].favoriteKey
+        capture("model-sheet-favorites-dark", ThemeMode.DARK) {
+            ModelSheetPreview(
+                selected = ModelSelection("mock", "mock-fast", "account-1"),
+                favoriteModelKeys = setOf(favorite),
+            )
+        }
+    }
+
+    @Test
+    fun modelSheetLongPressTogglesFavorite() {
+        val choices = modelChoices()
+        val favorites = mutableStateOf(emptySet<String>())
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    ModelSheetContent(
+                        choices = choices,
+                        selected = ModelSelection(),
+                        onSelect = {},
+                        onManageProviders = {},
+                        favoriteModelKeys = favorites.value,
+                        onToggleFavorite = { choice ->
+                            favorites.value = if (choice.favoriteKey in favorites.value) {
+                                favorites.value - choice.favoriteKey
+                            } else {
+                                favorites.value + choice.favoriteKey
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val first = choices.first()
+        composeRule.onNodeWithText(first.displayName).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.favorite_model))
+            .assertExists()
+
+        composeRule.onNodeWithText(first.displayName).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.favorite_model))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun noModelSelectedLight() {
+        capture("chat-no-model-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(history = sampleHistory()),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    fun settingsAuthorLight() {
+        capture("settings-author-light", ThemeMode.LIGHT) {
+            SettingsScreen(state = settingsState(ThemeMode.LIGHT))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    fun settingsAuthorDark() {
+        capture("settings-author-dark", ThemeMode.DARK) {
+            SettingsScreen(state = settingsState(ThemeMode.DARK))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    fun authorComingSoonShowsSnackbar() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(state = settingsState(ThemeMode.LIGHT))
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.social_facebook))
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.link_coming_soon))
+            .assertExists()
+    }
+
     @Composable
-    private fun ModelSheetPreview(selected: ModelSelection) {
+    private fun ModelSheetPreview(
+        selected: ModelSelection,
+        favoriteModelKeys: Set<String> = emptySet(),
+        onToggleFavorite: (ModelChoice) -> Unit = {},
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -662,6 +775,8 @@ $richCode
                         selected = selected,
                         onSelect = {},
                         onManageProviders = {},
+                        favoriteModelKeys = favoriteModelKeys,
+                        onToggleFavorite = onToggleFavorite,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

@@ -31,8 +31,11 @@
     <string name="send">Wyślij</string>
     <string name="stop">Zatrzymaj</string>
     <string name="model">Model</string>
-    <string name="demo_model">Model demo</string>
-    <string name="demo_model_subtitle">Niepołączony z providerem</string>
+    <string name="no_model_selected">Nie wybrano modelu</string>
+    <string name="model_required">Wybierz model, aby wysłać. Połącz providera w Ustawieniach.</string>
+    <string name="favorite_model">Ulubiony model</string>
+    <string name="favorite_add">Dodaj do ulubionych</string>
+    <string name="favorite_remove">Usuń z ulubionych</string>
     <string name="model_sheet_title">Wybierz model</string>
     <string name="model_sheet_note">Połączenia z providerami pojawią się w kolejnym etapie.</string>
     <string name="generating">Generuję...</string>
@@ -94,9 +97,17 @@
     <string name="local_data_cleared">Rozmowy i załączniki zostały usunięte.</string>
     <string name="coming_soon">Wkrótce</string>
     <string name="section_about">O programie</string>
-    <string name="about_body">Neutralny wobec providerów czat AI na Androida.</string>
+    <string name="about_body">Promptly Mobile to neutralny wobec providerów czat AI na Androida. Rozmowy, wiadomości i załączniki pozostają na tym urządzeniu.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>
     <string name="version_label">Wersja %1$s</string>
+    <string name="section_author">Autor</string>
+    <string name="author_studio">BARTKU Dev Studio</string>
+    <string name="copyright_author">Copyright 2026 by Bartku</string>
+    <string name="social_pinterest">Pinterest</string>
+    <string name="social_facebook">Facebook</string>
+    <string name="social_x">X</string>
+    <string name="social_github">GitHub</string>
+    <string name="link_coming_soon">Link będzie dostępny wkrótce.</string>
 
     <string name="history_1">Przykładowa rozmowa · Serwer Debian</string>
     <string name="history_2">Przykładowa rozmowa · Porównanie modeli</string>
@@ -109,7 +120,6 @@
     <string name="sample_user_2">Co powinniśmy przetestować najpierw?</string>
     <string name="sample_assistant_2">Build, testy jednostkowe i zrzuty ekranu w obu motywach.</string>
 
-    <string name="demo_provider_name">Promptly Demo</string>
     <string name="effort_unavailable">Niedostępny</string>
     <string name="effort_adjusted">Poziom wysiłku ustawiony na: %1$s (dla tego modelu).</string>
     <string name="effort_help">Wpływa na wewnętrzny budżet rozumowania modelu. Nie jest wysyłany jako tekst wiadomości, więc model nie może go odczytać ani powtórzyć.</string>

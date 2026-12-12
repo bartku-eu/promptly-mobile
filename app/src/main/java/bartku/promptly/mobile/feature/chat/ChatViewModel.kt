@@ -32,9 +32,9 @@ import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.settings.AppSettings
+import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
-import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import bartku.promptly.mobile.ui.common.labelRes
 import java.util.UUID
@@ -47,24 +47,22 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class ChatViewModel(application: Application) : AndroidViewModel(application) {
+class ChatViewModel(
+    application: Application,
+    chatServiceOverride: ChatService? = null,
+) : AndroidViewModel(application) {
     private val app = application
     private val container = (application as PromptlyApplication).container
     private val settingsRepository: SettingsRepository = container.settingsRepository
     private val accountRepository: AccountRepository = container.accountRepository
     private val modelCatalogue: ModelCatalogueRepository = container.modelCatalogueRepository
-    private val chatService: ChatService = container.chatService
+    private val chatService: ChatService = chatServiceOverride ?: container.chatService
     private val conversationRepository: ConversationRepository = container.conversationRepository
     private val attachmentProcessor = container.attachmentProcessor
     private val registry: ProviderRegistry = container.providerRegistry
     private val failureFormatter = ProviderFailureFormatter(application)
 
-    private val _state = MutableStateFlow(
-        ChatUiState(
-            modelLabel = app.getString(R.string.demo_model),
-            modelChoices = listOf(demoChoice()),
-        ),
-    )
+    private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var settingsValue = AppSettings()
@@ -215,6 +213,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if ((text.isEmpty() && pending.isEmpty()) || current.isGenerating) return
 
         val model = activeModel()
+        if (model == null) {
+            _state.update { it.copy(modelNotice = app.getString(R.string.model_required)) }
+            return
+        }
         val images = pending.filter { it.kind == AttachmentKind.IMAGE }
         if (images.isNotEmpty() && model.support(Capability.VISION) != Support.SUPPORTED) {
             _state.update {
@@ -226,7 +228,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val selection = normalizedSelection()
-        val providerId = selection.providerId ?: DemoProviderAdapter.PROVIDER_ID
+        val providerId = selection.providerId ?: return
         val accountId = selection.accountId
         val conversationId = activeConversationId ?: UUID.randomUUID().toString()
         val userMessageId = UUID.randomUUID().toString()
@@ -425,7 +427,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         activeAssistantId = null
         val summary = _state.value.history.firstOrNull { it.id == conversationId }
         if (summary?.providerId != null && summary.modelId != null) {
-            val selection = if (summary.providerId == DemoProviderAdapter.PROVIDER_ID) {
+            val selection = if (summary.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID) {
                 ModelSelection()
             } else {
                 ModelSelection(
@@ -525,19 +527,25 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onModelSelected(choice: ModelChoice) {
-        _state.update { it.copy(attachmentError = null) }
-        val selection = if (choice.providerId == DemoProviderAdapter.PROVIDER_ID) {
-            ModelSelection()
-        } else {
-            ModelSelection(
-                providerId = choice.providerId,
-                modelId = choice.modelId,
-                accountId = choice.accountId,
-            )
-        }
+        _state.update { it.copy(attachmentError = null, modelNotice = null) }
+        val selection = ModelSelection(
+            providerId = choice.providerId,
+            modelId = choice.modelId,
+            accountId = choice.accountId,
+        )
         viewModelScope.launch {
             settingsRepository.setActiveModel(selection)
         }
+    }
+
+    fun onToggleFavoriteModel(choice: ModelChoice) {
+        viewModelScope.launch {
+            settingsRepository.toggleFavoriteModel(choice.favoriteKey)
+        }
+    }
+
+    fun onModelNoticeConsumed() {
+        _state.update { it.copy(modelNotice = null) }
     }
 
     private suspend fun finishStreaming(
@@ -715,54 +723,51 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         return if (selection.isSet) selection else ModelSelection()
     }
 
-    private fun activeModel(): ModelInfo {
+    private fun activeModel(): ModelInfo? {
         val selection = settingsValue.activeModel
-        if (!selection.isSet) return DemoProviderAdapter.MODEL
-        if (selection.providerId == DemoProviderAdapter.PROVIDER_ID) {
-            return DemoProviderAdapter.MODEL
+        if (!selection.isSet || selection.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID) {
+            return null
         }
+        val providerId = selection.providerId ?: return null
+        val modelId = selection.modelId ?: return null
         return cachedModels.firstOrNull {
-            it.providerId == selection.providerId && it.modelId == selection.modelId
+            it.providerId == providerId && it.modelId == modelId
         } ?: ModelInfo(
-            providerId = selection.providerId ?: DemoProviderAdapter.PROVIDER_ID,
-            modelId = selection.modelId ?: DemoProviderAdapter.MODEL_ID,
-            displayName = selection.modelId ?: app.getString(R.string.demo_model),
+            providerId = providerId,
+            modelId = modelId,
+            displayName = modelId,
         )
     }
 
     private fun deriveModelState() {
-        val model = activeModel()
-        val effortSupported = model.support(Capability.REASONING) != Support.UNSUPPORTED
         val selection = settingsValue.activeModel
-        val uiSelection = if (!selection.isSet || selection.providerId == DemoProviderAdapter.PROVIDER_ID) {
-            ModelSelection(
-                providerId = DemoProviderAdapter.PROVIDER_ID,
-                modelId = DemoProviderAdapter.MODEL_ID,
-                accountId = null,
-            )
-        } else {
-            selection
-        }
+            .takeUnless { it.providerId == ModelSelection.LEGACY_DEMO_PROVIDER_ID }
+            ?: ModelSelection()
+        val model = activeModel()
+        val effortSupported =
+            model == null || model.support(Capability.REASONING) != Support.UNSUPPORTED
 
-        val modelKey = buildString {
-            append(model.providerId)
-            append('|')
-            append(model.modelId)
-            append('|')
-            append(selection.accountId)
-            append('|')
-            append(model.support(Capability.REASONING))
-            append('|')
-            append(
-                model.supportedEfforts
-                    ?.sortedBy { it.name }
-                    ?.joinToString(",")
-                    ?: "all",
-            )
-        }
+        val modelKey = model?.let {
+            buildString {
+                append(it.providerId)
+                append('|')
+                append(it.modelId)
+                append('|')
+                append(selection.accountId)
+                append('|')
+                append(it.support(Capability.REASONING))
+                append('|')
+                append(
+                    it.supportedEfforts
+                        ?.sortedBy { effort -> effort.name }
+                        ?.joinToString(",")
+                        ?: "all",
+                )
+            }
+        } ?: "none"
         var adjustedEffort: EffortLevel? = null
         var notice: String? = null
-        if (modelKey != lastActiveModelKey) {
+        if (model != null && modelKey != lastActiveModelKey) {
             lastActiveModelKey = modelKey
             if (effortSupported && !model.supportsEffort(_state.value.effort)) {
                 val replacement = model.defaultEffort?.takeIf { model.supportsEffort(it) }
@@ -781,29 +786,24 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
         _state.update {
             it.copy(
-                modelLabel = compactModelName(model),
-                modelProviderLabel = providerNameFor(model.providerId),
+                modelLabel = model?.let(::compactModelName)
+                    ?: app.getString(R.string.no_model_selected),
+                modelProviderLabel = model?.let { active -> providerNameFor(active.providerId) },
                 modelChoices = buildModelChoices(),
+                favoriteModelKeys = settingsValue.favoriteModelKeys,
                 effortSupported = effortSupported,
-                supportedEfforts = model.supportedEfforts,
+                supportedEfforts = model?.supportedEfforts,
                 effort = adjustedEffort ?: it.effort,
                 effortNotice = notice ?: it.effortNotice,
-                activeSelection = uiSelection,
+                activeSelection = selection,
             )
         }
     }
 
     private fun displayNameFor(model: ModelInfo): String =
-        if (model.providerId == DemoProviderAdapter.PROVIDER_ID) {
-            app.getString(R.string.demo_model)
-        } else {
-            model.displayName
-        }
+        model.displayName.ifBlank { model.modelId }
 
     private fun compactModelName(model: ModelInfo): String {
-        if (model.providerId == DemoProviderAdapter.PROVIDER_ID) {
-            return app.getString(R.string.demo_model)
-        }
         val fullName = model.displayName.ifBlank { model.modelId }
         val withoutProviderPrefix = if (": " in fullName) {
             fullName.substringAfter(": ")
@@ -819,14 +819,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun providerNameFor(providerId: String?): String? {
         if (providerId == null) return null
-        if (providerId == DemoProviderAdapter.PROVIDER_ID) {
-            return app.getString(R.string.demo_provider_name)
-        }
         return registry.descriptor(providerId)?.displayName ?: providerId
     }
 
     private fun buildModelChoices(): List<ModelChoice> {
-        val choices = mutableListOf(demoChoice())
+        val choices = mutableListOf<ModelChoice>()
         accounts
             .filter { it.status == AccountStatus.CONNECTED }
             .forEach { account ->
@@ -843,15 +840,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
             }
-        return choices
+        return FavoriteModels.orderByFavorite(
+            items = choices,
+            favorites = settingsValue.favoriteModelKeys,
+            key = { it.favoriteKey },
+        )
     }
-
-    private fun demoChoice(): ModelChoice = ModelChoice(
-        providerId = DemoProviderAdapter.PROVIDER_ID,
-        modelId = DemoProviderAdapter.MODEL_ID,
-        accountId = null,
-        displayName = app.getString(R.string.demo_model),
-        providerName = app.getString(R.string.demo_provider_name),
-        accountLabel = null,
-    )
 }

@@ -2,9 +2,19 @@ package bartku.promptly.mobile.feature.chat
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import bartku.promptly.mobile.PromptlyApplication
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.application.ChatService
+import bartku.promptly.mobile.core.domain.ChatMessage
+import bartku.promptly.mobile.core.domain.ChatStreamEvent
+import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.data.settings.ModelSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
@@ -23,11 +33,45 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ChatViewModelTest {
     private lateinit var application: Application
+    private lateinit var chatService: ChatService
 
     @Before
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Unconfined)
         application = ApplicationProvider.getApplicationContext()
+        runBlocking {
+            (application as PromptlyApplication).container.settingsRepository.setActiveModel(
+                ModelSelection(
+                    providerId = "test",
+                    modelId = "test-model",
+                    accountId = null,
+                ),
+            )
+        }
+        val reply = application.getString(R.string.mock_reply)
+        chatService = object : ChatService(ProviderRegistry(emptyList()), { null }) {
+            override fun stream(
+                selection: ModelSelection,
+                model: ModelInfo,
+                messages: List<ChatMessage>,
+                effort: EffortLevel,
+            ): Flow<ChatStreamEvent> = flow {
+                emit(ChatStreamEvent.Started)
+                reply.chunked(4).forEach { chunk ->
+                    emit(ChatStreamEvent.TextDelta(chunk))
+                    delay(16)
+                }
+                emit(ChatStreamEvent.Completed)
+            }
+        }
+    }
+
+    private suspend fun awaitModel(viewModel: ChatViewModel) {
+        withTimeout(10_000) {
+            while (!viewModel.state.value.activeSelection.isSet) {
+                delay(10)
+            }
+        }
     }
 
     @After
@@ -45,7 +89,8 @@ class ChatViewModelTest {
 
     @Test
     fun sendAppendsUserAndCompletedAssistantMessage() = runBlocking {
-        val viewModel = ChatViewModel(application)
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
 
         viewModel.onDraftChange("Hello")
         viewModel.onSend()
@@ -65,7 +110,8 @@ class ChatViewModelTest {
 
     @Test
     fun stopKeepsPartialReplyAndEndsGeneration() = runBlocking {
-        val viewModel = ChatViewModel(application)
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
 
         viewModel.onDraftChange("Hello")
         viewModel.onSend()
@@ -85,8 +131,24 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun sendWithoutModelShowsNoticeAndDoesNotCreateMessages() = runBlocking {
+        (application as PromptlyApplication).container.settingsRepository.setActiveModel(
+            ModelSelection(),
+        )
+        val viewModel = ChatViewModel(application, chatService)
+
+        viewModel.onDraftChange("Hello")
+        viewModel.onSend()
+
+        val state = viewModel.state.value
+        assertTrue(state.messages.isEmpty())
+        assertEquals(application.getString(R.string.model_required), state.modelNotice)
+    }
+
+    @Test
     fun newChatClearsMessagesAndDraft() = runBlocking {
-        val viewModel = ChatViewModel(application)
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
 
         viewModel.onDraftChange("Draft")
         viewModel.onSend()

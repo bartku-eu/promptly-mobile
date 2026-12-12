@@ -12,23 +12,26 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.data.settings.ModelSelection
-import bartku.promptly.mobile.provider.demo.DemoProviderAdapter
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
-class ChatService(
+open class ChatService(
     private val registry: ProviderRegistry,
     private val credentialsProvider: suspend (accountId: String) -> ProviderCredentials?,
 ) {
-    fun stream(
+    open fun stream(
         selection: ModelSelection,
         model: ModelInfo,
         messages: List<ChatMessage>,
         effort: EffortLevel,
     ): Flow<ChatStreamEvent> = flow {
-        val providerId = selection.providerId ?: DemoProviderAdapter.PROVIDER_ID
+        val providerId = selection.providerId
+        if (providerId == null) {
+            emit(ChatStreamEvent.Failed(ProviderFailure.ModelUnavailable(model.modelId)))
+            return@flow
+        }
         val adapter = registry.find(providerId)
         if (adapter == null) {
             emit(ChatStreamEvent.Failed(ProviderFailure.ModelUnavailable(model.modelId)))

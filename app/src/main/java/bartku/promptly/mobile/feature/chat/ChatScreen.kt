@@ -7,7 +7,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -44,6 +46,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -103,7 +106,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
@@ -119,6 +127,7 @@ import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.feature.chat.markdown.MarkdownMessage
 import bartku.promptly.mobile.ui.common.descriptionRes
@@ -146,6 +155,8 @@ fun ChatRoute(
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onModelSelected = viewModel::onModelSelected,
+        onToggleFavoriteModel = viewModel::onToggleFavoriteModel,
+        onModelNoticeConsumed = viewModel::onModelNoticeConsumed,
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
@@ -167,6 +178,8 @@ fun ChatScreen(
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onModelSelected: (ModelChoice) -> Unit = {},
+    onToggleFavoriteModel: (ModelChoice) -> Unit = {},
+    onModelNoticeConsumed: () -> Unit = {},
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -195,6 +208,12 @@ fun ChatScreen(
         val notice = state.effortNotice ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(notice)
         onEffortNoticeConsumed()
+    }
+
+    LaunchedEffect(state.modelNotice) {
+        val notice = state.modelNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice)
+        onModelNoticeConsumed()
     }
 
     ModalNavigationDrawer(
@@ -235,7 +254,9 @@ fun ChatScreen(
                     .padding(innerPadding),
             ) {
                 ChatTopBar(
-                    modelLabel = state.modelLabel,
+                    modelLabel = state.modelLabel.ifBlank {
+                        stringResource(R.string.no_model_selected)
+                    },
                     onMenuClick = {
                         focusManager.clearFocus()
                         scope.launch { drawerState.open() }
@@ -292,10 +313,12 @@ fun ChatScreen(
         ModelSheet(
             choices = state.modelChoices,
             selected = state.activeSelection,
+            favoriteModelKeys = state.favoriteModelKeys,
             onSelect = { choice ->
                 onModelSelected(choice)
                 showModelSheet = false
             },
+            onToggleFavorite = onToggleFavoriteModel,
             onManageProviders = {
                 showModelSheet = false
                 onOpenSettings()
@@ -1398,7 +1421,9 @@ private fun SettingsRow(
 private fun ModelSheet(
     choices: List<ModelChoice>,
     selected: ModelSelection,
+    favoriteModelKeys: Set<String>,
     onSelect: (ModelChoice) -> Unit,
+    onToggleFavorite: (ModelChoice) -> Unit,
     onManageProviders: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1413,7 +1438,9 @@ private fun ModelSheet(
         ModelSheetContent(
             choices = choices,
             selected = selected,
+            favoriteModelKeys = favoriteModelKeys,
             onSelect = onSelect,
+            onToggleFavorite = onToggleFavorite,
             onManageProviders = onManageProviders,
         )
     }
@@ -1425,12 +1452,14 @@ fun ModelSheetContent(
     selected: ModelSelection,
     onSelect: (ModelChoice) -> Unit,
     onManageProviders: () -> Unit,
+    favoriteModelKeys: Set<String> = emptySet(),
+    onToggleFavorite: (ModelChoice) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val normalizedQuery = query.trim().lowercase()
-    val filtered = remember(choices, normalizedQuery) {
-        if (normalizedQuery.isEmpty()) {
+    val filtered = remember(choices, normalizedQuery, favoriteModelKeys) {
+        val matching = if (normalizedQuery.isEmpty()) {
             choices
         } else {
             choices.filter { choice ->
@@ -1440,6 +1469,11 @@ fun ModelSheetContent(
                     choice.accountLabel?.lowercase()?.contains(normalizedQuery) == true
             }
         }
+        FavoriteModels.orderByFavorite(
+            items = matching,
+            favorites = favoriteModelKeys,
+            key = { it.favoriteKey },
+        )
     }
 
     Column(
@@ -1493,7 +1527,9 @@ fun ModelSheetContent(
                         selected = selected.providerId == choice.providerId &&
                             selected.modelId == choice.modelId &&
                             selected.accountId == choice.accountId,
+                        favorite = choice.favoriteKey in favoriteModelKeys,
                         onSelect = { onSelect(choice) },
+                        onToggleFavorite = { onToggleFavorite(choice) },
                     )
                 }
             }
@@ -1501,7 +1537,7 @@ fun ModelSheetContent(
 
         Spacer(Modifier.height(14.dp))
         Text(
-            text = if (choices.size <= 1) {
+            text = if (choices.isEmpty()) {
                 stringResource(R.string.model_sheet_connect_hint)
             } else {
                 stringResource(R.string.model_sheet_cached_hint)
@@ -1515,16 +1551,40 @@ fun ModelSheetContent(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ModelChoiceRow(
     choice: ModelChoice,
     selected: Boolean,
+    favorite: Boolean,
     onSelect: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(12.dp)
+    val haptics = LocalHapticFeedback.current
+    val toggleLabel = stringResource(
+        if (favorite) R.string.favorite_remove else R.string.favorite_add,
+    )
     Surface(
-        onClick = onSelect,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .combinedClickable(
+                onClick = onSelect,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleFavorite()
+                },
+            )
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(toggleLabel) {
+                        onToggleFavorite()
+                        true
+                    },
+                )
+            },
+        shape = shape,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
@@ -1570,6 +1630,17 @@ private fun ModelChoiceRow(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
+            }
+            if (favorite) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = stringResource(R.string.favorite_model),
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                if (selected) {
+                    Spacer(Modifier.width(6.dp))
+                }
             }
             if (selected) {
                 Icon(

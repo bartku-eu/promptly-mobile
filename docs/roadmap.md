@@ -13,9 +13,13 @@ Implemented and checkpointed:
 - Stage 4D — OpenCode Console (Go intentionally excluded)
 - Stage 5 — attachments (images, text files, locally extracted PDF text)
 - Stage 6 — persistent history, rename/delete, clear-local-data
+- Stage 7 — rich message rendering, syntax-highlighted code, copy/download
+- Stage 8 — model favourites, demo-model removal, no-model state
+- Stage 9 — Beta polish: final branding, author section
 
-Phase: Pre-Alpha. The owner still needs to run the combined device test and
-accept the stages.
+Phase: **Beta**. Candidate Build `261212018` (`versionCode` 70) is ready for the
+owner's device test and acceptance. The local Beta package and `beta-<BuildID>`
+tag are created only after acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -86,7 +90,31 @@ owner's real-device check.
 - Owner real-device check of selection, copy, the download picker and TalkBack
   remains pending.
 
-## Stage 8 — MVP acceptance
+## Stage 8 — Beta entry
+
+Status: **implemented** in Build `261212018`. The Beta candidate includes:
+
+- model favourites persisted in DataStore; long-press adds or removes a star and
+  sorts favourite rows to the top, including search results;
+- the Pre-Alpha demo model removed from the production registry and UI;
+- explicit “No model selected” state; sending prompts the user to choose a
+  model or connect a provider;
+- existing demo conversations remain readable but do not restore a demo model;
+- Development mock kept for testing without live keys.
+
+## Stage 9 — Beta polish
+
+Status: **branding and author section implemented**; stylistic audit pending.
+
+- Final branding: `assets/branding/Promptly-1024.png` now drives the launcher
+  icon (legacy, round, adaptive, monochrome), the Android 12 splash icon and the
+  in-app mark / sidebar.
+- Author section in Settings: BARTKU Dev Studio, social row and copyright.
+  GitHub is active; Pinterest, Facebook and X are inactive placeholders that
+  show a “coming soon” message until real URLs are supplied.
+- Pending: stylistic audit pass after the owner's Beta device test.
+
+## Stage 10 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

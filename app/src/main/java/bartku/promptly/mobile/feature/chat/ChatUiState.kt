@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.chat
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.conversation.ConversationSummary
+import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 
 enum class ChatRole {
@@ -27,7 +28,10 @@ data class ModelChoice(
     val displayName: String,
     val providerName: String,
     val accountLabel: String?,
-)
+) {
+    val favoriteKey: String
+        get() = FavoriteModels.key(providerId, modelId, accountId)
+}
 
 data class UiMessage(
     val id: String,
@@ -49,10 +53,12 @@ data class ChatUiState(
     val effortSupported: Boolean = true,
     val supportedEfforts: Set<EffortLevel>? = null,
     val effortNotice: String? = null,
-    val modelLabel: String = "Demo model",
-    val modelProviderLabel: String? = "Promptly Demo",
+    val modelNotice: String? = null,
+    val modelLabel: String = "",
+    val modelProviderLabel: String? = null,
     val activeSelection: ModelSelection = ModelSelection(),
     val modelChoices: List<ModelChoice> = emptyList(),
+    val favoriteModelKeys: Set<String> = emptySet(),
     val pendingAttachments: List<UiAttachment> = emptyList(),
     val isPreparingAttachments: Boolean = false,
     val attachmentError: String? = null,
