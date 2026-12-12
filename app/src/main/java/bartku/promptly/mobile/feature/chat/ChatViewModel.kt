@@ -47,7 +47,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class ChatViewModel(
+// @JvmOverloads keeps the public (Application) constructor that
+// AndroidViewModelFactory resolves at runtime.
+class ChatViewModel @JvmOverloads constructor(
     application: Application,
     chatServiceOverride: ChatService? = null,
 ) : AndroidViewModel(application) {

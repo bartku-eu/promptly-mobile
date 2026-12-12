@@ -17,7 +17,7 @@ Implemented and checkpointed:
 - Stage 8 — model favourites, demo-model removal, no-model state
 - Stage 9 — Beta polish: final branding, author section
 
-Phase: **Beta**. Candidate Build `261212018` (`versionCode` 70) is ready for the
+Phase: **Beta**. Candidate Build `261212020` (`versionCode` 72) is ready for the
 owner's device test and acceptance. The local Beta package and `beta-<BuildID>`
 tag are created only after acceptance.
 
@@ -92,7 +92,7 @@ owner's real-device check.
 
 ## Stage 8 — Beta entry
 
-Status: **implemented** in Build `261212018`. The Beta candidate includes:
+Status: **implemented** in Build `261212020`. The Beta candidate includes:
 
 - model favourites persisted in DataStore; long-press adds or removes a star and
   sorts favourite rows to the top, including search results;
@@ -104,7 +104,7 @@ Status: **implemented** in Build `261212018`. The Beta candidate includes:
 
 ## Stage 9 — Beta polish
 
-Status: **branding and author section implemented**; stylistic audit pending.
+Status: **branding and author section implemented** in Build `261212020`; stylistic audit pending.
 
 - Final branding: `assets/branding/Promptly-1024.png` now drives the launcher
   icon (legacy, round, adaptive, monochrome), the Android 12 splash icon and the
@@ -113,6 +113,9 @@ Status: **branding and author section implemented**; stylistic audit pending.
   GitHub is active; Pinterest, Facebook and X are inactive placeholders that
   show a “coming soon” message until real URLs are supplied.
 - Pending: stylistic audit pass after the owner's Beta device test.
+- Startup smoke test now covers the `Application` ViewModel constructor used by
+  `AndroidViewModelFactory`; a missing constructor caused an immediate crash
+  after the splash screen in Build `261212019`.
 
 ## Stage 10 — MVP acceptance
 
