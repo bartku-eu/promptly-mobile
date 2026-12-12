@@ -55,6 +55,8 @@
     <string name="image_model_tab">Graphics</string>
     <string name="chat_model_tab">Chat</string>
     <string name="image_prompt_placeholder">Describe the image…</string>
+    <string name="image_viewer_zoom_hint">Pinch to zoom · double-tap to reset</string>
+    <string name="image_preview_unavailable">Preview unavailable</string>
     <string name="image_settings_title">Image settings</string>
     <string name="image_settings_done">Done</string>
     <string name="image_aspect">Aspect ratio</string>

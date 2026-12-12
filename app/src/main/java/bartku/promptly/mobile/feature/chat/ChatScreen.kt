@@ -274,6 +274,7 @@ fun ChatScreen(
     var pendingFileSave by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingFileOverwrite by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingImageSave by remember { mutableStateOf<UiAttachment?>(null) }
+    var fullScreenImageId by rememberSaveable { mutableStateOf<String?>(null) }
     val createFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
@@ -414,6 +415,7 @@ fun ChatScreen(
                                 saveImageLauncher.launch(attachment.displayName)
                             },
                             onEditImage = onUseImageAsReference,
+                            onOpenImage = { image -> fullScreenImageId = image.id },
                             onScroll = { focusManager.clearFocus() },
                         )
                     }
@@ -544,6 +546,29 @@ fun ChatScreen(
             onResolutionChange = onImageResolutionChange,
             onQualityChange = onImageQualityChange,
             onDismiss = { showImageSettingsSheet = false },
+        )
+    }
+
+    val fullScreenImage = remember(state.messages, fullScreenImageId) {
+        fullScreenImageId?.let { id ->
+            state.messages.asSequence()
+                .flatMap { it.attachments.asSequence() }
+                .firstOrNull { it.id == id && it.kind == AttachmentKind.IMAGE }
+        }
+    }
+    if (fullScreenImage != null) {
+        FullScreenImageViewer(
+            image = fullScreenImage,
+            onClose = { fullScreenImageId = null },
+            onSave = { image ->
+                fullScreenImageId = null
+                pendingImageSave = image
+                saveImageLauncher.launch(image.displayName)
+            },
+            onEdit = { image ->
+                fullScreenImageId = null
+                onUseImageAsReference(image)
+            },
         )
     }
 
@@ -716,6 +741,7 @@ private fun MessageList(
     onEditFile: (UiAttachment) -> Unit = {},
     onSaveImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
+    onOpenImage: (UiAttachment) -> Unit = {},
     onScroll: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
@@ -749,6 +775,7 @@ private fun MessageList(
                 onEditFile = onEditFile,
                 onSaveImage = onSaveImage,
                 onEditImage = onEditImage,
+                onOpenImage = onOpenImage,
             )
         }
     }
@@ -762,6 +789,7 @@ private fun MessageBubble(
     onEditFile: (UiAttachment) -> Unit = {},
     onSaveImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
+    onOpenImage: (UiAttachment) -> Unit = {},
 ) {
     val isUser = message.role == ChatRole.USER
     val bubbleColor =
@@ -803,6 +831,7 @@ private fun MessageBubble(
                             onEditFile = onEditFile,
                             onSaveImage = onSaveImage,
                             onEditImage = onEditImage,
+                            onOpenImage = onOpenImage,
                         )
                         if (message.text.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
@@ -942,6 +971,7 @@ private fun MessageAttachmentRow(
     onEditFile: (UiAttachment) -> Unit = {},
     onSaveImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
+    onOpenImage: (UiAttachment) -> Unit = {},
 ) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -961,7 +991,9 @@ private fun MessageAttachmentRow(
                             modifier = Modifier
                                 .width(110.dp)
                                 .height(82.dp)
-                                .clip(RoundedCornerShape(10.dp)),
+                                .clip(RoundedCornerShape(10.dp))
+                                .testTag("message_image_${attachment.id}")
+                                .clickable { onOpenImage(attachment) },
                         )
                         Row {
                             TextButton(

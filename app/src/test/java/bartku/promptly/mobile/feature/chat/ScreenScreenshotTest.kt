@@ -983,6 +983,52 @@ $richCode
     }
 
     @Test
+    fun fullScreenImageLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        mode = ComposerMode.IMAGE,
+                        modelChoices = imageChoices(),
+                        activeImageSelection = ModelSelection(
+                            providerId = "openai",
+                            modelId = "gpt-image-2.5-flare",
+                            accountId = "account-3",
+                        ),
+                        imageLabel = "GPT Image 2.5 Flare",
+                        messages = listOf(
+                            UiMessage(
+                                id = "1",
+                                role = ChatRole.ASSISTANT,
+                                attachments = listOf(
+                                    UiAttachment(
+                                        id = "image-full",
+                                        kind = AttachmentKind.IMAGE,
+                                        displayName = "generated-full.png",
+                                        mimeType = "image/png",
+                                        sizeBytes = 512,
+                                        imageBytes = samplePng(),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_image_image-full").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("full_screen_image_viewer").assertExists()
+        composeRule.onRoot().captureRoboImage("build/screenshots/full-screen-image-light.png")
+        composeRule.onNodeWithTag("full_screen_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("full_screen_image_viewer").assertDoesNotExist()
+    }
+
+    @Test
     fun imageSettingsSheetLight() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
