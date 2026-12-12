@@ -188,10 +188,6 @@ fun FullScreenImageViewer(
                         color = Color.White.copy(alpha = 0.78f),
                     )
                     Row {
-                        TextButton(onClick = { onSave(image) }) {
-                            Text(stringResource(R.string.image_save), color = Color.White)
-                        }
-                        Spacer(Modifier.width(4.dp))
                         TextButton(onClick = { onEdit(image) }) {
                             Icon(
                                 imageVector = Icons.Outlined.Edit,
