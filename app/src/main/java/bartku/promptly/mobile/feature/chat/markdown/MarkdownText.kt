@@ -154,7 +154,11 @@ private fun MarkdownBlockView(
             style = headingStyle(block.level),
         )
 
-        is MarkdownBlock.CodeBlock -> CodeBlockView(block)
+        is MarkdownBlock.CodeBlock -> {
+            if (block.code.isNotBlank() || block.closed) {
+                CodeBlockView(block)
+            }
+        }
 
         is MarkdownBlock.Quote -> QuoteBlock(block, color, isUser)
 

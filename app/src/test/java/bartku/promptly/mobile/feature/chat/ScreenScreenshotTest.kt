@@ -1382,6 +1382,31 @@ $richCode
     }
 
     @Test
+    fun fileCardWithNestedCodeLight() {
+        capture("file-card-nested-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    messages = listOf(
+                        UiMessage(
+                            id = "file-1",
+                            role = ChatRole.ASSISTANT,
+                            text = "Gotowe.\n\n" +
+                                "```markdown filename=\"Czym-jest-HTML.md\"\n" +
+                                "# HTML\n\n" +
+                                "```html\n<h1>Hello</h1>\n```\n\n" +
+                                "## Podsumowanie\nHTML jest fundamentem stron.\n" +
+                                "```",
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
     fun fileCardDark() {
         capture("file-card-dark", ThemeMode.DARK) {
             ChatScreen(

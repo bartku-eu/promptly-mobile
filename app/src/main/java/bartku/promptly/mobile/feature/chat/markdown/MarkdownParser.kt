@@ -47,24 +47,20 @@ object MarkdownParser {
                 val info = fence.groupValues[3]
                 val language = normalizeLanguage(info)
                 val fileName = fileName(info)
-                val codeLines = mutableListOf<String>()
-                var cursor = index + 1
-                var closed = false
-                while (cursor < lines.size) {
-                    if (isClosingFence(lines[cursor], marker)) {
-                        closed = true
-                        break
-                    }
-                    codeLines += lines[cursor]
-                    cursor++
-                }
+                val closingIndex = findClosingFenceIndex(
+                    lines = lines,
+                    start = index + 1,
+                    opening = marker,
+                    legacyFileBlock = fileName != null && marker.length == 3,
+                )
+                val codeEnd = closingIndex ?: lines.size
                 blocks += MarkdownBlock.CodeBlock(
                     language = language,
-                    code = codeLines.joinToString("\n"),
-                    closed = closed,
+                    code = lines.subList(index + 1, codeEnd).joinToString("\n"),
+                    closed = closingIndex != null,
                     fileName = fileName,
                 )
-                index = if (closed) cursor + 1 else cursor
+                index = closingIndex?.plus(1) ?: lines.size
                 continue
             }
 
@@ -308,6 +304,43 @@ object MarkdownParser {
         if (cells.size == size) return cells
         if (cells.size > size) return cells.take(size)
         return cells + List(size - cells.size) { "" }
+    }
+
+    /**
+     * A three-backtick file block may contain an ordinary Markdown code block.
+     * Models often close the outer file block with the same marker, so use the
+     * last matching closing fence before the next file block instead of the
+     * first one. Fences with four or more backticks already nest correctly.
+     */
+    private fun findClosingFenceIndex(
+        lines: List<String>,
+        start: Int,
+        opening: String,
+        legacyFileBlock: Boolean,
+    ): Int? {
+        if (!legacyFileBlock) {
+            var cursor = start
+            while (cursor < lines.size) {
+                if (isClosingFence(lines[cursor], opening)) return cursor
+                cursor++
+            }
+            return null
+        }
+
+        var lastClosing: Int? = null
+        var cursor = start
+        while (cursor < lines.size) {
+            val fence = FENCE.matchEntire(lines[cursor])
+            if (fence != null) {
+                val info = fence.groupValues[3]
+                if (cursor > start && fileName(info) != null) break
+                if (isClosingFence(lines[cursor], opening)) {
+                    lastClosing = cursor
+                }
+            }
+            cursor++
+        }
+        return lastClosing
     }
 
     private fun isClosingFence(line: String, opening: String): Boolean {

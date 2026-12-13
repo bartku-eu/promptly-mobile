@@ -25,9 +25,9 @@ Implemented and checkpointed:
 - Stage 17 — background generation across chats, history kinds, new-graphics menu
 - Stage 18 — chat-driven file creation and editing with saveable file cards
 
-Phase: **RC**. Candidate Build `261213001` (`versionCode` 91) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213001/`
-and `rc-261213001` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261213002` (`versionCode` 92) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213002/`
+and `rc-261213002` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -182,7 +182,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261213001` by Stage 18.
+Status: **superseded** in Build `261213002` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -234,7 +234,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261213001`.
+Status: **implemented** in Build `261213002`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -245,6 +245,8 @@ Status: **implemented** in Build `261213001`.
 - A create-file request in plain chat adds the same instruction.
 - Closed fenced blocks with a filename render as a file card: filename, type,
   expand/collapse preview, copy and **Save file**.
+- Nested code fences inside a Markdown file remain part of the file card; the
+  instruction asks models for a four-backtick outer fence.
 - Saving uses Android's document picker with the sanitized filename and MIME
   type. Unsafe paths and control characters are stripped.
 - PDFs remain text-extracted; edited PDF content is returned as Markdown, not

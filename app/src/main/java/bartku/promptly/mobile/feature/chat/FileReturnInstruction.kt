@@ -47,10 +47,11 @@ object FileReturnInstruction {
                 "When the user asks you to create, edit, or return a complete file, " +
                     "reply with the complete final file content in a fenced code block.",
             )
-            appendLine("Put the language after the opening backticks and the filename in the info string:")
-            appendLine("```markdown filename=\"Promptly-Project.md\"")
+            appendLine("Put the language after the opening backticks and the filename in the info string.")
+            appendLine("Use four backticks so nested code fences stay inside the file:")
+            appendLine("````markdown filename=\"Promptly-Project.md\"")
             appendLine("...complete file content...")
-            appendLine("```")
+            appendLine("````")
             appendLine(
                 "Return each complete file in a separate block with its own filename. " +
                     "Do not truncate the file, do not return a diff and do not add commentary inside the block.",

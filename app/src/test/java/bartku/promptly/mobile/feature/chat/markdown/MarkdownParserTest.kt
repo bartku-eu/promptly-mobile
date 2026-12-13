@@ -91,6 +91,26 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun keepsNestedCodeInsideLegacyFileBlock() {
+        val text = """
+            ```markdown filename="html.md"
+            # HTML example
+            ```html
+            <h1>Hello</h1>
+            ```
+            ## Podsumowanie
+            HTML is the foundation of the web.
+            ```
+        """.trimIndent()
+        val blocks = MarkdownParser.parse(text)
+        val block = blocks.single() as MarkdownBlock.CodeBlock
+        assertEquals("html.md", block.fileName)
+        assertTrue(block.closed)
+        assertTrue(block.code.contains("```html"))
+        assertTrue(block.code.contains("## Podsumowanie"))
+    }
+
+    @Test
     fun parsesBareFileNameInFenceInfo() {
         val code = MarkdownParser.parse(
             "```kotlin Main.kt\nfun main() = Unit\n```",
