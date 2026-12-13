@@ -175,6 +175,7 @@ class AnthropicAdapter(
                         effort = request.providerEffort ?: effort.name.lowercase(),
                     )
                 },
+                tools = if (request.webSearch) listOf(AnthropicTool()) else null,
             )
             val httpRequest = requestBuilder("messages")
                 .header("Authorization", "Bearer $key")
@@ -439,6 +440,7 @@ class AnthropicAdapter(
                     Support.UNSUPPORTED
                 },
                 Capability.TOOLS to Support.UNKNOWN,
+                Capability.WEB_SEARCH to Support.SUPPORTED,
             ),
             effortValues = if (effortValues.isEmpty()) null else effortValues,
         )

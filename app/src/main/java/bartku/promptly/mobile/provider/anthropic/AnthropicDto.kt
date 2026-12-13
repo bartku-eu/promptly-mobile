@@ -49,6 +49,14 @@ internal data class AnthropicRequest(
     val stream: Boolean = true,
     val system: String? = null,
     @SerialName("output_config") val outputConfig: AnthropicOutputConfig? = null,
+    val tools: List<AnthropicTool>? = null,
+)
+
+@Serializable
+internal data class AnthropicTool(
+    val type: String = "web_search_20250305",
+    val name: String = "web_search",
+    @SerialName("max_uses") val maxUses: Int = 5,
 )
 
 @Serializable

@@ -39,6 +39,12 @@ data class ChatRequest(
     val effort: EffortLevel? = null,
     val providerEffort: String? = null,
     val maxOutputTokens: Long? = null,
+    val webSearch: Boolean = false,
+)
+
+data class WebSource(
+    val title: String?,
+    val url: String,
 )
 
 sealed interface ChatStreamEvent {
@@ -46,6 +52,7 @@ sealed interface ChatStreamEvent {
     data class TextDelta(val text: String) : ChatStreamEvent
     data class ReasoningDelta(val text: String) : ChatStreamEvent
     data class Usage(val inputTokens: Int?, val outputTokens: Int?) : ChatStreamEvent
+    data class Sources(val sources: List<WebSource>) : ChatStreamEvent
     data object Completed : ChatStreamEvent
     data class Failed(val failure: ProviderFailure) : ChatStreamEvent
 }
@@ -56,6 +63,9 @@ interface ProviderAdapter {
     suspend fun validate(credentials: ProviderCredentials?): ProviderResult<AccountIdentity>
 
     suspend fun listModels(credentials: ProviderCredentials?): ProviderResult<List<ModelInfo>>
+
+    fun supportsWebSearch(model: ModelInfo): Boolean =
+        model.support(Capability.WEB_SEARCH) == Support.SUPPORTED
 
     fun stream(
         request: ChatRequest,

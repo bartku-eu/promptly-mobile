@@ -34,6 +34,7 @@ internal data class OpenAiChatRequest(
     val messages: List<OpenAiMessage>,
     val stream: Boolean = true,
     @SerialName("reasoning_effort") val reasoningEffort: String? = null,
+    @SerialName("web_search_options") val webSearchOptions: JsonElement? = null,
 )
 
 @Serializable

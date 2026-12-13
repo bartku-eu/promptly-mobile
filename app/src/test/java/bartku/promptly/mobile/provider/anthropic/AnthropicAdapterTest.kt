@@ -51,6 +51,7 @@ class AnthropicAdapterTest {
         effort: EffortLevel? = EffortLevel.HIGH,
         providerEffort: String? = null,
         maxOutputTokens: Long? = null,
+        webSearch: Boolean = false,
     ) = ChatRequest(
         requestId = "r1",
         modelId = "claude-opus-5-5",
@@ -58,6 +59,7 @@ class AnthropicAdapterTest {
         effort = effort,
         providerEffort = providerEffort,
         maxOutputTokens = maxOutputTokens,
+        webSearch = webSearch,
     )
 
     @Test
@@ -120,6 +122,22 @@ class AnthropicAdapterTest {
         assertEquals(Support.UNSUPPORTED, claude3.support(Capability.REASONING))
         assertEquals(null, claude3.effortValues)
         assertEquals(Support.UNSUPPORTED, claude3.support(Capability.PDF))
+    }
+
+    @Test
+    fun webSearchAddsServerTool() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(request(webSearch = true), credentials).toList()
+
+        val requestBody = server.takeRequest().body.readUtf8()
+        assertTrue(requestBody.contains("web_search_20250305"))
+        assertTrue(requestBody.contains("\"name\":\"web_search\""))
     }
 
     @Test

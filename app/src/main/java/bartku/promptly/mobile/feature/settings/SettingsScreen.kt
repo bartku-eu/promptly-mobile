@@ -102,6 +102,7 @@ fun SettingsScreen(
     onBack: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit = {},
     onDefaultEffortChange: (EffortLevel) -> Unit = {},
+    onDefaultWebSearchChange: (Boolean) -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
     onAddAccount: (providerId: String, label: String, apiKey: String, onResult: (Boolean) -> Unit) -> Unit =
         { _, _, _, _ -> },
@@ -352,6 +353,37 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            item { SectionHeader(stringResource(R.string.section_web_search)) }
+            item {
+                SettingsCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.web_search_default),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.web_search_default_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = state.defaultWebSearchEnabled,
+                            onCheckedChange = onDefaultWebSearchChange,
+                        )
                     }
                 }
             }

@@ -71,6 +71,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
@@ -176,6 +177,7 @@ import bartku.promptly.mobile.ui.common.labelRes
 import bartku.promptly.mobile.ui.components.BrandMark
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -218,6 +220,7 @@ fun ChatRoute(
         onDeleteConversation = viewModel::onDeleteConversation,
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
+        onWebSearchChange = viewModel::onToggleWebSearch,
         onModelSelected = viewModel::onModelSelected,
         onToggleFavoriteModel = viewModel::onToggleFavoriteModel,
         onModelNoticeConsumed = viewModel::onModelNoticeConsumed,
@@ -252,6 +255,7 @@ fun ChatScreen(
     onDeleteConversation: (String) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
+    onWebSearchChange: () -> Unit = {},
     onModelSelected: (ModelChoice) -> Unit = {},
     onToggleFavoriteModel: (ModelChoice) -> Unit = {},
     onModelNoticeConsumed: () -> Unit = {},
@@ -282,6 +286,25 @@ fun ChatScreen(
     val context = LocalContext.current
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
     var modelSheetTab by rememberSaveable { mutableStateOf(ComposerMode.CHAT) }
+    var webNotice by remember { mutableStateOf<String?>(null) }
+    val webEnabledNotice = stringResource(R.string.web_search_enabled_notice)
+    val webDisabledNotice = stringResource(R.string.web_search_disabled_notice)
+    val webUnsupportedNotice = stringResource(R.string.web_search_unsupported_notice)
+    LaunchedEffect(webNotice) {
+        if (webNotice != null) {
+            delay(3500)
+            webNotice = null
+        }
+    }
+    val toggleWebSearch = {
+        if (!state.webSearchSupported) {
+            webNotice = webUnsupportedNotice
+        } else {
+            val enabling = !state.webSearchEnabled
+            onWebSearchChange()
+            webNotice = if (enabling) webEnabledNotice else webDisabledNotice
+        }
+    }
     val attachmentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -384,10 +407,12 @@ fun ChatScreen(
                     isImageMode = state.mode == ComposerMode.IMAGE,
                     onMenuClick = {
                         focusManager.clearFocus()
+                        webNotice = null
                         scope.launch { drawerState.open() }
                     },
                     onModelClick = {
                         focusManager.clearFocus()
+                        webNotice = null
                         modelSheetTab = state.mode
                         showModelSheet = true
                     },
@@ -398,7 +423,7 @@ fun ChatScreen(
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("chat_content")
-                        .clearFocusOnTap(focusManager),
+                        .clearFocusOnTap(focusManager) { webNotice = null },
                 ) {
                     if (state.messages.isEmpty()) {
                         WelcomeState(
@@ -460,6 +485,11 @@ fun ChatScreen(
                         effort = state.effort,
                         effortSupported = state.effortSupported,
                         supportedEfforts = state.supportedEfforts,
+                        webSearchEnabled = state.webSearchEnabled,
+                        webSearchSupported = state.webSearchSupported,
+                        webNotice = webNotice,
+                        onWebSearchToggle = toggleWebSearch,
+                        onDismissWebNotice = { webNotice = null },
                         forceExpanded = initiallyExpandedComposer,
                         pendingAttachments = state.pendingAttachments,
                         isPreparingAttachments = state.isPreparingAttachments,
@@ -468,6 +498,7 @@ fun ChatScreen(
                         onSend = onSend,
                         onStop = onStop,
                         onEffortChange = onEffortChange,
+                        onWebSearchChange = onWebSearchChange,
                         onRemoveAttachment = onRemoveAttachment,
                         onAttach = {
                             attachmentLauncher.launch(arrayOf("*/*"))
@@ -1720,13 +1751,17 @@ private fun ImageSendButton(
     }
 }
 
-private fun Modifier.clearFocusOnTap(focusManager: FocusManager): Modifier =
+private fun Modifier.clearFocusOnTap(
+    focusManager: FocusManager,
+    onTap: () -> Unit = {},
+): Modifier =
     pointerInput(focusManager) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false)
             val up = waitForUpOrCancellation()
             if (up != null) {
                 focusManager.clearFocus()
+                onTap()
             }
         }
     }
@@ -1739,6 +1774,11 @@ private fun Composer(
     effort: EffortLevel,
     effortSupported: Boolean,
     supportedEfforts: Set<EffortLevel>?,
+    webSearchEnabled: Boolean,
+    webSearchSupported: Boolean,
+    webNotice: String?,
+    onWebSearchToggle: () -> Unit,
+    onDismissWebNotice: () -> Unit,
     forceExpanded: Boolean = false,
     pendingAttachments: List<UiAttachment>,
     isPreparingAttachments: Boolean,
@@ -1747,6 +1787,7 @@ private fun Composer(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onEffortChange: (EffortLevel) -> Unit,
+    onWebSearchChange: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onAttach: () -> Unit,
 ) {
@@ -1765,6 +1806,32 @@ private fun Composer(
     }
 
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        webNotice?.let { notice ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Surface(
+                    onClick = onDismissWebNotice,
+                    modifier = Modifier.widthIn(max = 300.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
         Surface(
             modifier = Modifier.animateContentSize(),
             shape = RoundedCornerShape(27.dp),
@@ -1773,7 +1840,10 @@ private fun Composer(
         ) {
             BasicTextField(
                 value = draft,
-                onValueChange = onDraftChange,
+                onValueChange = {
+                    onDismissWebNotice()
+                    onDraftChange(it)
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("composer_input")
@@ -1846,6 +1916,12 @@ private fun Composer(
                                     iconSize = 24.dp,
                                 )
                                 Spacer(Modifier.weight(1f))
+                                WebSearchButton(
+                                    enabled = webSearchEnabled,
+                                    supported = webSearchSupported,
+                                    onClick = onWebSearchToggle,
+                                )
+                                Spacer(Modifier.width(4.dp))
                                 EffortChip(
                                     effort = effort,
                                     enabled = effortSupported,
@@ -1856,7 +1932,10 @@ private fun Composer(
                                 SendButton(
                                     draft = draft,
                                     isGenerating = isGenerating,
-                                    onSend = onSend,
+                                    onSend = {
+                                        onDismissWebNotice()
+                                        onSend()
+                                    },
                                     onStop = onStop,
                                 )
                             }
@@ -1889,11 +1968,21 @@ private fun Composer(
                                 }
                                 innerTextField()
                             }
+                            WebSearchButton(
+                                enabled = webSearchEnabled,
+                                supported = webSearchSupported,
+                                compact = true,
+                                onClick = onWebSearchToggle,
+                            )
+                            Spacer(Modifier.width(4.dp))
                             SendButton(
                                 draft = draft,
                                 isGenerating = isGenerating,
                                 compact = true,
-                                onSend = onSend,
+                                onSend = {
+                                    onDismissWebNotice()
+                                    onSend()
+                                },
                                 onStop = onStop,
                             )
                         }
@@ -1965,6 +2054,64 @@ private fun EffortGauge(
     }
 }
 
+@Composable
+private fun WebSearchButton(
+    enabled: Boolean,
+    supported: Boolean,
+    onClick: () -> Unit,
+    compact: Boolean = false,
+) {
+    val size = if (compact) 34.dp else 40.dp
+    val iconSize = if (compact) 18.dp else 20.dp
+    val active = enabled && supported
+    val toggleDescription = stringResource(R.string.web_search_toggle)
+    val tint = when {
+        active -> MaterialTheme.colorScheme.primary
+        supported -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    }
+    Box {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier
+                .size(size)
+                .testTag("web_search_button")
+                .semantics {
+                    contentDescription = toggleDescription
+                },
+            shape = CircleShape,
+            color = if (active) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            } else {
+                Color.Transparent
+            },
+            contentColor = tint,
+            border = BorderStroke(
+                1.dp,
+                if (active) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(
+                        alpha = if (supported) 1f else 0.5f,
+                    )
+                },
+            ),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Public,
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                    tint = tint,
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EffortChip(
@@ -1981,11 +2128,21 @@ private fun EffortChip(
             ?.ifEmpty { EffortLevel.entries }
             ?: EffortLevel.entries
     }
+    val description = if (enabled) {
+        stringResource(R.string.effort_selected_description, stringResource(effort.labelRes()))
+    } else {
+        stringResource(R.string.effort_unavailable_description)
+    }
+    val size = if (compact) 34.dp else 40.dp
 
     Surface(
         onClick = { if (enabled) expanded = true },
         enabled = enabled,
-        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .size(size)
+            .testTag("effort_button")
+            .semantics { contentDescription = description },
+        shape = CircleShape,
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
@@ -1997,11 +2154,9 @@ private fun EffortChip(
             },
         ),
     ) {
-        Row(
-            modifier = Modifier
-                .heightIn(min = if (compact) 30.dp else 38.dp)
-                .padding(horizontal = if (compact) 9.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
         ) {
             EffortGauge(
                 effort = effort,
@@ -2009,29 +2164,6 @@ private fun EffortChip(
                 size = if (compact) 18.dp else 20.dp,
                 enabled = enabled,
             )
-            Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
-            Text(
-                text = if (enabled) {
-                    stringResource(effort.labelRes())
-                } else {
-                    stringResource(R.string.effort_unavailable)
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            if (enabled) {
-                Spacer(Modifier.width(if (compact) 4.dp else 6.dp))
-                Icon(
-                    imageVector = Icons.Outlined.ExpandMore,
-                    contentDescription = stringResource(R.string.section_effort),
-                    modifier = Modifier.size(if (compact) 12.dp else 14.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 

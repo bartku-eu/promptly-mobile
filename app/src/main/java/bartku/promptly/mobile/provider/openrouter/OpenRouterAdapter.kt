@@ -178,6 +178,7 @@ class OpenRouterAdapter(
                         exclude = true,
                     )
                 },
+                tools = if (request.webSearch) listOf(OpenRouterTool()) else null,
             )
             val httpRequest = requestBuilder("chat", "completions")
                 .header("Authorization", "Bearer $key")
@@ -269,6 +270,10 @@ class OpenRouterAdapter(
             }
         }.flowOn(Dispatchers.IO)
     }
+
+    override fun supportsWebSearch(model: ModelInfo): Boolean =
+        model.providerId == PROVIDER_ID &&
+            model.support(Capability.TOOLS) == Support.SUPPORTED
 
     override fun imageModels(): List<ImageModelInfo> = OPENROUTER_IMAGE_MODELS
 
@@ -504,6 +509,11 @@ class OpenRouterAdapter(
                 Capability.PDF to if (filesSupported) Support.UNKNOWN else Support.UNSUPPORTED,
                 Capability.REASONING to reasoningCapability,
                 Capability.TOOLS to if ("tools" in parameters) {
+                    Support.SUPPORTED
+                } else {
+                    Support.UNSUPPORTED
+                },
+                Capability.WEB_SEARCH to if ("tools" in parameters) {
                     Support.SUPPORTED
                 } else {
                     Support.UNSUPPORTED

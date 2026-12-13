@@ -38,6 +38,17 @@ internal data class GeminiRequest(
     val contents: List<GeminiContent>,
     @SerialName("systemInstruction") val systemInstruction: GeminiContent? = null,
     @SerialName("generationConfig") val generationConfig: GeminiGenerationConfig? = null,
+    val tools: List<GeminiTool>? = null,
+)
+
+@Serializable
+internal data class GeminiTool(
+    @SerialName("google_search") val googleSearch: GeminiGoogleSearch = GeminiGoogleSearch(),
+)
+
+@Serializable
+internal data class GeminiGoogleSearch(
+    @SerialName("excludeDomains") val excludeDomains: List<String>? = null,
 )
 
 @Serializable
@@ -82,6 +93,24 @@ internal data class GeminiResponse(
 internal data class GeminiCandidate(
     val content: GeminiContent? = null,
     @SerialName("finishReason") val finishReason: String? = null,
+    @SerialName("groundingMetadata") val groundingMetadata: GeminiGroundingMetadata? = null,
+)
+
+@Serializable
+internal data class GeminiGroundingMetadata(
+    @SerialName("groundingChunks") val groundingChunks: List<GeminiGroundingChunk>? = null,
+    @SerialName("webSearchQueries") val webSearchQueries: List<String>? = null,
+)
+
+@Serializable
+internal data class GeminiGroundingChunk(
+    val web: GeminiGroundingWeb? = null,
+)
+
+@Serializable
+internal data class GeminiGroundingWeb(
+    val uri: String? = null,
+    val title: String? = null,
 )
 
 @Serializable

@@ -26,6 +26,7 @@ open class ChatService(
         model: ModelInfo,
         messages: List<ChatMessage>,
         effort: EffortLevel,
+        webSearch: Boolean = false,
     ): Flow<ChatStreamEvent> = flow {
         val providerId = selection.providerId
         if (providerId == null) {
@@ -70,6 +71,7 @@ open class ChatService(
             return@flow
         }
 
+        val effectiveWebSearch = webSearch && adapter.supportsWebSearch(model)
         emitAll(
             adapter.stream(
                 request = ChatRequest(
@@ -79,6 +81,7 @@ open class ChatService(
                     effort = effectiveEffort,
                     providerEffort = effectiveEffort?.let { model.effortValues?.get(it) },
                     maxOutputTokens = model.maxOutputTokens,
+                    webSearch = effectiveWebSearch,
                 ),
                 credentials = credentials,
             ),

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Promptly Mobile</string>
+    <string name="app_name">Promptly</string>
     <string name="brand_short">Promptly</string>
 
     <string name="open_menu">Otwórz menu</string>
@@ -226,4 +226,15 @@
     <string name="error_stream_interrupted">Odpowiedź została przerwana.</string>
     <string name="error_cancelled">Odpowiedź zatrzymana.</string>
     <string name="error_unknown">Coś poszło nie tak.</string>
+    <string name="sources_title">Źródła</string>
+    <string name="web_search">Web</string>
+    <string name="web_search_toggle">Wyszukiwanie w internecie</string>
+    <string name="web_search_enabled_notice">Wyszukiwanie w internecie włączone. Model może korzystać z sieci, co może zwiększyć zużycie tokenów.</string>
+    <string name="web_search_disabled_notice">Wyszukiwanie w internecie wyłączone.</string>
+    <string name="web_search_unsupported_notice">Ten model nie obsługuje wyszukiwania w internecie.</string>
+    <string name="effort_selected_description">Wysiłek: %1$s</string>
+    <string name="effort_unavailable_description">Wysiłek: niedostępny</string>
+    <string name="section_web_search">Wyszukiwanie w internecie</string>
+    <string name="web_search_default">Wyszukuj w internecie w nowych rozmowach</string>
+    <string name="web_search_default_body">Nowe rozmowy zaczynają się z włączonym wyszukiwaniem. Istniejące rozmowy zachowują własne ustawienie Web.</string>
 </resources>

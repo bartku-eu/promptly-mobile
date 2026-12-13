@@ -65,6 +65,12 @@ internal data class ChatRequestBody(
     val messages: List<ChatMessageBody>,
     val stream: Boolean = true,
     val reasoning: ReasoningBody? = null,
+    val tools: List<OpenRouterTool>? = null,
+)
+
+@Serializable
+internal data class OpenRouterTool(
+    val type: String = "openrouter:web_search",
 )
 
 @Serializable

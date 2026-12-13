@@ -41,6 +41,9 @@ interface ConversationDao {
     @Query("UPDATE conversations SET hasImageTurns = 1, updatedAt = :updatedAt WHERE id = :id")
     suspend fun markImageTurn(id: String, updatedAt: Long)
 
+    @Query("UPDATE conversations SET webSearchEnabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateWebSearch(id: String, enabled: Boolean, updatedAt: Long)
+
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: String)
 

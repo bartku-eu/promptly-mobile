@@ -13,6 +13,7 @@ enum class Capability {
     PDF,
     REASONING,
     TOOLS,
+    WEB_SEARCH,
 }
 
 enum class Support {

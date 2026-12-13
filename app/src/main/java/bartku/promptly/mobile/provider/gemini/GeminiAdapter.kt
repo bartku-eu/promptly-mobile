@@ -22,6 +22,7 @@ import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.WebSource
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -182,6 +183,7 @@ class GeminiAdapter(
                         ),
                     )
                 },
+                tools = if (request.webSearch) listOf(GeminiTool()) else null,
             )
             val url = baseUrl.newBuilder()
                 .addPathSegment("models")
@@ -202,6 +204,7 @@ class GeminiAdapter(
 
             var failed = false
             var sawFinish = false
+            val sources = mutableListOf<WebSource>()
 
             try {
                 call.execute().use { response ->
@@ -240,6 +243,13 @@ class GeminiAdapter(
                                     }
                                 }
                             }
+                            candidate.groundingMetadata?.groundingChunks?.forEach { chunk ->
+                                val web = chunk.web ?: return@forEach
+                                val uri = web.uri ?: return@forEach
+                                if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                                    sources += WebSource(title = web.title, url = uri)
+                                }
+                            }
                             if (candidate.finishReason != null) {
                                 sawFinish = true
                             }
@@ -252,6 +262,13 @@ class GeminiAdapter(
                                 ),
                             )
                         }
+                    }
+                }
+
+                if (!failed) {
+                    val uniqueSources = sources.distinctBy { it.url }
+                    if (uniqueSources.isNotEmpty()) {
+                        emit(ChatStreamEvent.Sources(uniqueSources))
                     }
                 }
 
@@ -301,6 +318,9 @@ class GeminiAdapter(
         val normalized = modelId.lowercase()
         return normalized.startsWith("gemini-3") || normalized.startsWith("gemini-4")
     }
+
+    override fun supportsWebSearch(model: ModelInfo): Boolean =
+        model.providerId == PROVIDER_ID && model.modelId.startsWith("gemini-")
 
     override fun imageModels(): List<ImageModelInfo> = GEMINI_IMAGE_MODELS
 
@@ -535,6 +555,7 @@ class GeminiAdapter(
                 Capability.PDF to Support.SUPPORTED,
                 Capability.REASONING to if (thinking) Support.SUPPORTED else Support.UNSUPPORTED,
                 Capability.TOOLS to Support.UNKNOWN,
+                Capability.WEB_SEARCH to Support.SUPPORTED,
             ),
             effortValues = effortValues,
         )

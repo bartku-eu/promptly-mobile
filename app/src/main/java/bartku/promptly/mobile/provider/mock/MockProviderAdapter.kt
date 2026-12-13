@@ -94,6 +94,7 @@ class MockProviderAdapter(
             Capability.VISION to Support.UNSUPPORTED,
             Capability.FILES to Support.UNSUPPORTED,
             Capability.PDF to Support.UNSUPPORTED,
+            Capability.WEB_SEARCH to Support.SUPPORTED,
         )
 
         val MODELS = listOf(
@@ -127,6 +128,7 @@ class MockProviderAdapter(
                     Capability.VISION to Support.SUPPORTED,
                     Capability.FILES to Support.SUPPORTED,
                     Capability.PDF to Support.SUPPORTED,
+                    Capability.WEB_SEARCH to Support.SUPPORTED,
                 ),
             ),
             ModelInfo(

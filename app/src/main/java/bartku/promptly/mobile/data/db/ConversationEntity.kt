@@ -16,6 +16,7 @@ data class ConversationEntity(
     val updatedAt: Long,
     val hasChatTurns: Boolean = false,
     val hasImageTurns: Boolean = false,
+    val webSearchEnabled: Boolean? = null,
 )
 
 @Entity(

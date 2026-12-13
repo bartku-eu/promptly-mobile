@@ -20,7 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsFocused
@@ -840,6 +843,126 @@ $richCode
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    @Test
+    fun webSearchEnabledComposerLight() {
+        capture("chat-web-search-on-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = conversationState().copy(
+                    webSearchEnabled = true,
+                    webSearchSupported = true,
+                ),
+                initiallyExpandedComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun webSearchDisabledComposerDark() {
+        capture("chat-web-search-off-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = conversationState().copy(
+                    webSearchEnabled = false,
+                    webSearchSupported = false,
+                ),
+                initiallyExpandedComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun webSearchNoticeLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                var enabled by remember { mutableStateOf(false) }
+                ChatScreen(
+                    state = conversationState().copy(
+                        webSearchEnabled = enabled,
+                        webSearchSupported = true,
+                    ),
+                    onWebSearchChange = { enabled = !enabled },
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("web_search_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot()
+            .captureRoboImage("build/screenshots/chat-web-search-notice-light.png")
+    }
+
+    @Test
+    fun webSearchToggleShowsNotice() {
+        var toggled = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(
+                        webSearchEnabled = false,
+                        webSearchSupported = true,
+                    ),
+                    onWebSearchChange = { toggled = true },
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("web_search_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, toggled)
+        composeRule
+            .onNodeWithText(context.getString(R.string.web_search_enabled_notice))
+            .assertExists()
+    }
+
+    @Test
+    fun unsupportedWebSearchDoesNotToggle() {
+        var toggled = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(
+                        webSearchEnabled = false,
+                        webSearchSupported = false,
+                    ),
+                    onWebSearchChange = { toggled = true },
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("web_search_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, toggled)
+        composeRule
+            .onNodeWithText(context.getString(R.string.web_search_unsupported_notice))
+            .assertExists()
+    }
+
+    @Test
+    fun effortButtonOpensSheetWithoutVisibleLabel() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("effort_button").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_sheet_title))
+            .assertExists()
     }
 
     @Test

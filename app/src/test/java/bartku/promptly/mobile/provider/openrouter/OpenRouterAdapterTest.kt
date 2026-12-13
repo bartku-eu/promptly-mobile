@@ -50,12 +50,29 @@ class OpenRouterAdapterTest {
         modelId: String = "openai/gpt-test",
         effort: EffortLevel? = EffortLevel.HIGH,
         parts: List<ContentPart> = listOf(ContentPart.Text("Hello")),
+        webSearch: Boolean = false,
     ) = ChatRequest(
         requestId = "r1",
         modelId = modelId,
         messages = listOf(ChatMessage(DomainChatRole.USER, parts)),
         effort = effort,
+        webSearch = webSearch,
     )
+
+    @Test
+    fun webSearchAddsServerTool() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(request(webSearch = true), credentials).toList()
+
+        val requestBody = server.takeRequest().body.readUtf8()
+        assertTrue(requestBody.contains("openrouter:web_search"))
+    }
 
     @Test
     fun generatesImageThroughImageApi() = runTest {

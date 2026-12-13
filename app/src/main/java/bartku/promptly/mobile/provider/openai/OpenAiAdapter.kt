@@ -173,6 +173,11 @@ class OpenAiAdapter(
                 reasoningEffort = request.effort?.let { effort ->
                     request.providerEffort ?: effort.name.lowercase()
                 },
+                webSearchOptions = if (request.webSearch) {
+                    kotlinx.serialization.json.buildJsonObject { }
+                } else {
+                    null
+                },
             )
             val httpRequest = requestBuilder("chat", "completions")
                 .header("Authorization", "Bearer $key")
@@ -258,6 +263,9 @@ class OpenAiAdapter(
             }
         }.flowOn(Dispatchers.IO)
     }
+
+    override fun supportsWebSearch(model: ModelInfo): Boolean =
+        model.providerId == PROVIDER_ID && "search" in model.modelId.lowercase()
 
     override fun imageModels(): List<ImageModelInfo> = OPENAI_IMAGE_MODELS
 
@@ -481,6 +489,7 @@ class OpenAiAdapter(
             normalized.startsWith("gpt-4.1") ||
             normalized.startsWith("gpt-5") ||
             normalized.startsWith("gpt-6")
+        val webSearch = "search" in normalized
         val effortValues = if (reasoning) {
             mapOf(
                 EffortLevel.LOW to "low",
@@ -503,6 +512,11 @@ class OpenAiAdapter(
                 Capability.PDF to Support.UNSUPPORTED,
                 Capability.REASONING to if (reasoning) Support.SUPPORTED else Support.UNSUPPORTED,
                 Capability.TOOLS to Support.UNKNOWN,
+                Capability.WEB_SEARCH to if (webSearch) {
+                    Support.SUPPORTED
+                } else {
+                    Support.UNSUPPORTED
+                },
             ),
             effortValues = effortValues,
             defaultEffort = if (reasoning) EffortLevel.MEDIUM else null,

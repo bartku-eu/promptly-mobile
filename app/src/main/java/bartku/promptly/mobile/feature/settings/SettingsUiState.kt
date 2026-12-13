@@ -30,6 +30,7 @@ data class ModelSummaryUi(
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
+    val defaultWebSearchEnabled: Boolean = false,
     val languageTag: String = "",
     val phase: String = "Pre-Alpha",
     val buildId: String = "000000000",

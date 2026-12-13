@@ -50,13 +50,36 @@ class OpenAiAdapterTest {
         effort: EffortLevel? = EffortLevel.HIGH,
         providerEffort: String? = null,
         parts: List<ContentPart> = listOf(ContentPart.Text("Hello")),
+        webSearch: Boolean = false,
     ) = ChatRequest(
         requestId = "r1",
         modelId = modelId,
         messages = listOf(ChatMessage(DomainChatRole.USER, parts)),
         effort = effort,
         providerEffort = providerEffort,
+        webSearch = webSearch,
     )
+
+    @Test
+    fun webSearchUsesSearchOptionsForSearchModel() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                ),
+        )
+
+        adapter.stream(
+            request(modelId = "gpt-5-search-api", webSearch = true),
+            credentials,
+        ).toList()
+
+        val requestBody = server.takeRequest().body.readUtf8()
+        assertTrue(requestBody.contains("\"web_search_options\""))
+    }
 
     @Test
     fun generatesImageFromBase64Response() = runTest {

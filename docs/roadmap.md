@@ -27,10 +27,11 @@ Implemented and checkpointed:
 - Stage 19 — responsive image gallery in chat bubbles
 - Stage 20 — square reference tiles in the image composer
 - Stage 21 — typing-dot animation and conversation-aware notification clearing
+- Stage 22 — per-conversation web search and icon-only effort control
 
-Phase: **RC**. Candidate Build `261213005` (`versionCode` 95) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213005/`
-and `rc-261213005` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261213006` (`versionCode` 96) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213006/`
+and `rc-261213006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -185,7 +186,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261213005` by Stage 18.
+Status: **superseded** in Build `261213006` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -237,7 +238,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261213005`.
+Status: **implemented** in Build `261213006`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -259,7 +260,7 @@ Status: **implemented** in Build `261213005`.
 
 ## Stage 19 — Responsive image gallery in chat bubbles
 
-Status: **implemented** in Build `261213005`.
+Status: **implemented** in Build `261213006`.
 
 - One image fills the full width of the message bubble.
 - Two images use two equal columns.
@@ -274,7 +275,7 @@ Status: **implemented** in Build `261213005`.
 
 ## Stage 20 — Square reference tiles in the image composer
 
-Status: **implemented** in Build `261213005`.
+Status: **implemented** in Build `261213006`.
 
 - Image composer references are now 1:1 square tiles in a horizontally
   scrollable row instead of filename panels.
@@ -287,7 +288,7 @@ Status: **implemented** in Build `261213005`.
 
 ## Stage 21 — Typing dots and notification clearing
 
-Status: **implemented** in Build `261213005`.
+Status: **implemented** in Build `261213006`.
 
 - The three waiting dots keep their existing size and spacing but now pulse
   from 35% to full opacity.
@@ -300,7 +301,33 @@ Status: **implemented** in Build `261213005`.
   untouched until their conversation is opened.
 - The foreground-service progress notification is not affected.
 
-## Stage 22 — MVP acceptance
+## Stage 22 — Per-conversation web search
+
+Status: **implemented** in Build `261213006`.
+
+- Web search is stored per conversation and restored when the conversation is
+  opened.
+- New conversations start from the persisted “Search the web in new chats”
+  setting; existing conversations keep their own state.
+- The composer has a globe button left of the effort gauge. Blue means active,
+  grey means off, and unsupported models keep it disabled.
+- Turning the state on or off shows a compact notice above the composer with a
+  token-usage warning. It auto-dismisses and also clears on typing, sending,
+  tapping the chat area or opening the model/menu controls.
+- The effort control is now a gauge-only button; its level is read from the
+  needle and announced through accessibility text.
+- Gemini requests use Google Search grounding and append web sources to the
+  answer.
+- Anthropic requests use the server-side web search tool.
+- OpenRouter requests use the `openrouter:web_search` server tool when the model
+  supports tools.
+- OpenAI enables `web_search_options` only for dedicated search models;
+  regular OpenAI models remain without Web until the Responses API path
+  is added.
+- The installed application label is now “Promptly” instead of
+  “Promptly Mobile”.
+
+## Stage 23 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

@@ -167,6 +167,26 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun persistsConversationWebSearchState() = runBlocking {
+        val conversationId = repository.createConversation(
+            title = "Web chat",
+            providerId = "mock",
+            accountId = null,
+            modelId = "mock-fast",
+        )
+        repository.updateConversationWebSearch(conversationId, true)
+
+        val summary = repository.observeConversations().first().single()
+        assertEquals(true, summary.webSearchEnabled)
+
+        repository.updateConversationWebSearch(conversationId, false)
+        assertEquals(
+            false,
+            repository.observeConversations().first().single().webSearchEnabled,
+        )
+    }
+
+    @Test
     fun completesImageMessageWithAttachments() = runBlocking {
         val conversationId = repository.createConversation(
             title = "Image",

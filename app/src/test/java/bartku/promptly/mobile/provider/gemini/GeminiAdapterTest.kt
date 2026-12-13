@@ -52,12 +52,14 @@ class GeminiAdapterTest {
         ),
         effort: EffortLevel? = EffortLevel.HIGH,
         providerEffort: String? = null,
+        webSearch: Boolean = false,
     ) = ChatRequest(
         requestId = "r1",
         modelId = modelId,
         messages = messages,
         effort = effort,
         providerEffort = providerEffort,
+        webSearch = webSearch,
     )
 
     @Test
@@ -168,6 +170,27 @@ class GeminiAdapterTest {
         assertTrue(body.contains("\"thinkingLevel\":\"HIGH\""))
         assertTrue(body.contains("\"includeThoughts\":false"))
         assertFalse(body.contains("\"thinkingBudget\""))
+    }
+
+    @Test
+    fun webSearchAddsGoogleSearchToolAndSources() = runTest {
+        val body = """
+            data: {"candidates":[{"content":{"parts":[{"text":"Link"}]},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.com","title":"Example"}}]},"finishReason":"STOP"}]}
+        """.trimIndent() + "\n\n"
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(body),
+        )
+
+        val events = adapter.stream(request(webSearch = true), credentials).toList()
+
+        val source = events.filterIsInstance<ChatStreamEvent.Sources>().single().sources.single()
+        assertEquals("https://example.com", source.url)
+        assertEquals("Example", source.title)
+        val requestBody = server.takeRequest().body.readUtf8()
+        assertTrue(requestBody.contains("\"google_search\""))
     }
 
     @Test

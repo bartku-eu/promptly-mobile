@@ -12,9 +12,11 @@ import bartku.promptly.mobile.data.settings.ThemeMode
 fun SettingsRoute(
     themeMode: ThemeMode,
     defaultEffort: EffortLevel,
+    defaultWebSearch: Boolean,
     languageTag: String,
     onThemeModeChange: (ThemeMode) -> Unit,
     onDefaultEffortChange: (EffortLevel) -> Unit,
+    onDefaultWebSearchChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     onBack: () -> Unit,
     viewModel: SettingsViewModel = viewModel(),
@@ -25,6 +27,7 @@ fun SettingsRoute(
         state = SettingsUiState(
             themeMode = themeMode,
             defaultEffort = defaultEffort,
+            defaultWebSearchEnabled = defaultWebSearch,
             languageTag = languageTag,
             phase = BuildConfig.PHASE,
             buildId = BuildConfig.BUILD_ID,
@@ -44,6 +47,7 @@ fun SettingsRoute(
         onBack = onBack,
         onThemeModeChange = onThemeModeChange,
         onDefaultEffortChange = onDefaultEffortChange,
+        onDefaultWebSearchChange = onDefaultWebSearchChange,
         onLanguageChange = onLanguageChange,
         onAddAccount = viewModel::addAccount,
         onValidateAccount = viewModel::validateAccount,

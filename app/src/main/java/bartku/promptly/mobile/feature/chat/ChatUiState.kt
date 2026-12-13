@@ -57,6 +57,8 @@ data class ChatUiState(
     val effort: EffortLevel = EffortLevel.MEDIUM,
     val effortSupported: Boolean = true,
     val supportedEfforts: Set<EffortLevel>? = null,
+    val webSearchEnabled: Boolean = false,
+    val webSearchSupported: Boolean = false,
     val effortNotice: String? = null,
     val modelNotice: String? = null,
     val mode: ComposerMode = ComposerMode.CHAT,

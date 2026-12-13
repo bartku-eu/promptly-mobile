@@ -49,6 +49,7 @@ class ChatViewModelTest {
             model: ModelInfo,
             messages: List<ChatMessage>,
             effort: EffortLevel,
+            webSearch: Boolean,
         ): Flow<ChatStreamEvent> = flow {
             attempts++
             if (attempts <= failuresBeforeSuccess) {
@@ -87,6 +88,7 @@ class ChatViewModelTest {
                 model: ModelInfo,
                 messages: List<ChatMessage>,
                 effort: EffortLevel,
+                webSearch: Boolean,
             ): Flow<ChatStreamEvent> = flow {
                 emit(ChatStreamEvent.Started)
                 reply.chunked(4).forEach { chunk ->
@@ -235,6 +237,7 @@ class ChatViewModelTest {
                 model: ModelInfo,
                 messages: List<ChatMessage>,
                 effort: EffortLevel,
+                webSearch: Boolean,
             ): Flow<ChatStreamEvent> = flow {
                 attempts++
                 emit(ChatStreamEvent.Started)
@@ -264,6 +267,7 @@ class ChatViewModelTest {
             model: ModelInfo,
             messages: List<ChatMessage>,
             effort: EffortLevel,
+            webSearch: Boolean,
         ): Flow<ChatStreamEvent> = flow {
             requests += messages
             emit(ChatStreamEvent.Started)
@@ -347,6 +351,74 @@ class ChatViewModelTest {
         } finally {
             visibility.onActivityStopped()
         }
+    }
+
+    @Test
+    fun appendsWebSourcesToAssistantMessage() = runBlocking {
+        val service = object : ChatService(ProviderRegistry(emptyList()), { null }) {
+            override fun stream(
+                selection: ModelSelection,
+                model: ModelInfo,
+                messages: List<ChatMessage>,
+                effort: EffortLevel,
+                webSearch: Boolean,
+            ): Flow<ChatStreamEvent> = flow {
+                emit(ChatStreamEvent.Started)
+                emit(ChatStreamEvent.TextDelta("Aktualny wynik"))
+                emit(ChatStreamEvent.Sources(listOf(bartku.promptly.mobile.core.domain.WebSource("Example", "https://example.com"))))
+                emit(ChatStreamEvent.Completed)
+            }
+        }
+        val viewModel = ChatViewModel(application, service)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Sprawdź internecie")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        val text = viewModel.state.value.messages.last().text
+        assertTrue(text.contains("https://example.com"))
+        assertTrue(text.contains(application.getString(R.string.sources_title)))
+    }
+
+    @Test
+    fun newChatUsesDefaultWebSearchSetting() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.settingsRepository.setDefaultWebSearchEnabled(true)
+        try {
+            val viewModel = ChatViewModel(application, chatService)
+            withTimeout(10_000) {
+                while (!viewModel.state.value.webSearchEnabled) {
+                    delay(10)
+                }
+            }
+            viewModel.onNewChat()
+            assertTrue(viewModel.state.value.webSearchEnabled)
+        } finally {
+            container.settingsRepository.setDefaultWebSearchEnabled(false)
+        }
+    }
+
+    @Test
+    fun openingConversationRestoresItsWebSearchState() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        val conversationId = container.conversationRepository.createConversation(
+            title = "Web history",
+            providerId = null,
+            accountId = null,
+            modelId = null,
+        )
+        container.conversationRepository.updateConversationWebSearch(conversationId, true)
+        val viewModel = ChatViewModel(application, chatService)
+        withTimeout(10_000) {
+            while (viewModel.state.value.history.none { it.id == conversationId }) {
+                delay(10)
+            }
+        }
+
+        viewModel.onSelectConversation(conversationId)
+
+        assertTrue(viewModel.state.value.webSearchEnabled)
     }
 
     @Test

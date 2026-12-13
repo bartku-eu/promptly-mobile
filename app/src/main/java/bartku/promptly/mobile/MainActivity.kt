@@ -48,6 +48,11 @@ class MainActivity : AppCompatActivity() {
                     onDefaultEffortChange = { level ->
                         lifecycleScope.launch { settingsRepository.setDefaultEffort(level) }
                     },
+                    onDefaultWebSearchChange = { enabled ->
+                        lifecycleScope.launch {
+                            settingsRepository.setDefaultWebSearchEnabled(enabled)
+                        }
+                    },
                     onLanguageChange = { tag ->
                         val locales = if (tag.isBlank()) {
                             LocaleListCompat.getEmptyLocaleList()

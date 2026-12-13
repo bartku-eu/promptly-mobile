@@ -66,6 +66,7 @@ enum class NotificationContentMode(val storageKey: String) {
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
+    val defaultWebSearchEnabled: Boolean = false,
     val activeModel: ModelSelection = ModelSelection(),
     val activeImageModel: ModelSelection = ModelSelection(),
     val favoriteModelKeys: Set<String> = emptySet(),
@@ -90,6 +91,7 @@ class SettingsRepository(context: Context) {
             AppSettings(
                 themeMode = ThemeMode.fromStorage(preferences[THEME_KEY]),
                 defaultEffort = EffortLevel.fromStorage(preferences[EFFORT_KEY]),
+                defaultWebSearchEnabled = preferences[WEB_SEARCH_KEY] ?: false,
                 activeModel = ModelSelection(
                     providerId = preferences[ACTIVE_PROVIDER_KEY],
                     modelId = preferences[ACTIVE_MODEL_KEY],
@@ -114,6 +116,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDefaultEffort(level: EffortLevel) {
         dataStore.edit { it[EFFORT_KEY] = level.storageKey }
+    }
+
+    suspend fun setDefaultWebSearchEnabled(enabled: Boolean) {
+        dataStore.edit { it[WEB_SEARCH_KEY] = enabled }
     }
 
     suspend fun setResponseNotificationsEnabled(enabled: Boolean) {
@@ -189,6 +195,7 @@ class SettingsRepository(context: Context) {
     private companion object {
         val THEME_KEY = stringPreferencesKey("theme")
         val EFFORT_KEY = stringPreferencesKey("default_effort")
+        val WEB_SEARCH_KEY = booleanPreferencesKey("default_web_search")
         val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")

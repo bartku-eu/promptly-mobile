@@ -24,6 +24,7 @@ fun PromptlyApp(
     onOpenConversationConsumed: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onDefaultEffortChange: (EffortLevel) -> Unit,
+    onDefaultWebSearchChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
 ) {
     val navController = rememberNavController()
@@ -52,9 +53,11 @@ fun PromptlyApp(
             SettingsRoute(
                 themeMode = appSettings.themeMode,
                 defaultEffort = appSettings.defaultEffort,
+                defaultWebSearch = appSettings.defaultWebSearchEnabled,
                 languageTag = languageTag,
                 onThemeModeChange = onThemeModeChange,
                 onDefaultEffortChange = onDefaultEffortChange,
+                onDefaultWebSearchChange = onDefaultWebSearchChange,
                 onLanguageChange = onLanguageChange,
                 onBack = { navController.popBackStack() },
             )

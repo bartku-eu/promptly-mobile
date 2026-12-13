@@ -30,6 +30,7 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.WebSource
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.ConversationRepository
@@ -101,6 +102,7 @@ class ChatViewModel @JvmOverloads constructor(
     private val runningJobs = mutableMapOf<String, RunningGeneration>()
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
+    private var webSearchTouched = false
     private var lastActiveModelKey: String? = null
     private var activeConversationId: String? = null
     private var activeAssistantId: String? = null
@@ -111,6 +113,11 @@ class ChatViewModel @JvmOverloads constructor(
                 settingsValue = settings
                 if (effortOverride == null) {
                     _state.update { it.copy(effort = settings.defaultEffort) }
+                }
+                if (activeConversationId == null && !webSearchTouched) {
+                    _state.update {
+                        it.copy(webSearchEnabled = settings.defaultWebSearchEnabled)
+                    }
                 }
                 deriveModelState()
             }
@@ -377,6 +384,7 @@ class ChatViewModel @JvmOverloads constructor(
         effort: EffortLevel,
     ) {
         var accumulated = ""
+        val sources = mutableListOf<WebSource>()
         var attempt = 0
 
         while (true) {
@@ -388,6 +396,7 @@ class ChatViewModel @JvmOverloads constructor(
                 model = model,
                 messages = messages,
                 effort = effort,
+                webSearch = _state.value.webSearchEnabled,
             ).catch { error ->
                 if (error is CancellationException) throw error
                 failure = ProviderErrorMapper.fromThrowable(error)
@@ -409,6 +418,7 @@ class ChatViewModel @JvmOverloads constructor(
                     }
                     is ChatStreamEvent.ReasoningDelta -> Unit
                     is ChatStreamEvent.Usage -> Unit
+                    is ChatStreamEvent.Sources -> sources += event.sources
                     ChatStreamEvent.Completed -> completed = true
                     is ChatStreamEvent.Failed -> failure = event.failure
                 }
@@ -420,7 +430,7 @@ class ChatViewModel @JvmOverloads constructor(
                 finishStreaming(
                     conversationId = conversationId,
                     assistantId = assistantId,
-                    text = accumulated,
+                    text = appendSources(accumulated, sources),
                 )
                 return
             }
@@ -441,6 +451,20 @@ class ChatViewModel @JvmOverloads constructor(
             )
             return
         }
+    }
+
+    private fun appendSources(text: String, sources: List<WebSource>): String {
+        val unique = sources
+            .filter { it.url.startsWith("http://") || it.url.startsWith("https://") }
+            .distinctBy { it.url }
+            .filterNot { text.contains(it.url) }
+        if (unique.isEmpty()) return text
+        val title = app.getString(R.string.sources_title)
+        val links = unique.joinToString("\n") { source ->
+            val label = source.title?.trim().takeUnless { it.isNullOrBlank() } ?: source.url
+            "- [$label](${source.url})"
+        }
+        return text.trimEnd() + "\n\n**$title**\n$links"
     }
 
     private fun ProviderFailure.isTransient(): Boolean = when (this) {
@@ -611,6 +635,21 @@ class ChatViewModel @JvmOverloads constructor(
         deriveModelState()
     }
 
+    fun onToggleWebSearch() {
+        val current = _state.value
+        if (!current.webSearchSupported) return
+        val enabled = !current.webSearchEnabled
+        webSearchTouched = true
+        _state.update { it.copy(webSearchEnabled = enabled) }
+        activeConversationId?.let { conversationId ->
+            viewModelScope.launch {
+                runCatching {
+                    conversationRepository.updateConversationWebSearch(conversationId, enabled)
+                }
+            }
+        }
+    }
+
     fun onAppForeground() {
         activeConversationId?.let { container.responseNotifier.cancel(it) }
     }
@@ -640,9 +679,13 @@ class ChatViewModel @JvmOverloads constructor(
             viewModelScope.launch { settingsRepository.setActiveModel(selection) }
         }
         val runningKind = runningJobs[conversationId]?.kind
+        webSearchTouched = false
+        val webSearchEnabled = summary?.webSearchEnabled
+            ?: settingsValue.defaultWebSearchEnabled
         _state.update {
             it.copy(
                 selectedConversationId = conversationId,
+                webSearchEnabled = webSearchEnabled,
                 messages = emptyList(),
                 draft = "",
                 isGenerating = runningKind == RunningKind.CHAT,
@@ -726,11 +769,13 @@ class ChatViewModel @JvmOverloads constructor(
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
+        webSearchTouched = false
         publishGenerationState()
         refreshGenerationService()
         _state.update {
             it.copy(
                 messages = emptyList(),
+                webSearchEnabled = settingsValue.defaultWebSearchEnabled,
                 selectedConversationId = null,
                 draft = "",
                 pendingAttachments = emptyList(),
@@ -1156,7 +1201,7 @@ class ChatViewModel @JvmOverloads constructor(
             activeAssistantId = null
         }
         updateMessageUi(conversationId, assistantId) { message ->
-            message.copy(isStreaming = false)
+            message.copy(text = text, isStreaming = false)
         }
         unregisterRunning(conversationId)
     }
@@ -1481,6 +1526,8 @@ class ChatViewModel @JvmOverloads constructor(
                 imageQuality = quality,
                 imageCostUsd = imageCost,
                 effortSupported = effortSupported,
+                webSearchSupported = model != null &&
+                    registry.find(model.providerId)?.supportsWebSearch(model) == true,
                 supportedEfforts = model?.supportedEfforts,
                 effort = adjustedEffort ?: it.effort,
                 effortNotice = notice ?: it.effortNotice,
