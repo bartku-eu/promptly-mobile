@@ -18,6 +18,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -426,6 +428,7 @@ fun ChatScreen(
                         onDraftChange = onImageDraftChange,
                         onOpenSettings = { showImageSettingsSheet = true },
                         onRemoveReference = onRemoveImageReference,
+                        onOpenReference = { reference -> fullScreenImageId = reference.id },
                         onAddReference = {
                             imageReferenceLauncher.launch(arrayOf("image/*"))
                         },
@@ -515,14 +518,16 @@ fun ChatScreen(
         )
     }
 
-    val fullScreenImage = remember(state.messages, fullScreenImageId) {
+    val fullScreenImage = remember(state.messages, state.imageReferences, fullScreenImageId) {
         fullScreenImageId?.let { id ->
             state.messages.asSequence()
                 .flatMap { it.attachments.asSequence() }
                 .firstOrNull { it.id == id && it.kind == AttachmentKind.IMAGE }
+                ?: state.imageReferences.firstOrNull { it.id == id }
         }
     }
     if (fullScreenImage != null) {
+        val fromReference = state.imageReferences.any { it.id == fullScreenImage.id }
         FullScreenImageViewer(
             image = fullScreenImage,
             onClose = { fullScreenImageId = null },
@@ -531,9 +536,13 @@ fun ChatScreen(
                 pendingImageSave = image
                 saveImageLauncher.launch(image.displayName)
             },
-            onEdit = { image ->
-                fullScreenImageId = null
-                onUseImageAsReference(image)
+            onEdit = if (fromReference) {
+                null
+            } else {
+                { image ->
+                    fullScreenImageId = null
+                    onUseImageAsReference(image)
+                }
             },
         )
     }
@@ -895,6 +904,79 @@ private fun TypingDots() {
             )
             if (index < 2) {
                 Spacer(Modifier.width(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReferenceImageRow(
+    references: List<UiAttachment>,
+    onRemove: (String) -> Unit,
+    onOpen: (UiAttachment) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        references.forEach { reference ->
+            val bitmap = remember(reference.id) {
+                decodeAttachmentBitmap(reference.imageBytes)
+            }
+            Box(modifier = Modifier.size(76.dp)) {
+                Surface(
+                    onClick = { onOpen(reference) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("reference_image_${reference.id}"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                ) {
+                    if (bitmap != null) {
+                        Image(
+                            bitmap = bitmap,
+                            contentDescription = reference.displayName,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = reference.displayName,
+                                modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .clickable { onRemove(reference.id) }
+                        .testTag("reference_remove_${reference.id}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.attachment_remove),
+                        modifier = Modifier.size(16.dp),
+                        tint = Color.White,
+                    )
+                }
             }
         }
     }
@@ -1366,6 +1448,7 @@ private fun ImageComposer(
     onDraftChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onRemoveReference: (String) -> Unit,
+    onOpenReference: (UiAttachment) -> Unit,
     onAddReference: () -> Unit,
     onGenerate: () -> Unit,
     onStop: () -> Unit,
@@ -1425,9 +1508,10 @@ private fun ImageComposer(
                                 Spacer(Modifier.height(6.dp))
                             }
                             if (references.isNotEmpty()) {
-                                PendingAttachmentRow(
-                                    attachments = references,
+                                ReferenceImageRow(
+                                    references = references,
                                     onRemove = onRemoveReference,
+                                    onOpen = onOpenReference,
                                 )
                                 Spacer(Modifier.height(8.dp))
                             }

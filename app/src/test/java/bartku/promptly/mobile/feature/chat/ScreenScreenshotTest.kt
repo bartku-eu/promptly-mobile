@@ -1354,6 +1354,90 @@ $richCode
     }
 
     @Test
+    fun imageComposerShowsSquareReferenceTiles() {
+        capture("chat-image-references-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    mode = ComposerMode.IMAGE,
+                    modelChoices = imageChoices(),
+                    activeImageSelection = ModelSelection(
+                        providerId = "openai",
+                        modelId = "gpt-image-2.5-flare",
+                        accountId = "account-3",
+                    ),
+                    imageLabel = "GPT Image 2.5 Flare",
+                    imageDraft = "Połącz te dwa zdjęcia",
+                    imageReferences = listOf(
+                        imageAttachment("ref-1", 400, 400, Color.rgb(57, 136, 245)),
+                        imageAttachment("ref-2", 400, 500, Color.rgb(240, 160, 70)),
+                        imageAttachment("ref-3", 500, 400, Color.rgb(90, 190, 120)),
+                    ),
+                ),
+                initiallyExpandedImageComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun referenceTileOpensViewerWithoutEditAction() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        mode = ComposerMode.IMAGE,
+                        modelChoices = imageChoices(),
+                        imageReferences = listOf(
+                            imageAttachment("ref-1", 400, 400, Color.rgb(57, 136, 245)),
+                        ),
+                    ),
+                    initiallyExpandedImageComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reference_image_ref-1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("full_screen_image_viewer").assertExists()
+        composeRule.onNodeWithText("ref-1.png").assertExists()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.image_edit))
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.image_save))
+            .assertExists()
+    }
+
+    @Test
+    fun referenceTileRemovesCorrectImage() {
+        var removed: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        mode = ComposerMode.IMAGE,
+                        modelChoices = imageChoices(),
+                        imageReferences = listOf(
+                            imageAttachment("ref-1", 400, 400, Color.rgb(57, 136, 245)),
+                            imageAttachment("ref-2", 400, 400, Color.rgb(240, 160, 70)),
+                        ),
+                    ),
+                    onRemoveImageReference = { removed = it },
+                    initiallyExpandedImageComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("reference_remove_ref-2").performClick()
+        assertEquals("ref-2", removed)
+    }
+
+    @Test
     fun twoReferenceImagesUseTwoColumns() {
         capture("chat-gallery-two-light", ThemeMode.LIGHT) {
             ChatScreen(

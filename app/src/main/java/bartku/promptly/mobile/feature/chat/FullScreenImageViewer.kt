@@ -57,7 +57,7 @@ fun FullScreenImageViewer(
     image: UiAttachment,
     onClose: () -> Unit,
     onSave: (UiAttachment) -> Unit,
-    onEdit: (UiAttachment) -> Unit,
+    onEdit: ((UiAttachment) -> Unit)? = null,
 ) {
     val bitmap = remember(image.id) { decodeSampledImage(image.imageBytes) }
     var scale by remember { mutableFloatStateOf(1f) }
@@ -154,7 +154,7 @@ fun FullScreenImageViewer(
                         text = image.displayName,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
@@ -190,17 +190,19 @@ fun FullScreenImageViewer(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Row {
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = { onEdit(image) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = Color.White,
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.image_edit), color = Color.White)
+                    if (onEdit != null) {
+                        Row {
+                            Spacer(Modifier.width(8.dp))
+                            TextButton(onClick = { onEdit(image) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = Color.White,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.image_edit), color = Color.White)
+                            }
                         }
                     }
                 }
