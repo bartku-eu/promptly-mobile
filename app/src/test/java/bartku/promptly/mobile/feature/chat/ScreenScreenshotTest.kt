@@ -866,7 +866,7 @@ $richCode
             ChatScreen(
                 state = conversationState().copy(
                     webSearchEnabled = false,
-                    webSearchSupported = false,
+                    webSearchSupported = true,
                 ),
                 initiallyExpandedComposer = true,
                 modifier = Modifier.fillMaxSize(),
@@ -923,7 +923,7 @@ $richCode
     }
 
     @Test
-    fun unsupportedWebSearchDoesNotToggle() {
+    fun unsupportedWebSearchHidesGlobe() {
         var toggled = false
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
@@ -939,12 +939,8 @@ $richCode
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("web_search_button").performClick()
-        composeRule.waitForIdle()
         assertEquals(false, toggled)
-        composeRule
-            .onNodeWithText(context.getString(R.string.web_search_unsupported_notice))
-            .assertExists()
+        composeRule.onNodeWithTag("web_search_button").assertDoesNotExist()
     }
 
     @Test

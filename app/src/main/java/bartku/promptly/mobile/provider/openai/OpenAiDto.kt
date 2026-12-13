@@ -79,3 +79,74 @@ internal data class OpenAiImageData(
     val url: String? = null,
     @SerialName("media_type") val mediaType: String? = null,
 )
+
+@Serializable
+internal data class OpenAiResponsesRequest(
+    val model: String,
+    val input: List<OpenAiResponsesInput>,
+    val instructions: String? = null,
+    val stream: Boolean = true,
+    val reasoning: OpenAiResponsesReasoning? = null,
+    val tools: List<OpenAiResponsesTool>? = null,
+    @SerialName("max_output_tokens") val maxOutputTokens: Long? = null,
+    val store: Boolean? = false,
+)
+
+@Serializable
+internal data class OpenAiResponsesInput(
+    val role: String,
+    val content: JsonElement,
+)
+
+@Serializable
+internal data class OpenAiResponsesReasoning(
+    val effort: String? = null,
+)
+
+@Serializable
+internal data class OpenAiResponsesTool(
+    val type: String = "web_search",
+)
+
+@Serializable
+internal data class OpenAiResponseStreamEvent(
+    val type: String? = null,
+    val delta: String? = null,
+    val annotation: OpenAiResponseAnnotation? = null,
+    val response: OpenAiResponseEnvelope? = null,
+    val error: OpenAiError? = null,
+    val message: String? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseEnvelope(
+    val usage: OpenAiResponsesUsage? = null,
+    val output: List<OpenAiResponseOutput>? = null,
+    val error: OpenAiError? = null,
+)
+
+@Serializable
+internal data class OpenAiResponsesUsage(
+    @SerialName("input_tokens") val inputTokens: Int? = null,
+    @SerialName("output_tokens") val outputTokens: Int? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseOutput(
+    val type: String? = null,
+    val content: List<OpenAiResponseContent>? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseContent(
+    val type: String? = null,
+    val text: String? = null,
+    val annotations: List<OpenAiResponseAnnotation>? = null,
+)
+
+@Serializable
+internal data class OpenAiResponseAnnotation(
+    val type: String? = null,
+    val url: String? = null,
+    val title: String? = null,
+)

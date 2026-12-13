@@ -2006,12 +2006,14 @@ private fun Composer(
                                     iconSize = 24.dp,
                                 )
                                 Spacer(Modifier.weight(1f))
-                                WebSearchButton(
-                                    enabled = webSearchEnabled,
-                                    supported = webSearchSupported,
-                                    onClick = onWebSearchToggle,
-                                )
-                                Spacer(Modifier.width(4.dp))
+                                if (webSearchSupported) {
+                                    WebSearchButton(
+                                        enabled = webSearchEnabled,
+                                        supported = true,
+                                        onClick = onWebSearchToggle,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                }
                                 EffortChip(
                                     effort = effort,
                                     enabled = effortSupported,
@@ -2058,13 +2060,15 @@ private fun Composer(
                                 }
                                 innerTextField()
                             }
-                            WebSearchButton(
-                                enabled = webSearchEnabled,
-                                supported = webSearchSupported,
-                                compact = true,
-                                onClick = onWebSearchToggle,
-                            )
-                            Spacer(Modifier.width(4.dp))
+                            if (webSearchSupported) {
+                                WebSearchButton(
+                                    enabled = webSearchEnabled,
+                                    supported = true,
+                                    compact = true,
+                                    onClick = onWebSearchToggle,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                            }
                             SendButton(
                                 draft = draft,
                                 isGenerating = isGenerating,

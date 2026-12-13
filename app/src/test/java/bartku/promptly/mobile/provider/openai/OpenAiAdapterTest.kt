@@ -82,6 +82,56 @@ class OpenAiAdapterTest {
     }
 
     @Test
+    fun webSearchUsesResponsesApiForRegularModel() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n" +
+                        "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":4,\"output_tokens\":2},\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hello\",\"annotations\":[{\"type\":\"url_citation\",\"url\":\"https://example.com\",\"title\":\"Example\"}]}]}]}}\n\n",
+                ),
+        )
+
+        val events = adapter.stream(
+            request(
+                modelId = "gpt-6-luna",
+                webSearch = true,
+                parts = listOf(ContentPart.Text("Look this up")),
+            ),
+            credentials,
+        ).toList()
+
+        assertEquals(
+            "Hello",
+            events.filterIsInstance<ChatStreamEvent.TextDelta>().joinToString("") { it.text },
+        )
+        assertEquals(
+            "https://example.com",
+            events.filterIsInstance<ChatStreamEvent.Sources>()
+                .single().sources.single().url,
+        )
+        assertEquals(listOf(ChatStreamEvent.Usage(4, 2)), events.filterIsInstance<ChatStreamEvent.Usage>())
+        val recorded = server.takeRequest()
+        assertEquals("/v1/responses", recorded.path)
+        val requestBody = recorded.body.readUtf8()
+        assertTrue(requestBody.contains("\"web_search\""))
+        assertTrue(requestBody.contains("\"input_text\""))
+    }
+
+    @Test
+    fun webSearchDisabledKeepsChatCompletionsForRegularModel() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"),
+        )
+
+        adapter.stream(request(modelId = "gpt-6-luna", webSearch = false), credentials).toList()
+
+        assertEquals("/v1/chat/completions", server.takeRequest().path)
+    }
+
+    @Test
     fun generatesImageFromBase64Response() = runTest {
         val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
         server.enqueue(

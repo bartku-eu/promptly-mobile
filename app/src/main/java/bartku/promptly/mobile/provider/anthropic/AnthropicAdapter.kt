@@ -341,6 +341,11 @@ class AnthropicAdapter(
             ?: MAX_OUTPUT_TOKENS
     }
 
+    override fun supportsWebSearch(model: ModelInfo): Boolean {
+        if (model.providerId != PROVIDER_ID) return false
+        return model.support(Capability.WEB_SEARCH) != Support.UNSUPPORTED
+    }
+
     private fun errorFor(
         response: okhttp3.Response,
         modelId: String? = null,

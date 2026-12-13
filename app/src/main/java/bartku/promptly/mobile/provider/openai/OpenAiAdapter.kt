@@ -21,6 +21,7 @@ import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.WebSource
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -147,6 +148,11 @@ class OpenAiAdapter(
                 return@flow
             }
 
+            if (request.webSearch && supportsResponses(request.modelId)) {
+                streamResponses(request, key).collect { emit(it) }
+                return@flow
+            }
+
             val messages = request.messages.mapNotNull { message ->
                 val text = message.parts
                     .filterIsInstance<ContentPart.Text>()
@@ -265,7 +271,203 @@ class OpenAiAdapter(
     }
 
     override fun supportsWebSearch(model: ModelInfo): Boolean =
-        model.providerId == PROVIDER_ID && "search" in model.modelId.lowercase()
+        model.providerId == PROVIDER_ID &&
+            ("search" in model.modelId.lowercase() || supportsResponses(model.modelId))
+
+    private fun supportsResponses(modelId: String): Boolean {
+        val normalized = modelId.lowercase()
+        if ("search" in normalized) return false
+        return normalized.startsWith("gpt-5") ||
+            normalized.startsWith("gpt-6") ||
+            normalized.startsWith("o3") ||
+            normalized.startsWith("o4")
+    }
+
+    private fun streamResponses(
+        request: ChatRequest,
+        key: String,
+    ): Flow<ChatStreamEvent> = flow {
+        val instructions = request.messages
+            .filter { it.role == bartku.promptly.mobile.core.domain.DomainChatRole.SYSTEM }
+            .flatMap { it.parts }
+            .filterIsInstance<ContentPart.Text>()
+            .joinToString("\n") { it.text }
+            .takeIf { it.isNotBlank() }
+        val input = request.messages.mapNotNull { message ->
+            if (message.role == bartku.promptly.mobile.core.domain.DomainChatRole.SYSTEM) {
+                return@mapNotNull null
+            }
+            val text = message.parts
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+            val images = if (message.role == bartku.promptly.mobile.core.domain.DomainChatRole.USER) {
+                message.parts.filterIsInstance<ContentPart.Image>()
+            } else {
+                emptyList()
+            }
+            if (text.isBlank() && images.isEmpty()) return@mapNotNull null
+            OpenAiResponsesInput(
+                role = message.role.name.lowercase(),
+                content = responsesContent(text, images),
+            )
+        }
+        if (input.isEmpty()) {
+            emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
+            return@flow
+        }
+
+        val body = OpenAiResponsesRequest(
+            model = request.modelId,
+            input = input,
+            instructions = instructions,
+            stream = true,
+            reasoning = request.effort?.let { effort ->
+                OpenAiResponsesReasoning(
+                    effort = request.providerEffort ?: effort.name.lowercase(),
+                )
+            },
+            tools = if (request.webSearch) listOf(OpenAiResponsesTool()) else null,
+            maxOutputTokens = request.maxOutputTokens,
+            store = false,
+        )
+        val httpRequest = requestBuilder("responses")
+            .header("Authorization", "Bearer $key")
+            .header("Accept", "text/event-stream")
+            .post(json.encodeToString(body).toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val call = client.newCall(httpRequest)
+        currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+
+        var failed = false
+        var completed = false
+        val sources = mutableListOf<WebSource>()
+
+        fun addAnnotation(annotation: OpenAiResponseAnnotation?) {
+            if (annotation?.type != "url_citation") return
+            val uri = annotation.url ?: return
+            if (!uri.startsWith("http://") && !uri.startsWith("https://")) return
+            sources += WebSource(title = annotation.title, url = uri)
+        }
+
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    failed = true
+                    emit(ChatStreamEvent.Failed(errorFor(response, request.modelId)))
+                    return@use
+                }
+                emit(ChatStreamEvent.Started)
+                val source = response.body.source()
+                while (true) {
+                    val line = source.readUtf8Line() ?: break
+                    if (line.isBlank() || line.startsWith(":")) continue
+                    if (!line.startsWith("data:")) continue
+                    val payload = line.removePrefix("data:").trim()
+                    if (payload == "[DONE]") break
+                    val event = runCatching {
+                        json.decodeFromString<OpenAiResponseStreamEvent>(payload)
+                    }.getOrNull() ?: continue
+
+                    event.error?.let { error ->
+                        failed = true
+                        emit(ChatStreamEvent.Failed(apiError(error, request.modelId)))
+                        return@use
+                    }
+                    when (event.type) {
+                        "response.output_text.delta" -> event.delta
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let { emit(ChatStreamEvent.TextDelta(it)) }
+                        "response.reasoning_summary_text.delta",
+                        "response.reasoning_text.delta",
+                        -> event.delta
+                            ?.takeIf { it.isNotEmpty() }
+                            ?.let { emit(ChatStreamEvent.ReasoningDelta(it)) }
+                        "response.output_text.annotation.added" -> addAnnotation(event.annotation)
+                        "response.completed" -> {
+                            completed = true
+                            event.response?.usage?.let { usage ->
+                                emit(
+                                    ChatStreamEvent.Usage(
+                                        inputTokens = usage.inputTokens,
+                                        outputTokens = usage.outputTokens,
+                                    ),
+                                )
+                            }
+                            event.response?.output
+                                ?.flatMap { it.content.orEmpty() }
+                                ?.flatMap { it.annotations.orEmpty() }
+                                ?.forEach(::addAnnotation)
+                        }
+                        "response.failed" -> {
+                            failed = true
+                            val detail = event.response?.error ?: event.error
+                            if (detail != null) {
+                                emit(ChatStreamEvent.Failed(apiError(detail, request.modelId)))
+                            } else {
+                                emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
+                            }
+                        }
+                        "error" -> {
+                            failed = true
+                            val detail = event.error
+                                ?: event.message?.let { message -> OpenAiError(message = message) }
+                            detail?.let {
+                                emit(ChatStreamEvent.Failed(apiError(it, request.modelId)))
+                            } ?: emit(ChatStreamEvent.Failed(ProviderFailure.Unknown(null)))
+                        }
+                    }
+                }
+            }
+
+            if (!failed) {
+                val uniqueSources = sources.distinctBy { it.url }
+                if (uniqueSources.isNotEmpty()) {
+                    emit(ChatStreamEvent.Sources(uniqueSources))
+                }
+            }
+            when {
+                failed -> Unit
+                completed -> emit(ChatStreamEvent.Completed)
+                else -> emit(ChatStreamEvent.Failed(ProviderFailure.StreamInterrupted))
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: IOException) {
+            if (!failed) {
+                if (completed) {
+                    emit(ChatStreamEvent.Completed)
+                } else {
+                    emit(ChatStreamEvent.Failed(ProviderErrorMapper.fromThrowable(error)))
+                }
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun responsesContent(
+        text: String,
+        images: List<ContentPart.Image>,
+    ): JsonElement = buildJsonArray {
+        if (text.isNotBlank()) {
+            add(
+                buildJsonObject {
+                    put("type", "input_text")
+                    put("text", text)
+                },
+            )
+        }
+        images.forEach { image ->
+            add(
+                buildJsonObject {
+                    put("type", "input_image")
+                    put(
+                        "image_url",
+                        "data:${image.mimeType};base64," +
+                            Base64.getEncoder().encodeToString(image.bytes),
+                    )
+                },
+            )
+        }
+    }
 
     override fun imageModels(): List<ImageModelInfo> = OPENAI_IMAGE_MODELS
 
@@ -489,7 +691,7 @@ class OpenAiAdapter(
             normalized.startsWith("gpt-4.1") ||
             normalized.startsWith("gpt-5") ||
             normalized.startsWith("gpt-6")
-        val webSearch = "search" in normalized
+        val webSearch = "search" in normalized || supportsResponses(id)
         val effortValues = if (reasoning) {
             mapOf(
                 EffortLevel.LOW to "low",
