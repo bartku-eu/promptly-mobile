@@ -36,16 +36,6 @@ data class ModelChoice(
         get() = FavoriteModels.key(providerId, modelId, accountId, isImage = imageModel != null)
 }
 
-data class FileEditState(
-    val fileName: String,
-    val originalText: String,
-    val instruction: String = "",
-    val isCreating: Boolean = false,
-    val isGenerating: Boolean = false,
-    val resultText: String? = null,
-    val error: String? = null,
-)
-
 data class UiMessage(
     val id: String,
     val role: ChatRole,
@@ -85,7 +75,6 @@ data class ChatUiState(
     val isGeneratingImage: Boolean = false,
     val imageError: String? = null,
     val imageCostUsd: Double? = null,
-    val fileEdit: FileEditState? = null,
     val pendingAttachments: List<UiAttachment> = emptyList(),
     val isPreparingAttachments: Boolean = false,
     val attachmentError: String? = null,

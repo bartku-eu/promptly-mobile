@@ -13,6 +13,9 @@ package bartku.promptly.mobile.feature.chat.markdown
 object MarkdownParser {
 
     private val FENCE = Regex("^( {0,3})(`{3,}|~{3,})[ \\t]*(.*)$")
+    private val FENCE_FILE_NAME = Regex(
+        """(?i)\bfilename\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'`]+))""",
+    )
     private val ATX_HEADING = Regex("^( {0,3})(#{1,6})[ \\t]+(.*)$")
     private val RULE = Regex("^( {0,3})((\\*[ \\t]*){3,}|(-[ \\t]*){3,}|(_[ \\t]*){3,})$")
     private val QUOTE = Regex("^ {0,3}> ?(.*)$")
@@ -41,7 +44,9 @@ object MarkdownParser {
             val fence = FENCE.matchEntire(line)
             if (fence != null) {
                 val marker = fence.groupValues[2]
-                val language = normalizeLanguage(fence.groupValues[3])
+                val info = fence.groupValues[3]
+                val language = normalizeLanguage(info)
+                val fileName = fileName(info)
                 val codeLines = mutableListOf<String>()
                 var cursor = index + 1
                 var closed = false
@@ -57,6 +62,7 @@ object MarkdownParser {
                     language = language,
                     code = codeLines.joinToString("\n"),
                     closed = closed,
+                    fileName = fileName,
                 )
                 index = if (closed) cursor + 1 else cursor
                 continue
@@ -310,6 +316,23 @@ object MarkdownParser {
         return marker.first() == opening.first() &&
             marker.length >= opening.length &&
             fence.groupValues[3].isBlank()
+    }
+
+    private fun fileName(info: String): String? {
+        FENCE_FILE_NAME.find(info)?.let { match ->
+            return match.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim()
+        }
+        return info
+            .trim()
+            .split(Regex("\\s+"))
+            .firstOrNull { token ->
+                token.contains('.') &&
+                    !token.contains('=') &&
+                    !token.startsWith('{') &&
+                    !token.startsWith('[')
+            }
+            ?.trim('\'', '"', '`', ',', ';')
+            ?.takeIf { it.isNotBlank() }
     }
 
     private fun normalizeLanguage(info: String?): String? {

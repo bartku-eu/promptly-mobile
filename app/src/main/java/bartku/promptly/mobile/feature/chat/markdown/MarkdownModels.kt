@@ -16,6 +16,7 @@ sealed interface MarkdownBlock {
         val language: String?,
         val code: String,
         val closed: Boolean = true,
+        val fileName: String? = null,
     ) : MarkdownBlock
 
     data class Quote(val blocks: List<MarkdownBlock>) : MarkdownBlock

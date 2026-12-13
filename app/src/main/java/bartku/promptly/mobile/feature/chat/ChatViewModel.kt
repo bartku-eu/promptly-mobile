@@ -99,8 +99,6 @@ class ChatViewModel @JvmOverloads constructor(
     private var cachedModels: List<ModelInfo> = emptyList()
     private var accounts: List<Account> = emptyList()
     private val runningJobs = mutableMapOf<String, RunningGeneration>()
-    private var fileEditJob: Job? = null
-    private var fileEditRunning = false
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var lastActiveModelKey: String? = null
@@ -274,6 +272,7 @@ class ChatViewModel @JvmOverloads constructor(
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
             .map { it.toDomainMessage() }
+        val fileInstruction = FileReturnInstruction.forRequest(text, pending)
 
         activeConversationId = conversationId
         activeAssistantId = assistantId
@@ -348,7 +347,14 @@ class ChatViewModel @JvmOverloads constructor(
                     assistantId = assistantId,
                     selection = selection,
                     model = model,
-                    messages = priorMessages + ChatMessage(
+                    messages = listOfNotNull(
+                        fileInstruction?.let {
+                            ChatMessage(
+                                role = DomainChatRole.SYSTEM,
+                                parts = listOf(ContentPart.Text(it)),
+                            )
+                        },
+                    ) + priorMessages + ChatMessage(
                         role = DomainChatRole.USER,
                         parts = partsFor(text, pending),
                     ),
@@ -470,6 +476,10 @@ class ChatViewModel @JvmOverloads constructor(
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
             .map { it.toDomainMessage() }
+        val fileInstruction = current.messages
+            .take(index)
+            .lastOrNull { it.role == ChatRole.USER }
+            ?.let { FileReturnInstruction.forRequest(it.text, it.attachments) }
 
         activeAssistantId = messageId
         _state.update { state ->
@@ -508,7 +518,14 @@ class ChatViewModel @JvmOverloads constructor(
                     assistantId = messageId,
                     selection = selection,
                     model = model,
-                    messages = priorMessages,
+                    messages = listOfNotNull(
+                        fileInstruction?.let {
+                            ChatMessage(
+                                role = DomainChatRole.SYSTEM,
+                                parts = listOf(ContentPart.Text(it)),
+                            )
+                        },
+                    ) + priorMessages,
                     effort = current.effort,
                 )
             } finally {
@@ -566,9 +583,6 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     private fun startNewConversation(mode: ComposerMode) {
-        fileEditJob?.cancel()
-        fileEditJob = null
-        fileEditRunning = false
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
@@ -586,7 +600,6 @@ class ChatViewModel @JvmOverloads constructor(
                 pendingAttachments = emptyList(),
                 attachmentError = null,
                 isPreparingAttachments = false,
-                fileEdit = null,
                 mode = mode,
                 imageDraft = "",
                 imageReferences = emptyList(),
@@ -672,10 +685,6 @@ class ChatViewModel @JvmOverloads constructor(
             unregisterRunning(conversationId)
         }
         if (activeConversationId == conversationId) {
-            fileEditJob?.cancel()
-            fileEditJob = null
-            fileEditRunning = false
-            refreshGenerationService()
             loadJob?.cancel()
             loadJob = null
             activeConversationId = null
@@ -709,9 +718,6 @@ class ChatViewModel @JvmOverloads constructor(
     private fun resetActiveChat() {
         runningJobs.values.forEach { it.job.cancel() }
         runningJobs.clear()
-        fileEditJob?.cancel()
-        fileEditJob = null
-        fileEditRunning = false
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
@@ -1005,160 +1011,6 @@ class ChatViewModel @JvmOverloads constructor(
         }
         registerRunning(conversationId, RunningKind.IMAGE, job)
         job.start()
-    }
-
-    fun onEditFile(attachment: UiAttachment) {
-        if (attachment.kind != AttachmentKind.DOCUMENT || attachment.text.isNullOrBlank()) {
-            _state.update { it.copy(modelNotice = app.getString(R.string.file_edit_no_text)) }
-            return
-        }
-        _state.update {
-            it.copy(
-                fileEdit = FileEditState(
-                    fileName = attachment.displayName,
-                    originalText = attachment.text,
-                ),
-            )
-        }
-    }
-
-    fun onCreateFile() {
-        _state.update {
-            it.copy(
-                fileEdit = FileEditState(
-                    fileName = "promptly-file.md",
-                    originalText = "",
-                    isCreating = true,
-                ),
-            )
-        }
-    }
-
-    fun onFileEditNameChange(value: String) {
-        _state.update { state ->
-            state.fileEdit?.let { edit ->
-                state.copy(fileEdit = edit.copy(fileName = value))
-            } ?: state
-        }
-    }
-
-    fun onFileEditInstructionChange(value: String) {
-        _state.update { state ->
-            state.fileEdit?.let { edit ->
-                state.copy(fileEdit = edit.copy(instruction = value, error = null))
-            } ?: state
-        }
-    }
-
-    fun onCancelFileEdit() {
-        fileEditJob?.cancel()
-        fileEditJob = null
-        fileEditRunning = false
-        refreshGenerationService()
-        _state.update { it.copy(fileEdit = null) }
-    }
-
-    fun onStartFileEdit() {
-        val current = _state.value
-        val edit = current.fileEdit ?: return
-        if (edit.isGenerating) return
-        if (edit.instruction.isBlank()) {
-            _state.update {
-                it.copy(fileEdit = edit.copy(error = app.getString(R.string.file_edit_instruction_required)))
-            }
-            return
-        }
-        val model = activeModel() ?: run {
-            _state.update {
-                it.copy(fileEdit = edit.copy(error = app.getString(R.string.model_required)))
-            }
-            return
-        }
-        val selection = settingsValue.activeModel
-        if (!selection.isSet) {
-            _state.update {
-                it.copy(fileEdit = edit.copy(error = app.getString(R.string.model_required)))
-            }
-            return
-        }
-
-        val prompt = buildFileEditPrompt(edit)
-        _state.update {
-            it.copy(
-                fileEdit = edit.copy(
-                    isGenerating = true,
-                    resultText = null,
-                    error = null,
-                ),
-            )
-        }
-        fileEditRunning = true
-        refreshGenerationService()
-        fileEditJob = viewModelScope.launch {
-            var accumulated = ""
-            var failure: ProviderFailure? = null
-            var completed = false
-            chatService.stream(
-                selection = selection,
-                model = model,
-                messages = listOf(
-                    ChatMessage(
-                        role = DomainChatRole.USER,
-                        parts = listOf(ContentPart.Text(prompt)),
-                    ),
-                ),
-                effort = EffortLevel.MEDIUM,
-            ).catch { error ->
-                if (error is CancellationException) throw error
-                failure = ProviderErrorMapper.fromThrowable(error)
-            }.collect { event ->
-                when (event) {
-                    ChatStreamEvent.Started -> Unit
-                    is ChatStreamEvent.TextDelta -> accumulated += event.text
-                    is ChatStreamEvent.ReasoningDelta,
-                    is ChatStreamEvent.Usage,
-                    -> Unit
-
-                    ChatStreamEvent.Completed -> completed = true
-                    is ChatStreamEvent.Failed -> failure = event.failure
-                }
-            }
-
-            fileEditRunning = false
-            refreshGenerationService()
-            val result = if (completed) FileEditParser.extract(accumulated) else null
-            _state.update { state ->
-                val latest = state.fileEdit ?: return@update state
-                state.copy(
-                    fileEdit = latest.copy(
-                        isGenerating = false,
-                        resultText = result,
-                        error = when {
-                            !completed -> failureFormatter.text(
-                                failure ?: ProviderFailure.Unknown(null),
-                            )
-                            result == null -> app.getString(R.string.file_edit_invalid_response)
-                            else -> null
-                        },
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun buildFileEditPrompt(edit: FileEditState): String = buildString {
-        appendLine("You are editing a file. Follow the instruction and return the complete final file.")
-        appendLine("Respond with exactly one block and no commentary:")
-        appendLine("<<<PROMPTLY_FILE name=\"${edit.fileName}\">>>")
-        appendLine("<complete file content>")
-        appendLine("<<<END_PROMPTLY_FILE>>>")
-        appendLine()
-        appendLine("File name: ${edit.fileName}")
-        appendLine("Instruction: ${edit.instruction}")
-        if (!edit.isCreating) {
-            appendLine("Current file content:")
-            appendLine(edit.originalText)
-        }
     }
 
     fun onStopImage() {
@@ -1472,7 +1324,7 @@ class ChatViewModel @JvmOverloads constructor(
     private fun refreshGenerationService() {
         val runningKinds = runningJobs.values.map { it.kind }
         when {
-            runningKinds.isEmpty() && !fileEditRunning -> GenerationService.stop(app)
+            runningKinds.isEmpty() -> GenerationService.stop(app)
             RunningKind.IMAGE in runningKinds -> GenerationService.startImage(app)
             else -> GenerationService.start(app)
         }
@@ -1704,9 +1556,6 @@ class ChatViewModel @JvmOverloads constructor(
     override fun onCleared() {
         runningJobs.values.forEach { it.job.cancel() }
         runningJobs.clear()
-        fileEditJob?.cancel()
-        fileEditJob = null
-        fileEditRunning = false
         GenerationService.stop(app)
         super.onCleared()
     }

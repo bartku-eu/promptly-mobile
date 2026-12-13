@@ -7,6 +7,8 @@ import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.ChatService
 import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
+import bartku.promptly.mobile.core.domain.ContentPart
+import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderFailure
@@ -252,40 +254,50 @@ class ChatViewModelTest {
         assertTrue(state.messages.last().errorText != null)
     }
 
-    @Test
-    fun createsFileFromModelResponse() = runBlocking {
-        val service = object : ChatService(ProviderRegistry(emptyList()), { null }) {
-            override fun stream(
-                selection: ModelSelection,
-                model: ModelInfo,
-                messages: List<ChatMessage>,
-                effort: EffortLevel,
-            ): Flow<ChatStreamEvent> = flow {
-                emit(ChatStreamEvent.Started)
-                emit(
-                    ChatStreamEvent.TextDelta(
-                        "<<<PROMPTLY_FILE name=\"notes.md\">>>\n# Notes\n\nHello\n<<<END_PROMPTLY_FILE>>>",
-                    ),
-                )
-                emit(ChatStreamEvent.Completed)
-            }
+    private class CapturingChatService(private val reply: String) :
+        ChatService(ProviderRegistry(emptyList()), { null }) {
+        val requests = mutableListOf<List<ChatMessage>>()
+
+        override fun stream(
+            selection: ModelSelection,
+            model: ModelInfo,
+            messages: List<ChatMessage>,
+            effort: EffortLevel,
+        ): Flow<ChatStreamEvent> = flow {
+            requests += messages
+            emit(ChatStreamEvent.Started)
+            emit(ChatStreamEvent.TextDelta(reply))
+            emit(ChatStreamEvent.Completed)
         }
+    }
+
+    @Test
+    fun fileRequestAddsHiddenFileInstruction() = runBlocking {
+        val service = CapturingChatService("Gotowe.")
         val viewModel = ChatViewModel(application, service)
         awaitModel(viewModel)
 
-        viewModel.onCreateFile()
-        viewModel.onFileEditNameChange("notes.md")
-        viewModel.onFileEditInstructionChange("write a short note")
-        viewModel.onStartFileEdit()
-        withTimeout(10_000) {
-            while (viewModel.state.value.fileEdit?.isGenerating == true) {
-                delay(10)
-            }
-        }
+        viewModel.onDraftChange("Utwórz plik notes.md z krótką notatką")
+        viewModel.onSend()
+        awaitIdle(viewModel)
 
-        val edit = viewModel.state.value.fileEdit
-        assertEquals("# Notes\n\nHello", edit?.resultText)
-        assertEquals(null, edit?.error)
+        val first = service.requests.single().first()
+        assertEquals(DomainChatRole.SYSTEM, first.role)
+        val instruction = first.parts.filterIsInstance<ContentPart.Text>().single().text
+        assertTrue(instruction.contains("filename="))
+    }
+
+    @Test
+    fun normalMessageDoesNotAddFileInstruction() = runBlocking {
+        val service = CapturingChatService("Cześć.")
+        val viewModel = ChatViewModel(application, service)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Hello")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        assertTrue(service.requests.single().none { it.role == DomainChatRole.SYSTEM })
     }
 
     @Test

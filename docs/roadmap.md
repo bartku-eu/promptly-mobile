@@ -20,13 +20,14 @@ Implemented and checkpointed:
 - Stage 11 — response notifications
 - Stage 12 — model list polish
 - Stage 14 — image generation (OpenAI, Gemini)
-- Stage 15 — AI file editing and creation
+- Stage 15 — file editing dialog (superseded by chat file cards)
 - Stage 16 — OpenRouter/OpenCode images, full-screen gallery, expanded options
 - Stage 17 — background generation across chats, history kinds, new-graphics menu
+- Stage 18 — chat-driven file creation and editing with saveable file cards
 
-Phase: **RC**. Candidate Build `261212038` (`versionCode` 90) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261212038/`
-and `rc-261212038` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261213001` (`versionCode` 91) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213001/`
+and `rc-261213001` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -181,17 +182,13 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **implemented** in Build `261212031`.
+Status: **superseded** in Build `261213001` by Stage 18.
 
-- “Edit with AI” on text, Markdown and code attachments; PDFs are extracted to
-  text first.
-- “Create file with AI” from the composer attachment menu.
-- The model returns the complete file in a sentinel block; fenced output is a
-  fallback.
-- Before/after line diff, new-version save and an optional overwrite picker.
-- PDFs are always saved as new `.md`/`.txt` files; the original PDF is not
-  overwritten.
-- Large-file diff/patch mode and workspace editing remain pending.
+- The separate “Edit with AI” chip, “Create file with AI” menu item and edit
+  dialog were removed.
+- File work now happens in normal chat: attach a file, ask for the change and
+  save the returned file card.
+- The old sentinel-block parser, diff view and overwrite flow were removed.
 
 ## Stage 16 — Image breadth
 
@@ -235,7 +232,27 @@ Status: **implemented** in Build `261212038`.
   reason. Provider failures stay in the message bubble instead of leaking into
   the composer of a new chat.
 
-## Stage 18 — MVP acceptance
+## Stage 18 — Files returned in chat
+
+Status: **implemented** in Build `261213001`.
+
+- The composer plus button now opens the attachment picker directly; it no
+  longer shows an “Attach file / Create file with AI” menu.
+- The separate file editor, diff dialog and attachment-level “Edit with AI”
+  action are gone.
+- When a text file is attached, a hidden system instruction asks the model to
+  return the complete edited file in a fenced block with `filename="..."`.
+- A create-file request in plain chat adds the same instruction.
+- Closed fenced blocks with a filename render as a file card: filename, type,
+  expand/collapse preview, copy and **Save file**.
+- Saving uses Android's document picker with the sanitized filename and MIME
+  type. Unsafe paths and control characters are stripped.
+- PDFs remain text-extracted; edited PDF content is returned as Markdown, not
+  as a reconstructed PDF.
+- Large files are not silently repaired if the model truncates them; the card
+  shows exactly what the model returned.
+
+## Stage 19 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

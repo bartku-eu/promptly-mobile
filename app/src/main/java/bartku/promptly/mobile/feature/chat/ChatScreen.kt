@@ -216,12 +216,6 @@ fun ChatRoute(
         onUseImageAsReference = viewModel::onUseImageAsReference,
         onGenerateImage = viewModel::onGenerateImage,
         onStopImage = viewModel::onStopImage,
-        onEditFile = viewModel::onEditFile,
-        onCreateFile = viewModel::onCreateFile,
-        onFileEditNameChange = viewModel::onFileEditNameChange,
-        onFileEditInstructionChange = viewModel::onFileEditInstructionChange,
-        onStartFileEdit = viewModel::onStartFileEdit,
-        onCancelFileEdit = viewModel::onCancelFileEdit,
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
@@ -256,12 +250,6 @@ fun ChatScreen(
     onUseImageAsReference: (UiAttachment) -> Unit = {},
     onGenerateImage: () -> Unit = {},
     onStopImage: () -> Unit = {},
-    onEditFile: (UiAttachment) -> Unit = {},
-    onCreateFile: () -> Unit = {},
-    onFileEditNameChange: (String) -> Unit = {},
-    onFileEditInstructionChange: (String) -> Unit = {},
-    onStartFileEdit: () -> Unit = {},
-    onCancelFileEdit: () -> Unit = {},
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -291,42 +279,8 @@ fun ChatScreen(
     }
     var showImageCostDialog by remember { mutableStateOf(false) }
     var showImageSettingsSheet by remember { mutableStateOf(false) }
-    var pendingFileSave by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var pendingFileOverwrite by remember { mutableStateOf<Pair<String, String>?>(null) }
     var pendingImageSave by remember { mutableStateOf<UiAttachment?>(null) }
     var fullScreenImageId by rememberSaveable { mutableStateOf<String?>(null) }
-    val createFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain"),
-    ) { uri ->
-        val pending = pendingFileSave
-        pendingFileSave = null
-        if (uri != null && pending != null) {
-            scope.launch {
-                val saved = writeTextToUri(context, uri, pending.second)
-                snackbarHostState.showSnackbar(
-                    context.getString(
-                        if (saved) R.string.file_edit_saved else R.string.file_edit_save_failed,
-                    ),
-                )
-            }
-        }
-    }
-    val overwriteFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        val pending = pendingFileOverwrite
-        pendingFileOverwrite = null
-        if (uri != null && pending != null) {
-            scope.launch {
-                val saved = writeTextToUri(context, uri, pending.second)
-                snackbarHostState.showSnackbar(
-                    context.getString(
-                        if (saved) R.string.file_edit_saved else R.string.file_edit_save_failed,
-                    ),
-                )
-            }
-        }
-    }
     val saveImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("image/*"),
     ) { uri ->
@@ -439,7 +393,6 @@ fun ChatScreen(
                         MessageList(
                             messages = state.messages,
                             onRetry = onRetryMessage,
-                            onEditFile = onEditFile,
                             onSaveImage = { attachment ->
                                 pendingImageSave = attachment
                                 saveImageLauncher.launch(attachment.displayName)
@@ -537,25 +490,6 @@ fun ChatScreen(
                     Text(stringResource(R.string.cancel))
                 }
             },
-        )
-    }
-
-    state.fileEdit?.let { edit ->
-        FileEditDialog(
-            edit = edit,
-            onFileNameChange = onFileEditNameChange,
-            onInstructionChange = onFileEditInstructionChange,
-            onStart = onStartFileEdit,
-            onCancel = onCancelFileEdit,
-            onSaveNew = { content ->
-                pendingFileSave = suggestedEditName(edit) to content
-                createFileLauncher.launch(suggestedEditName(edit))
-            },
-            onOverwrite = { content ->
-                pendingFileOverwrite = suggestedEditName(edit) to content
-                overwriteFileLauncher.launch(arrayOf("*/*"))
-            },
-            onClose = onCancelFileEdit,
         )
     }
 
@@ -768,7 +702,6 @@ private fun WelcomeState(onSuggestionSelected: (String) -> Unit) {
 private fun MessageList(
     messages: List<UiMessage>,
     onRetry: (String) -> Unit = {},
-    onEditFile: (UiAttachment) -> Unit = {},
     onSaveImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
     onOpenImage: (UiAttachment) -> Unit = {},
@@ -802,7 +735,6 @@ private fun MessageList(
                 message = message,
                 canRetry = message.canRetry && message.id == messages.lastOrNull()?.id,
                 onRetry = { onRetry(message.id) },
-                onEditFile = onEditFile,
                 onSaveImage = onSaveImage,
                 onEditImage = onEditImage,
                 onOpenImage = onOpenImage,
@@ -816,7 +748,6 @@ private fun MessageBubble(
     message: UiMessage,
     canRetry: Boolean = false,
     onRetry: () -> Unit = {},
-    onEditFile: (UiAttachment) -> Unit = {},
     onSaveImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
     onOpenImage: (UiAttachment) -> Unit = {},
@@ -858,7 +789,6 @@ private fun MessageBubble(
                     if (message.attachments.isNotEmpty()) {
                         MessageAttachmentRow(
                             attachments = message.attachments,
-                            onEditFile = onEditFile,
                             onSaveImage = onSaveImage,
                             onEditImage = onEditImage,
                             onOpenImage = onOpenImage,
@@ -998,7 +928,6 @@ private fun PendingAttachmentRow(
 @Composable
 private fun MessageAttachmentRow(
     attachments: List<UiAttachment>,
-    onEditFile: (UiAttachment) -> Unit = {},
     onSaveImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
     onOpenImage: (UiAttachment) -> Unit = {},
@@ -1050,26 +979,7 @@ private fun MessageAttachmentRow(
                     DocumentAttachmentChip(attachment.displayName)
                 }
             } else {
-                Column {
-                    DocumentAttachmentChip(attachment.displayName)
-                    if (attachment.kind == AttachmentKind.DOCUMENT && !attachment.text.isNullOrBlank()) {
-                        TextButton(
-                            onClick = { onEditFile(attachment) },
-                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.file_edit_edit_with_ai),
-                                style = MaterialTheme.typography.labelSmall,
-                            )
-                        }
-                    }
-                }
+                DocumentAttachmentChip(attachment.displayName)
             }
         }
     }
@@ -1140,24 +1050,6 @@ private fun decodeAttachmentBitmap(bytes: ByteArray?): ImageBitmap? = runCatchin
     bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size).asImageBitmap() }
 }.getOrNull()
 
-private fun suggestedEditName(edit: FileEditState): String {
-    val name = edit.fileName.ifBlank { "promptly-file.md" }
-    if (edit.isCreating) return name
-    val base = name.substringBeforeLast('.', name)
-    val extension = name.substringAfterLast('.', "md").lowercase()
-    val outputExtension = if (extension == "pdf") "md" else extension
-    return "$base-edited.$outputExtension"
-}
-
-private suspend fun writeTextToUri(context: Context, uri: Uri, text: String): Boolean =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            val stream = context.contentResolver.openOutputStream(uri, "wt") ?: return@runCatching false
-            stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-            true
-        }.getOrDefault(false)
-    }
-
 private suspend fun writeBytesToUri(context: Context, uri: Uri, bytes: ByteArray): Boolean =
     withContext(Dispatchers.IO) {
         runCatching {
@@ -1168,222 +1060,21 @@ private suspend fun writeBytesToUri(context: Context, uri: Uri, bytes: ByteArray
     }
 
 @Composable
-private fun FileEditDialog(
-    edit: FileEditState,
-    onFileNameChange: (String) -> Unit,
-    onInstructionChange: (String) -> Unit,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    onSaveNew: (String) -> Unit,
-    onOverwrite: (String) -> Unit,
-    onClose: () -> Unit,
-) {
-    if (edit.isGenerating) {
-        AlertDialog(
-            onDismissRequest = onCancel,
-            title = { Text(stringResource(R.string.file_edit_title)) },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text(stringResource(R.string.file_edit_generating))
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = onCancel) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-        return
-    }
-
-    val result = edit.resultText
-    if (result == null) {
-        AlertDialog(
-            onDismissRequest = onCancel,
-            title = {
-                Text(
-                    stringResource(
-                        if (edit.isCreating) R.string.file_edit_create_title else R.string.file_edit_title,
-                    ),
-                )
-            },
-            text = {
-                Column {
-                    if (edit.isCreating) {
-                        OutlinedTextField(
-                            value = edit.fileName,
-                            onValueChange = onFileNameChange,
-                            label = { Text(stringResource(R.string.file_edit_name)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    } else {
-                        Text(
-                            text = edit.fileName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    OutlinedTextField(
-                        value = edit.instruction,
-                        onValueChange = onInstructionChange,
-                        label = { Text(stringResource(R.string.file_edit_instruction)) },
-                        placeholder = { Text(stringResource(R.string.file_edit_placeholder)) },
-                        minLines = 3,
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    edit.error?.let { error ->
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onStart) {
-                    Text(
-                        stringResource(
-                            if (edit.isCreating) R.string.file_edit_start else R.string.file_edit_start,
-                        ),
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onCancel) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-        return
-    }
-
-    val canOverwrite = !edit.isCreating && !edit.fileName.endsWith(".pdf", ignoreCase = true)
-    Dialog(onDismissRequest = onClose) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Text(
-                    text = stringResource(R.string.file_edit_result),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = suggestedEditName(edit),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                FileDiffView(edit.originalText, result)
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    TextButton(onClick = { onSaveNew(result) }) {
-                        Text(stringResource(R.string.file_edit_save_new))
-                    }
-                    if (canOverwrite) {
-                        TextButton(onClick = { onOverwrite(result) }) {
-                            Text(stringResource(R.string.file_edit_overwrite))
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onClose) {
-                        Text(stringResource(R.string.file_edit_close))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FileDiffView(original: String, updated: String) {
-    val lines = remember(original, updated) { diffLines(original, updated) }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 320.dp)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        if (lines.all { it.kind == FileDiffKind.CONTEXT }) {
-            Text(
-                text = stringResource(R.string.file_edit_unchanged),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@Column
-        }
-        lines.forEach { line ->
-            val prefix = when (line.kind) {
-                FileDiffKind.CONTEXT -> "  "
-                FileDiffKind.ADDED -> "+ "
-                FileDiffKind.REMOVED -> "- "
-            }
-            val color = when (line.kind) {
-                FileDiffKind.CONTEXT -> MaterialTheme.colorScheme.onSurfaceVariant
-                FileDiffKind.ADDED -> MaterialTheme.colorScheme.primary
-                FileDiffKind.REMOVED -> MaterialTheme.colorScheme.error
-            }
-            Text(
-                text = prefix + line.text,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                color = color,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AttachMenuButton(
+private fun AttachButton(
     onAttach: () -> Unit,
-    onCreateFile: () -> Unit,
     buttonSize: Dp,
     iconSize: Dp,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(buttonSize),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Add,
-                contentDescription = stringResource(R.string.add_attachment),
-                modifier = Modifier.size(iconSize),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.file_attach)) },
-                onClick = {
-                    expanded = false
-                    onAttach()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.file_create_with_ai)) },
-                onClick = {
-                    expanded = false
-                    onCreateFile()
-                },
-            )
-        }
+    IconButton(
+        onClick = onAttach,
+        modifier = Modifier.size(buttonSize),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Add,
+            contentDescription = stringResource(R.string.add_attachment),
+            modifier = Modifier.size(iconSize),
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
@@ -1784,7 +1475,6 @@ private fun Composer(
     onEffortChange: (EffortLevel) -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onAttach: () -> Unit,
-    onCreateFile: () -> Unit = {},
 ) {
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -1876,9 +1566,8 @@ private fun Composer(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                AttachMenuButton(
+                                AttachButton(
                                     onAttach = onAttach,
-                                    onCreateFile = onCreateFile,
                                     buttonSize = 44.dp,
                                     iconSize = 24.dp,
                                 )
@@ -1905,9 +1594,8 @@ private fun Composer(
                                 .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            AttachMenuButton(
+                            AttachButton(
                                 onAttach = onAttach,
-                                onCreateFile = onCreateFile,
                                 buttonSize = 34.dp,
                                 iconSize = 20.dp,
                             )

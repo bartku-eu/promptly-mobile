@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,9 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -390,7 +395,19 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val fileType = remember(block.language) { CodeFileTypes.forLanguage(block.language) }
+    val fileName = remember(block.fileName) {
+        block.fileName?.let { CodeFileTypes.sanitizeFileName(it, block.language) }
+    }
+    val isFile = fileName != null
+    val fileType = remember(fileName, block.language) {
+        if (fileName != null) {
+            CodeFileTypes.forFileName(fileName)
+        } else {
+            CodeFileTypes.forLanguage(block.language)
+        }
+    }
+    var expanded by remember(block.code, fileName) { mutableStateOf(!isFile) }
+    val previewScroll = rememberScrollState()
     var copied by remember(block.code) { mutableStateOf(false) }
     var saveState by remember(block.code) { mutableStateOf<SaveState?>(null) }
 
@@ -445,6 +462,7 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
         ?.uppercase()
         ?.takeIf { it.isNotBlank() }
         ?: "CODE"
+    val visible = !isFile || expanded
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -460,14 +478,39 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                     .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = languageLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                if (isFile) {
+                    Icon(
+                        imageVector = Icons.Outlined.Description,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = colors.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = fileName.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = languageLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = languageLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 if (copied) {
                     Text(
                         text = stringResource(R.string.code_block_copied),
@@ -494,11 +537,31 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                     null -> Unit
                 }
                 if (block.closed) {
+                    if (isFile) {
+                        IconButton(
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (expanded) {
+                                    Icons.Outlined.ExpandLess
+                                } else {
+                                    Icons.Outlined.ExpandMore
+                                },
+                                contentDescription = stringResource(
+                                    if (expanded) R.string.file_card_hide else R.string.file_card_preview,
+                                ),
+                                modifier = Modifier.size(18.dp),
+                                tint = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = {
                             copyToClipboard(context, block.code)
                             copied = true
                         },
+                        modifier = if (isFile) Modifier.size(36.dp) else Modifier,
                     ) {
                         Icon(
                             imageVector = if (copied) {
@@ -515,33 +578,52 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                     }
                     IconButton(
                         onClick = {
-                            launcher.launch(CodeFileTypes.suggestedFileName(block.language))
+                            launcher.launch(
+                                fileName ?: CodeFileTypes.suggestedFileName(block.language),
+                            )
                         },
+                        modifier = if (isFile) Modifier.size(36.dp) else Modifier,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,
-                            contentDescription = stringResource(R.string.code_block_download),
+                            contentDescription = stringResource(
+                                if (isFile) R.string.file_card_save else R.string.code_block_download,
+                            ),
                             modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariant,
                         )
                     }
                 }
             }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.7f))
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = codeText,
+            if (visible) {
+                HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.7f))
+                Box(
                     modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    style = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    ),
-                    color = colors.onSurface,
-                    softWrap = false,
-                )
+                        .fillMaxWidth()
+                        .then(
+                            if (isFile) {
+                                Modifier
+                                    .heightIn(max = 360.dp)
+                                    .verticalScroll(previewScroll)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    Text(
+                        text = codeText,
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                        ),
+                        color = colors.onSurface,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }

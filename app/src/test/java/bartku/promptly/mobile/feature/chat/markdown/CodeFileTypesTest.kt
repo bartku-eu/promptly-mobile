@@ -37,6 +37,23 @@ class CodeFileTypesTest {
     }
 
     @Test
+    fun mapsFileNameExtensionToMimeType() {
+        assertEquals(CodeFileType("md", "text/markdown"), CodeFileTypes.forFileName("Notes.md"))
+        assertEquals(CodeFileType("kt", "text/plain"), CodeFileTypes.forFileName("Main.kt"))
+        assertEquals(CodeFileType("txt", "text/plain"), CodeFileTypes.forFileName("README"))
+    }
+
+    @Test
+    fun sanitizesUnsafeFileNames() {
+        assertEquals("passwd.md", CodeFileTypes.sanitizeFileName("../../etc/passwd.md", "md"))
+        assertEquals("evil.md", CodeFileTypes.sanitizeFileName("..\\evil.md", "md"))
+        assertEquals("a_b.md", CodeFileTypes.sanitizeFileName("a:b.md", "md"))
+        assertEquals("promptly-snippet.md", CodeFileTypes.sanitizeFileName("...", "md"))
+        assertEquals("promptly-snippet.md", CodeFileTypes.sanitizeFileName(null, "md"))
+        assertEquals("report.md", CodeFileTypes.sanitizeFileName("report.pdf", "pdf"))
+    }
+
+    @Test
     fun suggestedFileNameIsSafeAndDeterministic() {
         assertEquals("promptly-snippet.html", CodeFileTypes.suggestedFileName("html"))
         assertEquals("promptly-snippet.txt", CodeFileTypes.suggestedFileName("../../evil"))

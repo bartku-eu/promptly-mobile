@@ -48,6 +48,34 @@ object CodeFileTypes {
         }
     }
 
+    fun forFileName(fileName: String): CodeFileType {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return if (extension.isBlank()) FALLBACK else forLanguage(extension)
+    }
+
+    fun sanitizeFileName(raw: String?, language: String?): String {
+        val candidate = raw
+            ?.trim()
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.replace(Regex("[\\u0000-\\u001F]"), "")
+            ?.replace(Regex("[:*?\"<>|]"), "_")
+            ?.trim()
+            ?.trim('.')
+            ?.take(120)
+            ?.trim()
+        val safe = candidate?.let { name ->
+            if (name.endsWith(".pdf", ignoreCase = true)) {
+                name.dropLast(4) + ".md"
+            } else {
+                name
+            }
+        }
+        return safe
+            ?.takeIf { it.isNotBlank() && it != "." && it != ".." }
+            ?: suggestedFileName(language)
+    }
+
     fun suggestedFileName(language: String?): String =
         "promptly-snippet.${forLanguage(language).extension}"
 

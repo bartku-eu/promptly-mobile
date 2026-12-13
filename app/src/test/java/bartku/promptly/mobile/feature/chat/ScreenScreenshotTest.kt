@@ -1359,22 +1359,84 @@ $richCode
     }
 
     @Test
-    fun fileEditResultLight() {
-        capture("file-edit-result-light", ThemeMode.LIGHT) {
+    fun fileCardLight() {
+        capture("file-card-light", ThemeMode.LIGHT) {
             ChatScreen(
                 state = ChatUiState(
                     history = sampleHistory(),
                     modelLabel = "Mock Fast",
-                    fileEdit = FileEditState(
-                        fileName = "Project.md",
-                        originalText = "# Project\n\nHello",
-                        instruction = "add a comment",
-                        resultText = "# Project\n\nHello\n\n<!-- Zmiana testowa — edycja się udała. -->",
+                    messages = listOf(
+                        UiMessage(
+                            id = "file-1",
+                            role = ChatRole.ASSISTANT,
+                            text = "Gotowe.\n\n" +
+                                "```markdown filename=\"Promptly-Project.md\"\n" +
+                                "# Promptly\n\nNowa zawartość pliku.\n" +
+                                "```",
+                        ),
                     ),
                 ),
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    @Test
+    fun fileCardDark() {
+        capture("file-card-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    messages = listOf(
+                        UiMessage(
+                            id = "file-1",
+                            role = ChatRole.ASSISTANT,
+                            text = "Gotowe.\n\n" +
+                                "```markdown filename=\"Promptly-Project.md\"\n" +
+                                "# Promptly\n\nNowa zawartość pliku.\n" +
+                                "```",
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun fileCardExpandsToPreview() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        modelLabel = "Mock Fast",
+                        messages = listOf(
+                            UiMessage(
+                                id = "file-1",
+                                role = ChatRole.ASSISTANT,
+                                text = "Gotowe.\n\n" +
+                                    "```markdown filename=\"Promptly-Project.md\"\n" +
+                                    "# Promptly\n\nNowa zawartość pliku.\n" +
+                                    "```",
+                            ),
+                        ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.file_card_preview))
+            .performClick()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.file_card_hide))
+            .assertExists()
+        composeRule
+            .onNodeWithText("Nowa zawartość pliku.", substring = true)
+            .assertExists()
     }
 
     @Test

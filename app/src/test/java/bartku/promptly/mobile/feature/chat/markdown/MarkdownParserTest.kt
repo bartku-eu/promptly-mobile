@@ -82,6 +82,24 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun parsesFileNameFromFenceInfo() {
+        val code = MarkdownParser.parse(
+            "```markdown filename=\"Promptly Project.md\"\n# Project\n```",
+        ).first() as MarkdownBlock.CodeBlock
+        assertEquals("markdown", code.language)
+        assertEquals("Promptly Project.md", code.fileName)
+    }
+
+    @Test
+    fun parsesBareFileNameInFenceInfo() {
+        val code = MarkdownParser.parse(
+            "```kotlin Main.kt\nfun main() = Unit\n```",
+        ).first() as MarkdownBlock.CodeBlock
+        assertEquals("kotlin", code.language)
+        assertEquals("Main.kt", code.fileName)
+    }
+
+    @Test
     fun parsesFenceWithoutLanguage() {
         val code = MarkdownParser.parse("```\nplain\n```").first() as MarkdownBlock.CodeBlock
         assertEquals(null, code.language)
