@@ -24,10 +24,11 @@ Implemented and checkpointed:
 - Stage 16 — OpenRouter/OpenCode images, full-screen gallery, expanded options
 - Stage 17 — background generation across chats, history kinds, new-graphics menu
 - Stage 18 — chat-driven file creation and editing with saveable file cards
+- Stage 19 — responsive image gallery in chat bubbles
 
-Phase: **RC**. Candidate Build `261213002` (`versionCode` 92) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213002/`
-and `rc-261213002` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261213003` (`versionCode` 93) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213003/`
+and `rc-261213003` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -182,7 +183,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261213002` by Stage 18.
+Status: **superseded** in Build `261213003` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -234,7 +235,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261213002`.
+Status: **implemented** in Build `261213003`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -254,7 +255,22 @@ Status: **implemented** in Build `261213002`.
 - Large files are not silently repaired if the model truncates them; the card
   shows exactly what the model returned.
 
-## Stage 19 — MVP acceptance
+## Stage 19 — Responsive image gallery in chat bubbles
+
+Status: **implemented** in Build `261213003`.
+
+- One image fills the full width of the message bubble.
+- Two images use two equal columns.
+- Three images use one large image on top and two smaller images below.
+- Four or more images use a two-column grid.
+- Generated images also fill the bubble width.
+- Save and edit are now floppy-disk and pencil icons overlaid in the image
+  corner; text buttons were removed.
+- Documents remain visible as chips below the image gallery.
+- Bubble clipping, aspect-ratio clamping and overlay contrast are handled in
+  both Light and Dark themes.
+
+## Stage 20 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

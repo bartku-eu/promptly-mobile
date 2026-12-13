@@ -23,6 +23,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
@@ -762,6 +764,16 @@ private fun MessageBubble(
     } else {
         RoundedCornerShape(topStart = 19.dp, topEnd = 19.dp, bottomStart = 6.dp, bottomEnd = 19.dp)
     }
+    val imageAttachments = message.attachments.filter {
+        it.kind == AttachmentKind.IMAGE && it.imageBytes != null
+    }
+    val imageIds = imageAttachments.mapTo(mutableSetOf()) { it.id }
+    val documentAttachments = message.attachments.filter { it.id !in imageIds }
+    val hasBody = documentAttachments.isNotEmpty() ||
+        message.text.isNotEmpty() ||
+        message.errorText != null ||
+        message.isStreaming ||
+        message.isStopped
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val bubbleMaxWidth = maxWidth * 0.88f
@@ -785,70 +797,81 @@ private fun MessageBubble(
                     )
                 },
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
-                    if (message.attachments.isNotEmpty()) {
-                        MessageAttachmentRow(
-                            attachments = message.attachments,
+                Column(modifier = Modifier.clip(shape)) {
+                    if (imageAttachments.isNotEmpty()) {
+                        MessageImageGallery(
+                            images = imageAttachments,
                             onSaveImage = onSaveImage,
                             onEditImage = onEditImage,
                             onOpenImage = onOpenImage,
                         )
-                        if (message.text.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                        }
                     }
-                    if (message.text.isNotEmpty()) {
-                        SelectionContainer {
-                            MarkdownMessage(
-                                text = message.text,
-                                color = textColor,
-                                isUser = isUser,
-                                isStreaming = message.isStreaming,
-                            )
-                        }
-                    } else if (message.isStreaming) {
-                        TypingDots()
-                    }
-                    if (message.errorText != null) {
-                        if (message.text.isNotEmpty()) {
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.ErrorOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = message.errorText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        if (canRetry) {
-                            Spacer(Modifier.height(4.dp))
-                            TextButton(onClick = onRetry) {
-                                Text(text = stringResource(R.string.retry))
+                    if (hasBody) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                            if (documentAttachments.isNotEmpty()) {
+                                MessageDocumentRow(documentAttachments)
+                                if (
+                                    message.text.isNotEmpty() ||
+                                    message.errorText != null ||
+                                    message.isStopped
+                                ) {
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                            }
+                            if (message.text.isNotEmpty()) {
+                                SelectionContainer {
+                                    MarkdownMessage(
+                                        text = message.text,
+                                        color = textColor,
+                                        isUser = isUser,
+                                        isStreaming = message.isStreaming,
+                                    )
+                                }
+                            } else if (message.isStreaming) {
+                                TypingDots()
+                            }
+                            if (message.errorText != null) {
+                                if (message.text.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = message.errorText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                if (canRetry) {
+                                    Spacer(Modifier.height(4.dp))
+                                    TextButton(onClick = onRetry) {
+                                        Text(text = stringResource(R.string.retry))
+                                    }
+                                }
+                            }
+                            if (message.isStreaming && message.text.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.generating),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (message.isStopped) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(R.string.stopped),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
-                    }
-                    if (message.isStreaming && message.text.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.generating),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (message.isStopped) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.stopped),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -926,63 +949,195 @@ private fun PendingAttachmentRow(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MessageAttachmentRow(
-    attachments: List<UiAttachment>,
-    onSaveImage: (UiAttachment) -> Unit = {},
-    onEditImage: (UiAttachment) -> Unit = {},
-    onOpenImage: (UiAttachment) -> Unit = {},
-) {
+private fun MessageDocumentRow(attachments: List<UiAttachment>) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         attachments.forEach { attachment ->
-            if (attachment.kind == AttachmentKind.IMAGE && attachment.imageBytes != null) {
-                val bitmap = remember(attachment.id) {
-                    decodeAttachmentBitmap(attachment.imageBytes)
+            DocumentAttachmentChip(attachment.displayName)
+        }
+    }
+}
+
+@Composable
+private fun MessageImageGallery(
+    images: List<UiAttachment>,
+    onSaveImage: (UiAttachment) -> Unit,
+    onEditImage: (UiAttachment) -> Unit,
+    onOpenImage: (UiAttachment) -> Unit,
+) {
+    when (images.size) {
+        0 -> Unit
+        1 -> {
+            val attachment = images.single()
+            val ratio = remember(attachment.id) { singleImageAspect(attachment) }
+            GalleryImageCard(
+                attachment = attachment,
+                aspectRatio = ratio,
+                onSaveImage = onSaveImage,
+                onEditImage = onEditImage,
+                onOpenImage = onOpenImage,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        2 -> Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            images.forEach { attachment ->
+                GalleryImageCard(
+                    attachment = attachment,
+                    aspectRatio = 1f,
+                    onSaveImage = onSaveImage,
+                    onEditImage = onEditImage,
+                    onOpenImage = onOpenImage,
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f),
+                )
+            }
+        }
+        3 -> Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            GalleryImageCard(
+                attachment = images.first(),
+                aspectRatio = 1.6f,
+                onSaveImage = onSaveImage,
+                onEditImage = onEditImage,
+                onOpenImage = onOpenImage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1.6f),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                images.drop(1).forEach { attachment ->
+                    GalleryImageCard(
+                        attachment = attachment,
+                        aspectRatio = 1f,
+                        onSaveImage = onSaveImage,
+                        onEditImage = onEditImage,
+                        onOpenImage = onOpenImage,
+                        modifier = Modifier
+                            .weight(1f)
+                            .aspectRatio(1f),
+                    )
                 }
-                if (bitmap != null) {
-                    Column {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = stringResource(R.string.attachment_image),
-                            contentScale = ContentScale.Crop,
+            }
+        }
+        else -> Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            images.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    row.forEach { attachment ->
+                        GalleryImageCard(
+                            attachment = attachment,
+                            aspectRatio = 1f,
+                            onSaveImage = onSaveImage,
+                            onEditImage = onEditImage,
+                            onOpenImage = onOpenImage,
                             modifier = Modifier
-                                .width(110.dp)
-                                .height(82.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .testTag("message_image_${attachment.id}")
-                                .clickable { onOpenImage(attachment) },
+                                .weight(1f)
+                                .aspectRatio(1f),
                         )
-                        Row {
-                            TextButton(
-                                onClick = { onSaveImage(attachment) },
-                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.image_save),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                            TextButton(
-                                onClick = { onEditImage(attachment) },
-                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.image_edit),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
                     }
-                } else {
-                    DocumentAttachmentChip(attachment.displayName)
+                    if (row.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
                 }
-            } else {
-                DocumentAttachmentChip(attachment.displayName)
             }
         }
     }
+}
+
+@Composable
+private fun GalleryImageCard(
+    attachment: UiAttachment,
+    aspectRatio: Float,
+    onSaveImage: (UiAttachment) -> Unit,
+    onEditImage: (UiAttachment) -> Unit,
+    onOpenImage: (UiAttachment) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = remember(attachment.id) {
+        decodeAttachmentBitmap(attachment.imageBytes)
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(2.dp))
+            .testTag("message_image_${attachment.id}"),
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = stringResource(R.string.attachment_image),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { onOpenImage(attachment) },
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = stringResource(R.string.attachment_image),
+                    modifier = Modifier.size(24.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.Black.copy(alpha = 0.52f)),
+        ) {
+            IconButton(
+                onClick = { onSaveImage(attachment) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Save,
+                    contentDescription = stringResource(R.string.image_save),
+                    modifier = Modifier.size(20.dp),
+                    tint = Color.White,
+                )
+            }
+            IconButton(
+                onClick = { onEditImage(attachment) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = stringResource(R.string.image_edit),
+                    modifier = Modifier.size(20.dp),
+                    tint = Color.White,
+                )
+            }
+        }
+    }
+}
+
+private fun singleImageAspect(attachment: UiAttachment): Float {
+    val bitmap = decodeAttachmentBitmap(attachment.imageBytes) ?: return 1f
+    val ratio = bitmap.width.toFloat() / bitmap.height.toFloat()
+    return ratio.coerceIn(0.75f, 1.9f)
 }
 
 @Composable

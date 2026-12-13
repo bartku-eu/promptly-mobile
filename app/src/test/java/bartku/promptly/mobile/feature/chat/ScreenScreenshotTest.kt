@@ -83,6 +83,33 @@ class ScreenScreenshotTest {
         return output.toByteArray()
     }
 
+    private fun sampleImage(
+        width: Int,
+        height: Int,
+        color: Int,
+    ): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        val output = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+        bitmap.recycle()
+        return output.toByteArray()
+    }
+
+    private fun imageAttachment(
+        id: String,
+        width: Int,
+        height: Int,
+        color: Int,
+    ): UiAttachment = UiAttachment(
+        id = id,
+        kind = AttachmentKind.IMAGE,
+        displayName = "$id.png",
+        mimeType = "image/png",
+        sizeBytes = 512,
+        imageBytes = sampleImage(width, height, color),
+    )
+
     private fun sampleAttachments(): List<UiAttachment> = listOf(
         UiAttachment(
             id = "1",
@@ -1327,6 +1354,139 @@ $richCode
     }
 
     @Test
+    fun twoReferenceImagesUseTwoColumns() {
+        capture("chat-gallery-two-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Połącz te dwa zdjęcia",
+                            attachments = listOf(
+                                imageAttachment("two-a", 400, 300, Color.rgb(57, 136, 245)),
+                                imageAttachment("two-b", 300, 400, Color.rgb(240, 160, 70)),
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun threeReferenceImagesUseLargeTopAndTwoBelow() {
+        capture("chat-gallery-three-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Połącz trzy zdjęcia",
+                            attachments = listOf(
+                                imageAttachment("three-a", 640, 400, Color.rgb(57, 136, 245)),
+                                imageAttachment("three-b", 400, 400, Color.rgb(240, 160, 70)),
+                                imageAttachment("three-c", 400, 500, Color.rgb(90, 190, 120)),
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun fourReferenceImagesUseGrid() {
+        capture("chat-gallery-four-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Połącz cztery zdjęcia",
+                            attachments = listOf(
+                                imageAttachment("four-a", 400, 400, Color.rgb(57, 136, 245)),
+                                imageAttachment("four-b", 400, 300, Color.rgb(240, 160, 70)),
+                                imageAttachment("four-c", 300, 400, Color.rgb(90, 190, 120)),
+                                imageAttachment("four-d", 400, 400, Color.rgb(180, 110, 220)),
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun threeReferenceImagesDark() {
+        capture("chat-gallery-three-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Połącz trzy zdjęcia",
+                            attachments = listOf(
+                                imageAttachment("three-a", 640, 400, Color.rgb(57, 136, 245)),
+                                imageAttachment("three-b", 400, 400, Color.rgb(240, 160, 70)),
+                                imageAttachment("three-c", 400, 500, Color.rgb(90, 190, 120)),
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun generatedImageHasEditAction() {
+        var edited: UiAttachment? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        messages = listOf(
+                            UiMessage(
+                                id = "1",
+                                role = ChatRole.ASSISTANT,
+                                attachments = listOf(
+                                    UiAttachment(
+                                        id = "image-1",
+                                        kind = AttachmentKind.IMAGE,
+                                        displayName = "generated-1.png",
+                                        mimeType = "image/png",
+                                        sizeBytes = 512,
+                                        imageBytes = samplePng(),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                    onUseImageAsReference = { edited = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.image_edit))
+            .performClick()
+        assertEquals("image-1", edited?.id)
+    }
+
+    @Test
     fun generatedImageHasSaveAction() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
@@ -1355,7 +1515,9 @@ $richCode
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(context.getString(R.string.image_save)).assertExists()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.image_save))
+            .assertExists()
     }
 
     @Test
