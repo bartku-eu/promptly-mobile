@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -1406,6 +1407,54 @@ $richCode
         composeRule.onNodeWithTag("image_settings_button").performClick()
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/screenshots/image-settings-light.png")
+    }
+
+    @Test
+    fun userCanScrollDuringStreamingAndReturnToLatest() {
+        val longText = (1..80).joinToString("\n") { index ->
+            "Line $index: streamed content the user is reading."
+        }
+        val streamedText = mutableStateOf(longText)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        modelLabel = "Mock Fast",
+                        messages = listOf(
+                            UiMessage(
+                                id = "user-1",
+                                role = ChatRole.USER,
+                                text = "Write a long answer.",
+                            ),
+                            UiMessage(
+                                id = "assistant-1",
+                                role = ChatRole.ASSISTANT,
+                                text = streamedText.value,
+                                isStreaming = true,
+                            ),
+                        ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_list").performTouchInput { swipeDown() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scroll_to_latest").assertExists()
+        composeRule.onRoot()
+            .captureRoboImage("build/screenshots/chat-streaming-scrolled-light.png")
+
+        composeRule.runOnIdle {
+            streamedText.value += "\nLine 81: a new token arrived while reading."
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scroll_to_latest").assertExists()
+
+        composeRule.onNodeWithTag("scroll_to_latest").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("scroll_to_latest").assertDoesNotExist()
     }
 
     @Test

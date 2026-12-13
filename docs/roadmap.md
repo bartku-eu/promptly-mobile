@@ -28,10 +28,11 @@ Implemented and checkpointed:
 - Stage 20 — square reference tiles in the image composer
 - Stage 21 — typing-dot animation and conversation-aware notification clearing
 - Stage 22 — per-conversation web search and icon-only effort control
+- Stage 23 — stable reading position while responses stream
 
-Phase: **RC**. Candidate Build `261213006` (`versionCode` 96) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213006/`
-and `rc-261213006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261213007` (`versionCode` 97) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213007/`
+and `rc-261213007` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -186,7 +187,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261213006` by Stage 18.
+Status: **superseded** in Build `261213007` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -238,7 +239,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261213006`.
+Status: **implemented** in Build `261213007`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -260,7 +261,7 @@ Status: **implemented** in Build `261213006`.
 
 ## Stage 19 — Responsive image gallery in chat bubbles
 
-Status: **implemented** in Build `261213006`.
+Status: **implemented** in Build `261213007`.
 
 - One image fills the full width of the message bubble.
 - Two images use two equal columns.
@@ -275,7 +276,7 @@ Status: **implemented** in Build `261213006`.
 
 ## Stage 20 — Square reference tiles in the image composer
 
-Status: **implemented** in Build `261213006`.
+Status: **implemented** in Build `261213007`.
 
 - Image composer references are now 1:1 square tiles in a horizontally
   scrollable row instead of filename panels.
@@ -288,7 +289,7 @@ Status: **implemented** in Build `261213006`.
 
 ## Stage 21 — Typing dots and notification clearing
 
-Status: **implemented** in Build `261213006`.
+Status: **implemented** in Build `261213007`.
 
 - The three waiting dots keep their existing size and spacing but now pulse
   from 35% to full opacity.
@@ -303,7 +304,7 @@ Status: **implemented** in Build `261213006`.
 
 ## Stage 22 — Per-conversation web search
 
-Status: **implemented** in Build `261213006`.
+Status: **implemented** in Build `261213007`.
 
 - Web search is stored per conversation and restored when the conversation is
   opened.
@@ -327,7 +328,21 @@ Status: **implemented** in Build `261213006`.
 - The installed application label is now “Promptly” instead of
   “Promptly Mobile”.
 
-## Stage 23 — MVP acceptance
+## Stage 23 — Stable reading during streaming
+
+Status: **implemented** in Build `261213007`.
+
+- Auto-follow stops as soon as the user drags the message list away from the
+  bottom.
+- Incoming tokens continue to render without forcing the list back.
+- Returning to the bottom resumes auto-follow.
+- A floating down-arrow button appears while reading above the latest content
+  and returns to the newest message when tapped.
+- New user messages and opening a conversation still jump to the latest content.
+- When following, the list aligns to the bottom of a long final message instead
+  of its top.
+
+## Stage 24 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

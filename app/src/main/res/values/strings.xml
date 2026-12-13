@@ -237,4 +237,5 @@
     <string name="section_web_search">Web search</string>
     <string name="web_search_default">Search the web in new chats</string>
     <string name="web_search_default_body">New conversations start with internet search enabled. Existing chats keep their own Web setting.</string>
+    <string name="scroll_to_latest">Scroll to latest</string>
 </resources>

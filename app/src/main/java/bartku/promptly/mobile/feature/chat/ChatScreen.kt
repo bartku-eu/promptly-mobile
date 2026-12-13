@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -17,10 +18,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.clickable
@@ -68,6 +71,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
@@ -98,6 +102,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -108,13 +113,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -146,6 +154,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -154,6 +163,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
@@ -761,6 +771,54 @@ private fun MessageList(
     onScroll: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var autoFollow by remember { mutableStateOf(true) }
+    val density = LocalDensity.current
+    val bottomThreshold = with(density) { 32.dp.toPx() }
+    val isAtBottom by remember(listState, messages.lastOrNull()?.id, bottomThreshold) {
+        derivedStateOf {
+            if (messages.isEmpty() || !listState.canScrollForward) {
+                true
+            } else {
+                val layout = listState.layoutInfo
+                val lastItem = layout.visibleItemsInfo.lastOrNull {
+                    it.index == messages.lastIndex
+                }
+                if (lastItem == null) {
+                    false
+                } else {
+                    val viewportBottom = layout.viewportEndOffset - layout.afterContentPadding
+                    abs(viewportBottom - (lastItem.offset + lastItem.size)) <= bottomThreshold
+                }
+            }
+        }
+    }
+    val isDragged by listState.interactionSource.collectIsDraggedAsState()
+
+    suspend fun scrollToLatest() {
+        if (messages.isEmpty()) return
+        val lastIndex = messages.lastIndex
+        val before = listState.layoutInfo.visibleItemsInfo.any { it.index == lastIndex }
+        if (!before) {
+            listState.scrollToItem(lastIndex)
+            withFrameNanos { }
+        }
+        val layout = listState.layoutInfo
+        val lastItem = layout.visibleItemsInfo.firstOrNull { it.index == lastIndex } ?: return
+        val viewportBottom = layout.viewportEndOffset - layout.afterContentPadding
+        val overshoot = lastItem.offset + lastItem.size - viewportBottom
+        if (overshoot > 0) {
+            listState.scrollBy(overshoot.toFloat())
+        }
+    }
+
+    LaunchedEffect(isDragged, isAtBottom) {
+        if (isDragged && !isAtBottom) {
+            autoFollow = false
+        } else if (!isDragged && isAtBottom) {
+            autoFollow = true
+        }
+    }
 
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) onScroll()
@@ -768,30 +826,62 @@ private fun MessageList(
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            autoFollow = true
+            scrollToLatest()
         }
     }
     LaunchedEffect(messages.lastOrNull()?.text?.length) {
-        if (messages.isNotEmpty()) {
-            listState.scrollToItem(messages.lastIndex)
+        if (messages.isNotEmpty() && autoFollow) {
+            scrollToLatest()
         }
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp),
-    ) {
-        items(messages, key = { it.id }) { message ->
-            MessageBubble(
-                message = message,
-                canRetry = message.canRetry && message.id == messages.lastOrNull()?.id,
-                onRetry = { onRetry(message.id) },
-                onSaveImage = onSaveImage,
-                onEditImage = onEditImage,
-                onOpenImage = onOpenImage,
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("message_list"),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = 18.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
+        ) {
+            items(messages, key = { it.id }) { message ->
+                MessageBubble(
+                    message = message,
+                    canRetry = message.canRetry && message.id == messages.lastOrNull()?.id,
+                    onRetry = { onRetry(message.id) },
+                    onSaveImage = onSaveImage,
+                    onEditImage = onEditImage,
+                    onOpenImage = onOpenImage,
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = !autoFollow && !isAtBottom,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 12.dp),
+        ) {
+            SmallFloatingActionButton(
+                onClick = {
+                    autoFollow = true
+                    scope.launch { scrollToLatest() }
+                },
+                modifier = Modifier.testTag("scroll_to_latest"),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.scroll_to_latest),
+                )
+            }
         }
     }
 }
