@@ -26,10 +26,11 @@ Implemented and checkpointed:
 - Stage 18 — chat-driven file creation and editing with saveable file cards
 - Stage 19 — responsive image gallery in chat bubbles
 - Stage 20 — square reference tiles in the image composer
+- Stage 21 — typing-dot animation and conversation-aware notification clearing
 
-Phase: **RC**. Candidate Build `261213004` (`versionCode` 94) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213004/`
-and `rc-261213004` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261213005` (`versionCode` 95) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213005/`
+and `rc-261213005` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -184,7 +185,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261213004` by Stage 18.
+Status: **superseded** in Build `261213005` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -236,7 +237,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261213004`.
+Status: **implemented** in Build `261213005`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -258,7 +259,7 @@ Status: **implemented** in Build `261213004`.
 
 ## Stage 19 — Responsive image gallery in chat bubbles
 
-Status: **implemented** in Build `261213004`.
+Status: **implemented** in Build `261213005`.
 
 - One image fills the full width of the message bubble.
 - Two images use two equal columns.
@@ -273,7 +274,7 @@ Status: **implemented** in Build `261213004`.
 
 ## Stage 20 — Square reference tiles in the image composer
 
-Status: **implemented** in Build `261213004`.
+Status: **implemented** in Build `261213005`.
 
 - Image composer references are now 1:1 square tiles in a horizontally
   scrollable row instead of filename panels.
@@ -284,7 +285,22 @@ Status: **implemented** in Build `261213004`.
   whole reference list; save remains available.
 - Chat attachment panels and message galleries are unchanged.
 
-## Stage 21 — MVP acceptance
+## Stage 21 — Typing dots and notification clearing
+
+Status: **implemented** in Build `261213005`.
+
+- The three waiting dots keep their existing size and spacing but now pulse
+  from 35% to full opacity.
+- Each dot has a staggered 2 dp lift, producing a subtle wave.
+- No “typing” or “generating” text was added; the indicator remains purely
+  visual and does not change the bubble size.
+- Returning to the conversation that owns a completion notification clears
+  that notification, including when the app resumes on the same chat.
+- Resuming on a different chat leaves other conversations' notifications
+  untouched until their conversation is opened.
+- The foreground-service progress notification is not affected.
+
+## Stage 22 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).

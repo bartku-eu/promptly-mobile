@@ -1286,6 +1286,56 @@ $richCode
     }
 
     @Test
+    fun typingDotsLight() {
+        capture("chat-typing-dots-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Co o tym myślisz?",
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            isStreaming = true,
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun typingDotsDark() {
+        capture("chat-typing-dots-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Gemini 4 Hydrogen",
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Co o tym myślisz?",
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            isStreaming = true,
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
     fun imageComposerCollapsedLight() {
         capture("chat-image-composer-collapsed-light", ThemeMode.LIGHT) {
             ChatScreen(

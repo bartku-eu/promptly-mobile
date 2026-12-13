@@ -611,6 +611,10 @@ class ChatViewModel @JvmOverloads constructor(
         deriveModelState()
     }
 
+    fun onAppForeground() {
+        activeConversationId?.let { container.responseNotifier.cancel(it) }
+    }
+
     fun onSelectConversation(conversationId: String) {
         loadJob?.cancel()
         container.responseNotifier.cancel(conversationId)

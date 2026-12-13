@@ -32,6 +32,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -298,6 +299,54 @@ class ChatViewModelTest {
         awaitIdle(viewModel)
 
         assertTrue(service.requests.single().none { it.role == DomainChatRole.SYSTEM })
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun foregroundClearsOnlyActiveConversationNotification() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        val manager = application.getSystemService(android.app.NotificationManager::class.java)
+        val visibility = (application as PromptlyApplication).appVisibility
+        manager.cancelAll()
+
+        val viewModel = ChatViewModel(application, chatService)
+        awaitModel(viewModel)
+        visibility.onActivityStarted()
+        try {
+            viewModel.onDraftChange("Hello")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+            val activeId = viewModel.state.value.selectedConversationId!!
+            val otherId = "other-conversation"
+            container.responseNotifier.notifyReady(
+                conversationId = activeId,
+                conversationTitle = "Active",
+                responseText = "Ready",
+                enabled = true,
+                mode = bartku.promptly.mobile.data.settings.NotificationContentMode.CONVERSATION,
+            )
+            container.responseNotifier.notifyReady(
+                conversationId = otherId,
+                conversationTitle = "Other",
+                responseText = "Ready",
+                enabled = true,
+                mode = bartku.promptly.mobile.data.settings.NotificationContentMode.CONVERSATION,
+            )
+            assertEquals(2, shadowOf(manager).size())
+
+            viewModel.onAppForeground()
+
+            assertEquals(1, shadowOf(manager).size())
+            assertEquals(
+                "Other",
+                shadowOf(manager).allNotifications.single()
+                    .extras.getString(android.app.Notification.EXTRA_TITLE),
+            )
+            container.responseNotifier.cancel(otherId)
+            assertEquals(0, shadowOf(manager).size())
+        } finally {
+            visibility.onActivityStopped()
+        }
     }
 
     @Test

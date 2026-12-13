@@ -124,6 +124,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -156,6 +157,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.R
@@ -186,6 +189,14 @@ fun ChatRoute(
     viewModel: ChatViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onAppForeground()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.onAppForeground()
+    }
 
     LaunchedEffect(openConversationId) {
         if (openConversationId != null) {
@@ -890,15 +901,39 @@ private fun MessageBubble(
 
 @Composable
 private fun TypingDots() {
+    val transition = rememberInfiniteTransition(label = "typing-dots")
     Row(verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { index ->
+            val alpha by transition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 420,
+                        delayMillis = index * 140,
+                    ),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "typing-dot-alpha-$index",
+            )
+            val lift by transition.animateFloat(
+                initialValue = 0f,
+                targetValue = -2f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(
+                        durationMillis = 420,
+                        delayMillis = index * 140,
+                    ),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "typing-dot-lift-$index",
+            )
             Box(
                 modifier = Modifier
                     .size(7.dp)
+                    .graphicsLayer { translationY = lift.dp.toPx() }
                     .background(
-                        color = MaterialTheme.colorScheme.primary.copy(
-                            alpha = 0.45f + index * 0.2f,
-                        ),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
                         shape = CircleShape,
                     ),
             )
