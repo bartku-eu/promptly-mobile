@@ -847,6 +847,23 @@ $richCode
     }
 
     @Test
+    fun collapsedComposerHidesWebSearchButton() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(
+                        webSearchEnabled = true,
+                        webSearchSupported = true,
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("web_search_button").assertDoesNotExist()
+    }
+
+    @Test
     fun webSearchEnabledComposerLight() {
         capture("chat-web-search-on-light", ThemeMode.LIGHT) {
             ChatScreen(

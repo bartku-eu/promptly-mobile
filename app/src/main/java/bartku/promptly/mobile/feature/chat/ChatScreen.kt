@@ -2023,15 +2023,6 @@ private fun Composer(
                                 }
                                 innerTextField()
                             }
-                            if (webSearchSupported) {
-                                WebSearchButton(
-                                    enabled = webSearchEnabled,
-                                    supported = true,
-                                    compact = true,
-                                    onClick = onWebSearchToggle,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                            }
                             SendButton(
                                 draft = draft,
                                 isGenerating = isGenerating,
