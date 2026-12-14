@@ -5,10 +5,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import java.io.ByteArrayOutputStream
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
@@ -891,6 +895,45 @@ $richCode
         composeRule
             .onNodeWithText(context.getString(R.string.model_sheet_title))
             .assertExists()
+    }
+
+    @Test
+    fun shortcutIconsPreview() {
+        val icons = listOf(
+            R.drawable.ic_shortcut_chat,
+            R.drawable.ic_shortcut_attach,
+            R.drawable.ic_shortcut_image,
+            R.drawable.ic_shortcut_edit_image,
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                Row(
+                    modifier = Modifier
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    icons.forEach { icon ->
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(ComposeColor.White, RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot()
+            .captureRoboImage("build/screenshots/shortcut-icons-preview-dark.png")
     }
 
     @Test
