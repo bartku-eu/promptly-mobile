@@ -918,7 +918,7 @@ $richCode
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .background(ComposeColor.White, RoundedCornerShape(14.dp)),
+                                .background(ComposeColor(0xFF1E222A), RoundedCornerShape(14.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
@@ -933,7 +933,7 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onRoot()
-            .captureRoboImage("build/screenshots/shortcut-icons-preview-dark.png")
+            .captureRoboImage("build/screenshots/shortcut-icons-preview-v10.png")
     }
 
     @Test
