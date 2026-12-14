@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
     private val pendingConversationId = mutableStateOf<String?>(null)
+    private val pendingShortcut = mutableStateOf<AppShortcutAction?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity() {
                     languageTag = AppCompatDelegate.getApplicationLocales().toLanguageTags(),
                     openConversationId = pendingConversationId.value,
                     onOpenConversationConsumed = { pendingConversationId.value = null },
+                    shortcutAction = pendingShortcut.value,
+                    onShortcutConsumed = { pendingShortcut.value = null },
                     onThemeModeChange = { mode ->
                         lifecycleScope.launch { settingsRepository.setThemeMode(mode) }
                     },
@@ -73,7 +76,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        AppShortcutAction.fromUri(intent?.data)?.let { action ->
+            pendingConversationId.value = null
+            pendingShortcut.value = action
+            return
+        }
         intent?.getStringExtra(ResponseNotifier.EXTRA_CONVERSATION_ID)?.let {
+            pendingShortcut.value = null
             pendingConversationId.value = it
         }
     }

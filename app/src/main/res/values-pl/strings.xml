@@ -235,4 +235,12 @@
     <string name="web_search_default">Wyszukuj w internecie w nowych rozmowach</string>
     <string name="web_search_default_body">Nowe rozmowy zaczynają się z włączonym wyszukiwaniem. Istniejące rozmowy zachowują własne ustawienie Web.</string>
     <string name="scroll_to_latest">Przewiń do najnowszych</string>
+    <string name="shortcut_new_chat">Nowa rozmowa</string>
+    <string name="shortcut_new_chat_long">Rozpocznij nową rozmowę</string>
+    <string name="shortcut_new_graphics">Nowa grafika</string>
+    <string name="shortcut_new_graphics_long">Wygeneruj nowy obraz</string>
+    <string name="shortcut_attach_file">Załącz plik</string>
+    <string name="shortcut_attach_file_long">Przeanalizuj plik w czacie</string>
+    <string name="shortcut_settings">Ustawienia</string>
+    <string name="shortcut_settings_long">Otwórz ustawienia Promptly</string>
 </resources>

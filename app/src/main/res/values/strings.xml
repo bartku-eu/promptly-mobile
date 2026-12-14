@@ -235,4 +235,12 @@
     <string name="web_search_default">Search the web in new chats</string>
     <string name="web_search_default_body">New conversations start with internet search enabled. Existing chats keep their own Web setting.</string>
     <string name="scroll_to_latest">Scroll to latest</string>
+    <string name="shortcut_new_chat">New chat</string>
+    <string name="shortcut_new_chat_long">Start a new chat</string>
+    <string name="shortcut_new_graphics">New graphics</string>
+    <string name="shortcut_new_graphics_long">Generate a new image</string>
+    <string name="shortcut_attach_file">Attach file</string>
+    <string name="shortcut_attach_file_long">Analyze a file in chat</string>
+    <string name="shortcut_settings">Settings</string>
+    <string name="shortcut_settings_long">Open Promptly settings</string>
 </resources>

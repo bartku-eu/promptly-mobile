@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_chat"
+        android:shortcutId="new_chat"
+        android:shortcutLongLabel="@string/shortcut_new_chat_long"
+        android:shortcutShortLabel="@string/shortcut_new_chat">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="promptly://new-chat"
+            android:targetClass="bartku.promptly.mobile.MainActivity"
+            android:targetPackage="bartku.promptly.mobile" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_image"
+        android:shortcutId="new_graphics"
+        android:shortcutLongLabel="@string/shortcut_new_graphics_long"
+        android:shortcutShortLabel="@string/shortcut_new_graphics">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="promptly://new-graphics"
+            android:targetClass="bartku.promptly.mobile.MainActivity"
+            android:targetPackage="bartku.promptly.mobile" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_attach"
+        android:shortcutId="attach_file"
+        android:shortcutLongLabel="@string/shortcut_attach_file_long"
+        android:shortcutShortLabel="@string/shortcut_attach_file">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="promptly://attach-file"
+            android:targetClass="bartku.promptly.mobile.MainActivity"
+            android:targetPackage="bartku.promptly.mobile" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_settings"
+        android:shortcutId="settings"
+        android:shortcutLongLabel="@string/shortcut_settings_long"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="promptly://settings"
+            android:targetClass="bartku.promptly.mobile.MainActivity"
+            android:targetPackage="bartku.promptly.mobile" />
+    </shortcut>
+</shortcuts>

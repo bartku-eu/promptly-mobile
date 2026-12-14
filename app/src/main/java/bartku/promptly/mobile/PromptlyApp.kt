@@ -22,6 +22,8 @@ fun PromptlyApp(
     languageTag: String,
     openConversationId: String? = null,
     onOpenConversationConsumed: () -> Unit = {},
+    shortcutAction: AppShortcutAction? = null,
+    onShortcutConsumed: () -> Unit = {},
     onThemeModeChange: (ThemeMode) -> Unit,
     onDefaultEffortChange: (EffortLevel) -> Unit,
     onDefaultWebSearchChange: (Boolean) -> Unit,
@@ -38,6 +40,25 @@ fun PromptlyApp(
         }
     }
 
+    LaunchedEffect(shortcutAction) {
+        when (shortcutAction) {
+            AppShortcutAction.SETTINGS -> {
+                navController.navigate(Routes.SETTINGS) {
+                    launchSingleTop = true
+                }
+                onShortcutConsumed()
+            }
+            AppShortcutAction.NEW_CHAT,
+            AppShortcutAction.NEW_GRAPHICS,
+            AppShortcutAction.ATTACH_FILE,
+            -> navController.navigate(Routes.CHAT) {
+                popUpTo(Routes.CHAT) { inclusive = false }
+                launchSingleTop = true
+            }
+            null -> Unit
+        }
+    }
+
     NavHost(
         navController = navController,
         startDestination = Routes.CHAT,
@@ -47,6 +68,10 @@ fun PromptlyApp(
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 openConversationId = openConversationId,
                 onOpenConversationConsumed = onOpenConversationConsumed,
+                shortcutAction = shortcutAction?.takeIf {
+                    it != AppShortcutAction.SETTINGS
+                },
+                onShortcutConsumed = onShortcutConsumed,
             )
         }
         composable(Routes.SETTINGS) {

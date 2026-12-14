@@ -170,6 +170,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import bartku.promptly.mobile.AppShortcutAction
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.data.conversation.ConversationKind
@@ -196,6 +197,8 @@ fun ChatRoute(
     onOpenSettings: () -> Unit,
     openConversationId: String? = null,
     onOpenConversationConsumed: () -> Unit = {},
+    shortcutAction: AppShortcutAction? = null,
+    onShortcutConsumed: () -> Unit = {},
     viewModel: ChatViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -244,6 +247,8 @@ fun ChatRoute(
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
+        shortcutAction = shortcutAction,
+        onShortcutConsumed = onShortcutConsumed,
     )
 }
 
@@ -278,6 +283,8 @@ fun ChatScreen(
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    shortcutAction: AppShortcutAction? = null,
+    onShortcutConsumed: () -> Unit = {},
     drawerInitiallyOpen: Boolean = false,
     initiallyExpandedComposer: Boolean = false,
     initiallyExpandedImageComposer: Boolean = false,
@@ -339,6 +346,27 @@ fun ChatScreen(
                     ),
                 )
             }
+        }
+    }
+
+    LaunchedEffect(shortcutAction) {
+        when (shortcutAction) {
+            AppShortcutAction.NEW_CHAT -> onNewChat()
+            AppShortcutAction.NEW_GRAPHICS -> {
+                onNewGraphicsChat()
+                if (!state.hasImageChoice()) {
+                    modelSheetTab = ComposerMode.IMAGE
+                    showModelSheet = true
+                }
+            }
+            AppShortcutAction.ATTACH_FILE -> {
+                focusManager.clearFocus()
+                attachmentLauncher.launch(arrayOf("*/*"))
+            }
+            AppShortcutAction.SETTINGS, null -> Unit
+        }
+        if (shortcutAction != null) {
+            onShortcutConsumed()
         }
     }
 

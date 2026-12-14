@@ -42,6 +42,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import bartku.promptly.mobile.BuildConfig
+import bartku.promptly.mobile.AppShortcutAction
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.AccountStatus
@@ -844,6 +845,49 @@ $richCode
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+
+    @Test
+    fun shortcutNewChatInvokesActionAndConsumes() {
+        var newChat = false
+        var consumed = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    shortcutAction = AppShortcutAction.NEW_CHAT,
+                    onNewChat = { newChat = true },
+                    onShortcutConsumed = { consumed = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(true, newChat)
+        assertEquals(true, consumed)
+    }
+
+    @Test
+    fun shortcutNewGraphicsInvokesActionAndOpensPicker() {
+        var newGraphics = false
+        var consumed = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    shortcutAction = AppShortcutAction.NEW_GRAPHICS,
+                    onNewGraphicsChat = { newGraphics = true },
+                    onShortcutConsumed = { consumed = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(true, newGraphics)
+        assertEquals(true, consumed)
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertExists()
     }
 
     @Test

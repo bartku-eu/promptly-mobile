@@ -33,10 +33,11 @@ Implemented and checkpointed:
 - Stage 25 — clean welcome screen without canned prompts
 - Stage 26 — xAI Grok image edits and theme-aware icon gradients
 - Stage 27 — compact composer keeps only essentials
+- Stage 28 — Android app-icon shortcuts
 
-Phase: **RC**. Candidate Build `261214003` (`versionCode` 101) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261214003/`
-and `rc-261214003` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261214004` (`versionCode` 102) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261214004/`
+and `rc-261214004` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -191,7 +192,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261214003` by Stage 18.
+Status: **superseded** in Build `261214004` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -243,7 +244,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -265,7 +266,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 19 — Responsive image gallery in chat bubbles
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - One image fills the full width of the message bubble.
 - Two images use two equal columns.
@@ -280,7 +281,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 20 — Square reference tiles in the image composer
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - Image composer references are now 1:1 square tiles in a horizontally
   scrollable row instead of filename panels.
@@ -293,7 +294,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 21 — Typing dots and notification clearing
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - The three waiting dots keep their existing size and spacing but now pulse
   from 35% to full opacity.
@@ -308,7 +309,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 22 — Per-conversation web search
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - Web search is stored per conversation and restored when the conversation is
   opened.
@@ -334,7 +335,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 23 — Stable reading during streaming
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - Auto-follow stops as soon as the user drags the message list away from the
   bottom.
@@ -348,7 +349,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 24 — OpenAI Responses web search
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - Regular OpenAI GPT-5/GPT-6 models use `/v1/responses` when Web search is
   enabled.
@@ -366,7 +367,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 25 — Clean welcome screen
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - Removed the three canned prompt chips from the welcome screen.
 - Removed their strings and the unused suggestion callback end to end.
@@ -375,7 +376,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 26 — Grok edits and theme-aware icon
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - Grok reference-image requests now use `/xai/v1/images/edits` instead of the
   generation endpoint.
@@ -391,7 +392,7 @@ Status: **implemented** in Build `261214003`.
 
 ## Stage 27 — Compact composer controls
 
-Status: **implemented** in Build `261214003`.
+Status: **implemented** in Build `261214004`.
 
 - The collapsed single-line composer shows only attachment, text and send.
 - Web search and the effort gauge appear only when the composer expands.
@@ -399,7 +400,21 @@ Status: **implemented** in Build `261214003`.
   view.
 - Unsupported models still hide the Web control in both states.
 
-## Stage 28 — MVP acceptance
+## Stage 28 — App-icon shortcuts
+
+Status: **implemented** in Build `261214004`.
+
+- Long-pressing the Promptly launcher icon exposes four shortcuts:
+  - New chat
+  - New graphics
+  - Attach file
+  - Settings
+- Shortcut URIs are handled on cold start and through `onNewIntent`.
+- New graphics opens the image model picker when no image model is available.
+- Attach file launches the system file picker without sending a prompt.
+- Actions are one-shot and consumed after handling.
+
+## Stage 29 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).
