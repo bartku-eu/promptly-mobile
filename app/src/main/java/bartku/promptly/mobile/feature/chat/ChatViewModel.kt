@@ -103,6 +103,7 @@ class ChatViewModel @JvmOverloads constructor(
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var webSearchTouched = false
+    private var defaultsInitialized = false
     private var lastActiveModelKey: String? = null
     private var activeConversationId: String? = null
     private var activeAssistantId: String? = null
@@ -118,6 +119,10 @@ class ChatViewModel @JvmOverloads constructor(
                     _state.update {
                         it.copy(webSearchEnabled = settings.defaultWebSearchEnabled)
                     }
+                }
+                if (!defaultsInitialized) {
+                    defaultsInitialized = true
+                    applyDefaultModelsForNewConversation(ComposerMode.CHAT, includeChat = true)
                 }
                 deriveModelState()
             }
@@ -628,7 +633,32 @@ class ChatViewModel @JvmOverloads constructor(
                 effortNotice = null,
             )
         }
+        webSearchTouched = false
+        applyDefaultModelsForNewConversation(mode)
         deriveModelState()
+    }
+
+    private fun applyDefaultModelsForNewConversation(
+        mode: ComposerMode,
+        includeChat: Boolean = true,
+    ) {
+        if (includeChat && mode == ComposerMode.CHAT) {
+            val selection = settingsValue.defaultChatModel
+            if (
+                settingsValue.defaultChatModelEnabled &&
+                selection.isSet &&
+                selection.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID &&
+                !isImageModel(selection.providerId, selection.modelId)
+            ) {
+                viewModelScope.launch { settingsRepository.setActiveModel(selection) }
+            }
+        }
+        if (mode == ComposerMode.IMAGE) {
+            val selection = settingsValue.defaultImageModel
+            if (settingsValue.defaultImageModelEnabled && selection.isSet) {
+                viewModelScope.launch { settingsRepository.setActiveImageModel(selection) }
+            }
+        }
     }
 
     fun onToggleWebSearch() {

@@ -38,6 +38,12 @@ data class ProviderSettingsState(
     val feedback: String? = null,
     val feedbackIsError: Boolean = false,
     val modelsStale: Boolean = false,
+    val defaultChatModelEnabled: Boolean = false,
+    val defaultChatModel: ModelSelection = ModelSelection(),
+    val defaultChatModelOptions: List<DefaultModelOptionUi> = emptyList(),
+    val defaultImageModelEnabled: Boolean = false,
+    val defaultImageModel: ModelSelection = ModelSelection(),
+    val defaultImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val notificationsEnabled: Boolean = false,
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
     val notificationPermissionGranted: Boolean = true,
@@ -314,8 +320,52 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             .map { it.providerId }
             .distinct()
         val activeModelLabel = resolveActiveModelLabel()
+        val imageAdapters = registry.all().filterIsInstance<ImageGenerationAdapter>()
+        val imageModelKeys = imageAdapters
+            .flatMap { adapter -> adapter.imageModels().map { adapter.providerId to it.modelId } }
+            .toSet()
+        val connectedAccounts = accounts.filter { it.status == AccountStatus.CONNECTED }
+        val chatOptions = connectedAccounts.flatMap { account ->
+            models
+                .filter { it.providerId == account.providerId }
+                .filter { (it.providerId to it.modelId) !in imageModelKeys }
+                .map { model ->
+                    DefaultModelOptionUi(
+                        selection = ModelSelection(
+                            providerId = model.providerId,
+                            modelId = model.modelId,
+                            accountId = account.id,
+                        ),
+                        label = model.displayName.ifBlank { model.modelId },
+                        subtitle = "${account.providerName} · ${account.label}",
+                    )
+                }
+        }
+        val imageOptions = imageAdapters.flatMap { adapter ->
+            connectedAccounts
+                .filter { it.providerId == adapter.providerId }
+                .flatMap { account ->
+                    adapter.imageModels().map { imageModel ->
+                        DefaultModelOptionUi(
+                            selection = ModelSelection(
+                                providerId = adapter.providerId,
+                                modelId = imageModel.modelId,
+                                accountId = account.id,
+                            ),
+                            label = imageModel.displayName,
+                            subtitle = "${account.providerName} · ${account.label}",
+                        )
+                    }
+                }
+        }
         _state.update {
             it.copy(
+                defaultChatModelEnabled = settings.defaultChatModelEnabled,
+                defaultChatModel = settings.defaultChatModel,
+                defaultChatModelOptions = chatOptions,
+                defaultImageModelEnabled = settings.defaultImageModelEnabled,
+                defaultImageModel = settings.defaultImageModel,
+                defaultImageModelOptions = imageOptions,
                 accounts = accounts.map { account ->
                     AccountUi(
                         id = account.id,
@@ -345,6 +395,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             }
             _state.update { it.copy(modelsStale = stale) }
         }
+    }
+
+    fun setDefaultChatModelEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDefaultChatModelEnabled(enabled) }
+    }
+
+    fun setDefaultChatModel(selection: ModelSelection) {
+        viewModelScope.launch { settingsRepository.setDefaultChatModel(selection) }
+    }
+
+    fun setDefaultImageModelEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDefaultImageModelEnabled(enabled) }
+    }
+
+    fun setDefaultImageModel(selection: ModelSelection) {
+        viewModelScope.launch { settingsRepository.setDefaultImageModel(selection) }
     }
 
     fun setResponseNotificationsEnabled(enabled: Boolean) {

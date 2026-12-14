@@ -243,4 +243,12 @@
     <string name="shortcut_attach_file_long">Przeanalizuj plik w czacie</string>
     <string name="shortcut_edit_graphics">Edytuj grafikę</string>
     <string name="shortcut_edit_graphics_long">Edytuj obraz w czacie graficznym</string>
+    <string name="section_default_models">Domyślne modele</string>
+    <string name="default_chat_model">Domyślny model czatu</string>
+    <string name="default_chat_model_body">Używaj tego modelu domyślnie w nowych rozmowach.</string>
+    <string name="default_image_model">Domyślny model grafiki</string>
+    <string name="default_image_model_body">Używaj tego modelu domyślnie w nowych rozmowach graficznych.</string>
+    <string name="default_model_not_selected">Nie wybrano modelu</string>
+    <string name="default_model_select">Wybierz domyślny model</string>
+    <string name="default_model_empty">Brak modeli. Najpierw połącz providera i odśwież modele.</string>
 </resources>

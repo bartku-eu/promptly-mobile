@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.settings
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
 
@@ -27,10 +28,22 @@ data class ModelSummaryUi(
     val modelId: String,
 )
 
+data class DefaultModelOptionUi(
+    val selection: ModelSelection,
+    val label: String,
+    val subtitle: String,
+)
+
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
     val defaultWebSearchEnabled: Boolean = false,
+    val defaultChatModelEnabled: Boolean = false,
+    val defaultChatModel: ModelSelection = ModelSelection(),
+    val defaultChatModelOptions: List<DefaultModelOptionUi> = emptyList(),
+    val defaultImageModelEnabled: Boolean = false,
+    val defaultImageModel: ModelSelection = ModelSelection(),
+    val defaultImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val languageTag: String = "",
     val phase: String = "Pre-Alpha",
     val buildId: String = "000000000",

@@ -852,6 +852,48 @@ $richCode
     }
 
     @Test
+    fun topBarNewConversationUsesCurrentMode() {
+        var newChat = 0
+        var newGraphics = 0
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(mode = ComposerMode.CHAT),
+                    onNewChat = { newChat++ },
+                    onNewGraphicsChat = { newGraphics++ },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("top_bar_new_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, newChat)
+        assertEquals(0, newGraphics)
+    }
+
+    @Test
+    fun topBarNewConversationInGraphicsMode() {
+        var newChat = 0
+        var newGraphics = 0
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(mode = ComposerMode.IMAGE),
+                    onNewChat = { newChat++ },
+                    onNewGraphicsChat = { newGraphics++ },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("top_bar_new_chat").performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, newChat)
+        assertEquals(1, newGraphics)
+    }
+
+    @Test
     fun shortcutNewChatInvokesActionAndConsumes() {
         var newChat = false
         var consumed = false

@@ -67,6 +67,10 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultEffort: EffortLevel = EffortLevel.MEDIUM,
     val defaultWebSearchEnabled: Boolean = false,
+    val defaultChatModelEnabled: Boolean = false,
+    val defaultChatModel: ModelSelection = ModelSelection(),
+    val defaultImageModelEnabled: Boolean = false,
+    val defaultImageModel: ModelSelection = ModelSelection(),
     val activeModel: ModelSelection = ModelSelection(),
     val activeImageModel: ModelSelection = ModelSelection(),
     val favoriteModelKeys: Set<String> = emptySet(),
@@ -92,6 +96,18 @@ class SettingsRepository(context: Context) {
                 themeMode = ThemeMode.fromStorage(preferences[THEME_KEY]),
                 defaultEffort = EffortLevel.fromStorage(preferences[EFFORT_KEY]),
                 defaultWebSearchEnabled = preferences[WEB_SEARCH_KEY] ?: false,
+                defaultChatModelEnabled = preferences[DEFAULT_CHAT_ENABLED_KEY] ?: false,
+                defaultChatModel = ModelSelection(
+                    providerId = preferences[DEFAULT_CHAT_PROVIDER_KEY],
+                    modelId = preferences[DEFAULT_CHAT_MODEL_KEY],
+                    accountId = preferences[DEFAULT_CHAT_ACCOUNT_KEY],
+                ),
+                defaultImageModelEnabled = preferences[DEFAULT_IMAGE_ENABLED_KEY] ?: false,
+                defaultImageModel = ModelSelection(
+                    providerId = preferences[DEFAULT_IMAGE_PROVIDER_KEY],
+                    modelId = preferences[DEFAULT_IMAGE_MODEL_KEY],
+                    accountId = preferences[DEFAULT_IMAGE_ACCOUNT_KEY],
+                ),
                 activeModel = ModelSelection(
                     providerId = preferences[ACTIVE_PROVIDER_KEY],
                     modelId = preferences[ACTIVE_MODEL_KEY],
@@ -120,6 +136,38 @@ class SettingsRepository(context: Context) {
 
     suspend fun setDefaultWebSearchEnabled(enabled: Boolean) {
         dataStore.edit { it[WEB_SEARCH_KEY] = enabled }
+    }
+
+    suspend fun setDefaultChatModelEnabled(enabled: Boolean) {
+        dataStore.edit { it[DEFAULT_CHAT_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun setDefaultChatModel(selection: ModelSelection) {
+        dataStore.edit { preferences ->
+            writeSelection(
+                preferences = preferences,
+                selection = selection,
+                providerKey = DEFAULT_CHAT_PROVIDER_KEY,
+                modelKey = DEFAULT_CHAT_MODEL_KEY,
+                accountKey = DEFAULT_CHAT_ACCOUNT_KEY,
+            )
+        }
+    }
+
+    suspend fun setDefaultImageModelEnabled(enabled: Boolean) {
+        dataStore.edit { it[DEFAULT_IMAGE_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun setDefaultImageModel(selection: ModelSelection) {
+        dataStore.edit { preferences ->
+            writeSelection(
+                preferences = preferences,
+                selection = selection,
+                providerKey = DEFAULT_IMAGE_PROVIDER_KEY,
+                modelKey = DEFAULT_IMAGE_MODEL_KEY,
+                accountKey = DEFAULT_IMAGE_ACCOUNT_KEY,
+            )
+        }
     }
 
     suspend fun setResponseNotificationsEnabled(enabled: Boolean) {
@@ -196,6 +244,14 @@ class SettingsRepository(context: Context) {
         val THEME_KEY = stringPreferencesKey("theme")
         val EFFORT_KEY = stringPreferencesKey("default_effort")
         val WEB_SEARCH_KEY = booleanPreferencesKey("default_web_search")
+        val DEFAULT_CHAT_ENABLED_KEY = booleanPreferencesKey("default_chat_enabled")
+        val DEFAULT_CHAT_PROVIDER_KEY = stringPreferencesKey("default_chat_provider")
+        val DEFAULT_CHAT_MODEL_KEY = stringPreferencesKey("default_chat_model")
+        val DEFAULT_CHAT_ACCOUNT_KEY = stringPreferencesKey("default_chat_account")
+        val DEFAULT_IMAGE_ENABLED_KEY = booleanPreferencesKey("default_image_enabled")
+        val DEFAULT_IMAGE_PROVIDER_KEY = stringPreferencesKey("default_image_provider")
+        val DEFAULT_IMAGE_MODEL_KEY = stringPreferencesKey("default_image_model")
+        val DEFAULT_IMAGE_ACCOUNT_KEY = stringPreferencesKey("default_image_account")
         val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")

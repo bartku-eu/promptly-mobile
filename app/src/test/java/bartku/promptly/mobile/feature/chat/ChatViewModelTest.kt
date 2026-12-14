@@ -382,6 +382,32 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun defaultChatModelOverridesLastActiveModelWhenEnabled() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        val defaultSelection = ModelSelection(
+            providerId = "default-provider",
+            modelId = "default-model",
+            accountId = null,
+        )
+        container.settingsRepository.setDefaultChatModel(defaultSelection)
+        container.settingsRepository.setDefaultChatModelEnabled(true)
+        try {
+            val viewModel = ChatViewModel(application, chatService)
+            withTimeout(10_000) {
+                while (viewModel.state.value.activeSelection != defaultSelection) {
+                    delay(10)
+                }
+            }
+            assertEquals(defaultSelection, viewModel.state.value.activeSelection)
+        } finally {
+            container.settingsRepository.setDefaultChatModelEnabled(false)
+            container.settingsRepository.setActiveModel(
+                ModelSelection(providerId = "test", modelId = "test-model", accountId = null),
+            )
+        }
+    }
+
+    @Test
     fun newChatUsesDefaultWebSearchSetting() = runBlocking {
         val container = (application as PromptlyApplication).container
         container.settingsRepository.setDefaultWebSearchEnabled(true)

@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,10 +117,16 @@ fun SettingsScreen(
     onNotificationContentChange: (NotificationContentMode) -> Unit = {},
     onNotificationPermissionResult: (Boolean) -> Unit = {},
     onRefreshNotificationPermission: () -> Unit = {},
+    onDefaultChatModelEnabledChange: (Boolean) -> Unit = {},
+    onDefaultChatModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
+    onDefaultImageModelEnabledChange: (Boolean) -> Unit = {},
+    onDefaultImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
 ) {
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
     var showClearDataDialog by rememberSaveable { mutableStateOf(false) }
+    var showDefaultChatPicker by rememberSaveable { mutableStateOf(false) }
+    var showDefaultImagePicker by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -319,6 +327,137 @@ fun SettingsScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item { SectionHeader(stringResource(R.string.section_default_models)) }
+            item {
+                SettingsCard {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.default_chat_model),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.default_chat_model_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = state.defaultChatModelEnabled,
+                                onCheckedChange = onDefaultChatModelEnabledChange,
+                            )
+                        }
+                        if (state.defaultChatModelEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showDefaultChatPicker = true }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedDefaultLabel(
+                                            state.defaultChatModelOptions,
+                                            state.defaultChatModel,
+                                        ) ?: stringResource(R.string.default_model_not_selected),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    val selected = state.defaultChatModelOptions.firstOrNull {
+                                        it.selection == state.defaultChatModel
+                                    }
+                                    if (selected != null) {
+                                        Text(
+                                            text = selected.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ExpandMore,
+                                    contentDescription = stringResource(R.string.default_model_select),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.default_image_model),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.default_image_model_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = state.defaultImageModelEnabled,
+                                onCheckedChange = onDefaultImageModelEnabledChange,
+                            )
+                        }
+                        if (state.defaultImageModelEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showDefaultImagePicker = true }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedDefaultLabel(
+                                            state.defaultImageModelOptions,
+                                            state.defaultImageModel,
+                                        ) ?: stringResource(R.string.default_model_not_selected),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    val selected = state.defaultImageModelOptions.firstOrNull {
+                                        it.selection == state.defaultImageModel
+                                    }
+                                    if (selected != null) {
+                                        Text(
+                                            text = selected.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ExpandMore,
+                                    contentDescription = stringResource(R.string.default_model_select),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -603,6 +742,89 @@ fun SettingsScreen(
             },
         )
     }
+
+    if (showDefaultChatPicker) {
+        DefaultModelPickerDialog(
+            title = stringResource(R.string.default_chat_model),
+            options = state.defaultChatModelOptions,
+            selected = state.defaultChatModel,
+            onSelect = {
+                onDefaultChatModelChange(it)
+                showDefaultChatPicker = false
+            },
+            onDismiss = { showDefaultChatPicker = false },
+        )
+    }
+    if (showDefaultImagePicker) {
+        DefaultModelPickerDialog(
+            title = stringResource(R.string.default_image_model),
+            options = state.defaultImageModelOptions,
+            selected = state.defaultImageModel,
+            onSelect = {
+                onDefaultImageModelChange(it)
+                showDefaultImagePicker = false
+            },
+            onDismiss = { showDefaultImagePicker = false },
+        )
+    }
+}
+
+private fun selectedDefaultLabel(
+    options: List<DefaultModelOptionUi>,
+    selection: bartku.promptly.mobile.data.settings.ModelSelection,
+): String? = options.firstOrNull { it.selection == selection }?.label
+
+@Composable
+private fun DefaultModelPickerDialog(
+    title: String,
+    options: List<DefaultModelOptionUi>,
+    selected: bartku.promptly.mobile.data.settings.ModelSelection,
+    onSelect: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            if (options.isEmpty()) {
+                Text(stringResource(R.string.default_model_empty))
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    items(options.size, key = { index -> options[index].selection.toString() }) { index ->
+                        val option = options[index]
+                        val isSelected = option.selection == selected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(option.selection) }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = isSelected, onClick = { onSelect(option.selection) })
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = option.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
 }
 
 @Composable

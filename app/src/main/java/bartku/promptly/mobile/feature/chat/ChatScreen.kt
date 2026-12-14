@@ -467,6 +467,11 @@ fun ChatScreen(
                         modelSheetTab = state.mode
                         showModelSheet = true
                     },
+                    onNewConversation = {
+                        focusManager.clearFocus()
+                        webNotice = null
+                        if (state.mode == ComposerMode.IMAGE) onNewGraphicsChat() else onNewChat()
+                    },
                 )
 
                 Box(
@@ -665,6 +670,7 @@ private fun ChatTopBar(
     isImageMode: Boolean = false,
     onMenuClick: () -> Unit,
     onModelClick: () -> Unit,
+    onNewConversation: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -690,6 +696,21 @@ private fun ChatTopBar(
             onClick = onModelClick,
             modifier = Modifier.align(Alignment.Center),
         )
+        IconButton(
+            onClick = onNewConversation,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(44.dp)
+                .testTag("top_bar_new_chat"),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Edit,
+                contentDescription = stringResource(
+                    if (isImageMode) R.string.new_graphics_chat else R.string.new_chat,
+                ),
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }
 
