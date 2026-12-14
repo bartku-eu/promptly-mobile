@@ -3,7 +3,7 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_chat"
-        android:shortcutId="new_chat_v2"
+        android:shortcutId="new_chat_v3"
         android:shortcutLongLabel="@string/shortcut_new_chat_long"
         android:shortcutShortLabel="@string/shortcut_new_chat">
         <intent
@@ -15,7 +15,7 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_image"
-        android:shortcutId="new_graphics_v2"
+        android:shortcutId="new_graphics_v3"
         android:shortcutLongLabel="@string/shortcut_new_graphics_long"
         android:shortcutShortLabel="@string/shortcut_new_graphics">
         <intent
@@ -27,7 +27,7 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_attach"
-        android:shortcutId="attach_file_v2"
+        android:shortcutId="attach_file_v3"
         android:shortcutLongLabel="@string/shortcut_attach_file_long"
         android:shortcutShortLabel="@string/shortcut_attach_file">
         <intent
@@ -39,7 +39,7 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_settings"
-        android:shortcutId="settings_v2"
+        android:shortcutId="settings_v3"
         android:shortcutLongLabel="@string/shortcut_settings_long"
         android:shortcutShortLabel="@string/shortcut_settings">
         <intent
