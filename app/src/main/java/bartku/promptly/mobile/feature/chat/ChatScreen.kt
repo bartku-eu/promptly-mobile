@@ -81,8 +81,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -222,7 +220,6 @@ fun ChatRoute(
         onDraftChange = viewModel::onDraftChange,
         onSend = viewModel::onSend,
         onStop = viewModel::onStop,
-        onSuggestionSelected = viewModel::onSuggestionSelected,
         onNewChat = viewModel::onNewChat,
         onNewGraphicsChat = viewModel::onNewGraphicsChat,
         onSelectConversation = viewModel::onSelectConversation,
@@ -257,7 +254,6 @@ fun ChatScreen(
     onDraftChange: (String) -> Unit = {},
     onSend: () -> Unit = {},
     onStop: () -> Unit = {},
-    onSuggestionSelected: (String) -> Unit = {},
     onNewChat: () -> Unit = {},
     onNewGraphicsChat: () -> Unit = {},
     onSelectConversation: (String) -> Unit = {},
@@ -436,9 +432,7 @@ fun ChatScreen(
                         .clearFocusOnTap(focusManager) { webNotice = null },
                 ) {
                     if (state.messages.isEmpty()) {
-                        WelcomeState(
-                            onSuggestionSelected = onSuggestionSelected,
-                        )
+                        WelcomeState()
                     } else {
                         MessageList(
                             messages = state.messages,
@@ -699,15 +693,8 @@ private fun ModelChip(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WelcomeState(onSuggestionSelected: (String) -> Unit) {
-    val suggestions = listOf(
-        R.string.suggestion_research,
-        R.string.suggestion_plan,
-        R.string.suggestion_code,
-    )
-
+private fun WelcomeState() {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -733,30 +720,6 @@ private fun WelcomeState(onSuggestionSelected: (String) -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(24.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                suggestions.forEach { suggestion ->
-                    val label = stringResource(suggestion)
-                    AssistChip(
-                        onClick = { onSuggestionSelected(label) },
-                        label = {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                        ),
-                    )
-                }
-            }
         }
     }
 }

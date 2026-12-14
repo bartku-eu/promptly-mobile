@@ -26,9 +26,6 @@
 
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
-    <string name="suggestion_research">Zbadaj temat</string>
-    <string name="suggestion_plan">Zaplanuj ze mną</string>
-    <string name="suggestion_code">Pomóż mi napisać kod</string>
 
     <string name="message_placeholder">Wiadomość...</string>
     <string name="add_attachment">Dodaj załącznik</string>

@@ -155,10 +155,6 @@ class ChatViewModel @JvmOverloads constructor(
         _state.update { it.copy(draft = value) }
     }
 
-    fun onSuggestionSelected(text: String) {
-        _state.update { it.copy(draft = text) }
-    }
-
     fun onAttachmentsPicked(uris: List<Uri>) {
         if (uris.isEmpty() || _state.value.isPreparingAttachments) return
         viewModelScope.launch {

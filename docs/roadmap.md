@@ -30,10 +30,11 @@ Implemented and checkpointed:
 - Stage 22 — per-conversation web search and icon-only effort control
 - Stage 23 — stable reading position while responses stream
 - Stage 24 — OpenAI Responses web search and capability visibility
+- Stage 25 — clean welcome screen without canned prompts
 
-Phase: **RC**. Candidate Build `261213008` (`versionCode` 98) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261213008/`
-and `rc-261213008` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261214001` (`versionCode` 99) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261214001/`
+and `rc-261214001` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -188,7 +189,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261213008` by Stage 18.
+Status: **superseded** in Build `261214001` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -240,7 +241,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -262,7 +263,7 @@ Status: **implemented** in Build `261213008`.
 
 ## Stage 19 — Responsive image gallery in chat bubbles
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - One image fills the full width of the message bubble.
 - Two images use two equal columns.
@@ -277,7 +278,7 @@ Status: **implemented** in Build `261213008`.
 
 ## Stage 20 — Square reference tiles in the image composer
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - Image composer references are now 1:1 square tiles in a horizontally
   scrollable row instead of filename panels.
@@ -290,7 +291,7 @@ Status: **implemented** in Build `261213008`.
 
 ## Stage 21 — Typing dots and notification clearing
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - The three waiting dots keep their existing size and spacing but now pulse
   from 35% to full opacity.
@@ -305,7 +306,7 @@ Status: **implemented** in Build `261213008`.
 
 ## Stage 22 — Per-conversation web search
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - Web search is stored per conversation and restored when the conversation is
   opened.
@@ -331,7 +332,7 @@ Status: **implemented** in Build `261213008`.
 
 ## Stage 23 — Stable reading during streaming
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - Auto-follow stops as soon as the user drags the message list away from the
   bottom.
@@ -345,7 +346,7 @@ Status: **implemented** in Build `261213008`.
 
 ## Stage 24 — OpenAI Responses web search
 
-Status: **implemented** in Build `261213008`.
+Status: **implemented** in Build `261214001`.
 
 - Regular OpenAI GPT-5/GPT-6 models use `/v1/responses` when Web search is
   enabled.
@@ -361,7 +362,16 @@ Status: **implemented** in Build `261213008`.
 - The globe is hidden for unsupported models instead of showing a disabled
   control.
 
-## Stage 25 — MVP acceptance
+## Stage 25 — Clean welcome screen
+
+Status: **implemented** in Build `261214001`.
+
+- Removed the three canned prompt chips from the welcome screen.
+- Removed their strings and the unused suggestion callback end to end.
+- The welcome screen now contains only the brand mark, title, subtitle and
+  composer.
+
+## Stage 26 — MVP acceptance
 
 - End-to-end verification across the five providers.
 - Security review (credentials, logs, backups, URL handling).
