@@ -241,6 +241,6 @@
     <string name="shortcut_new_graphics_long">Wygeneruj nowy obraz</string>
     <string name="shortcut_attach_file">Załącz plik</string>
     <string name="shortcut_attach_file_long">Przeanalizuj plik w czacie</string>
-    <string name="shortcut_settings">Ustawienia</string>
-    <string name="shortcut_settings_long">Otwórz ustawienia Promptly</string>
+    <string name="shortcut_edit_graphics">Edytuj grafikę</string>
+    <string name="shortcut_edit_graphics_long">Edytuj obraz w czacie graficznym</string>
 </resources>

@@ -42,15 +42,10 @@ fun PromptlyApp(
 
     LaunchedEffect(shortcutAction) {
         when (shortcutAction) {
-            AppShortcutAction.SETTINGS -> {
-                navController.navigate(Routes.SETTINGS) {
-                    launchSingleTop = true
-                }
-                onShortcutConsumed()
-            }
             AppShortcutAction.NEW_CHAT,
             AppShortcutAction.NEW_GRAPHICS,
             AppShortcutAction.ATTACH_FILE,
+            AppShortcutAction.EDIT_GRAPHICS,
             -> navController.navigate(Routes.CHAT) {
                 popUpTo(Routes.CHAT) { inclusive = false }
                 launchSingleTop = true
@@ -68,9 +63,7 @@ fun PromptlyApp(
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 openConversationId = openConversationId,
                 onOpenConversationConsumed = onOpenConversationConsumed,
-                shortcutAction = shortcutAction?.takeIf {
-                    it != AppShortcutAction.SETTINGS
-                },
+                shortcutAction = shortcutAction,
                 onShortcutConsumed = onShortcutConsumed,
             )
         }

@@ -323,10 +323,18 @@ fun ChatScreen(
     ) { uris ->
         if (uris.isNotEmpty()) onAttachmentsPicked(uris)
     }
+    var openModelPickerAfterImagePick by remember { mutableStateOf(false) }
     val imageReferenceLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
-        if (uris.isNotEmpty()) onImageReferencesPicked(uris)
+        if (uris.isNotEmpty()) {
+            onImageReferencesPicked(uris)
+            if (openModelPickerAfterImagePick && !state.hasImageChoice()) {
+                modelSheetTab = ComposerMode.IMAGE
+                showModelSheet = true
+            }
+        }
+        openModelPickerAfterImagePick = false
     }
     var showImageCostDialog by remember { mutableStateOf(false) }
     var showImageSettingsSheet by remember { mutableStateOf(false) }
@@ -351,19 +359,28 @@ fun ChatScreen(
 
     LaunchedEffect(shortcutAction) {
         when (shortcutAction) {
-            AppShortcutAction.NEW_CHAT -> onNewChat()
+            AppShortcutAction.NEW_CHAT -> {
+                onNewChat()
+                modelSheetTab = ComposerMode.CHAT
+                showModelSheet = true
+            }
             AppShortcutAction.NEW_GRAPHICS -> {
                 onNewGraphicsChat()
-                if (!state.hasImageChoice()) {
-                    modelSheetTab = ComposerMode.IMAGE
-                    showModelSheet = true
-                }
+                modelSheetTab = ComposerMode.IMAGE
+                showModelSheet = true
             }
             AppShortcutAction.ATTACH_FILE -> {
+                onNewChat()
                 focusManager.clearFocus()
                 attachmentLauncher.launch(arrayOf("*/*"))
             }
-            AppShortcutAction.SETTINGS, null -> Unit
+            AppShortcutAction.EDIT_GRAPHICS -> {
+                onNewGraphicsChat()
+                openModelPickerAfterImagePick = true
+                focusManager.clearFocus()
+                imageReferenceLauncher.launch(arrayOf("image/*"))
+            }
+            null -> Unit
         }
         if (shortcutAction != null) {
             onShortcutConsumed()

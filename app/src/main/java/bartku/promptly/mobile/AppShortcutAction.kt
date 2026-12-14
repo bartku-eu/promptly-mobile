@@ -10,7 +10,7 @@ enum class AppShortcutAction(val host: String) {
     NEW_CHAT("new-chat"),
     NEW_GRAPHICS("new-graphics"),
     ATTACH_FILE("attach-file"),
-    SETTINGS("settings");
+    EDIT_GRAPHICS("edit-graphics");
 
     companion object {
         private const val SCHEME = "promptly"

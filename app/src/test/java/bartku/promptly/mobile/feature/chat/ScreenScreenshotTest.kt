@@ -865,6 +865,9 @@ $richCode
         composeRule.waitForIdle()
         assertEquals(true, newChat)
         assertEquals(true, consumed)
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertExists()
     }
 
     @Test

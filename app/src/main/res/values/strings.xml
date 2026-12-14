@@ -241,6 +241,6 @@
     <string name="shortcut_new_graphics_long">Generate a new image</string>
     <string name="shortcut_attach_file">Attach file</string>
     <string name="shortcut_attach_file_long">Analyze a file in chat</string>
-    <string name="shortcut_settings">Settings</string>
-    <string name="shortcut_settings_long">Open Promptly settings</string>
+    <string name="shortcut_edit_graphics">Edit graphics</string>
+    <string name="shortcut_edit_graphics_long">Edit an image in graphics chat</string>
 </resources>

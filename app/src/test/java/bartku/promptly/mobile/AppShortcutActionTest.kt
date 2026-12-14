@@ -22,7 +22,10 @@ class AppShortcutActionTest {
             AppShortcutAction.ATTACH_FILE,
             AppShortcutAction.fromUri(Uri.parse("promptly://attach-file")),
         )
-        assertEquals(AppShortcutAction.SETTINGS, AppShortcutAction.fromUri(Uri.parse("promptly://settings")))
+        assertEquals(
+            AppShortcutAction.EDIT_GRAPHICS,
+            AppShortcutAction.fromUri(Uri.parse("promptly://edit-graphics")),
+        )
     }
 
     @Test
