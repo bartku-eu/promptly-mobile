@@ -269,6 +269,7 @@ class OpenCodeAdapter(
             ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
         val isGemini = request.modelId.startsWith("gemini-")
         val isGrok = request.modelId.startsWith("grok-")
+        val isGrokEdit = isGrok && request.referenceImages.isNotEmpty()
         val body = if (isGemini) {
             buildJsonObject {
                 putJsonArray("contents") {
@@ -306,6 +307,27 @@ class OpenCodeAdapter(
                     }
                 }
             }
+        } else if (isGrokEdit) {
+            buildJsonObject {
+                put("model", request.modelId)
+                put("prompt", request.prompt)
+                put("n", request.count.coerceIn(1, 4))
+                put("response_format", "b64_json")
+                request.aspectRatio?.let { put("aspect_ratio", it) }
+                request.resolution?.let { put("resolution", it.lowercase()) }
+                request.quality?.let { put("quality", it) }
+                val images = request.referenceImages.map { image ->
+                    "data:${image.mimeType};base64," +
+                        Base64.getEncoder().encodeToString(image.bytes)
+                }
+                if (images.size == 1) {
+                    putJsonObject("image") { put("url", images.single()) }
+                } else {
+                    putJsonArray("images") {
+                        images.forEach { url -> add(buildJsonObject { put("url", url) }) }
+                    }
+                }
+            }
         } else {
             buildJsonObject {
                 put("model", request.modelId)
@@ -316,9 +338,9 @@ class OpenCodeAdapter(
                 if (isGrok) {
                     put("response_format", "b64_json")
                     request.aspectRatio?.let { put("aspect_ratio", it) }
-                    request.resolution?.let { put("resolution", it) }
+                    request.resolution?.let { put("resolution", it.lowercase()) }
                 }
-                if (request.referenceImages.isNotEmpty()) {
+                if (request.referenceImages.isNotEmpty() && !isGrok) {
                     putJsonArray("input_references") {
                         request.referenceImages.forEach { image ->
                             add(
@@ -342,6 +364,7 @@ class OpenCodeAdapter(
             isGemini -> inferenceBaseUrl.resolve(
                 "google/v1beta/models/${request.modelId}:generateContent",
             )
+            isGrokEdit -> inferenceBaseUrl.resolve("xai/v1/images/edits")
             isGrok -> inferenceBaseUrl.resolve("xai/v1/images/generations")
             else -> inferenceBaseUrl.resolve("openai/v1/images/generations")
         } ?: return@withContext ProviderResult.Failure(
@@ -515,7 +538,9 @@ class OpenCodeAdapter(
                 "maximum context",
                 "token limit",
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
-            code in 400..499 -> ProviderFailure.InvalidRequest()
+            code in 400..499 -> ProviderFailure.InvalidRequest(
+                ProviderErrorMapper.sanitize(message),
+            )
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
         }

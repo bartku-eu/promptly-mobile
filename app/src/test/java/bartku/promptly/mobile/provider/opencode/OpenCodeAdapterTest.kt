@@ -115,6 +115,98 @@ class OpenCodeAdapterTest {
     }
 
     @Test
+    fun grokGenerationUsesXaiGenerationEndpoint() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "grok-1",
+                modelId = "grok-imagine-image-2.0",
+                prompt = "A red bicycle",
+                aspectRatio = "16:9",
+                resolution = "1K",
+                quality = "medium",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals("/inference/xai/v1/images/generations", recorded.path)
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"response_format\":\"b64_json\""))
+        assertTrue(body.contains("\"resolution\":\"1k\""))
+        assertFalse(body.contains("input_references"))
+    }
+
+    @Test
+    fun grokSingleReferenceUsesXaiEditEndpoint() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(3, 4))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "grok-2",
+                modelId = "grok-imagine-image-2.0",
+                prompt = "Make it watercolor",
+                aspectRatio = "1:1",
+                resolution = "1K",
+                referenceImages = listOf(
+                    ContentPart.Image(byteArrayOf(9, 8), "image/png", "ref.png"),
+                ),
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals("/inference/xai/v1/images/edits", recorded.path)
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"image\""))
+        assertTrue(body.contains("data:image/png;base64,"))
+        assertFalse(body.contains("input_references"))
+    }
+
+    @Test
+    fun grokMultipleReferencesUseImagesArray() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(5, 6))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "grok-3",
+                modelId = "grok-imagine-image-2.0",
+                prompt = "Blend these images",
+                referenceImages = listOf(
+                    ContentPart.Image(byteArrayOf(1), "image/png", "a.png"),
+                    ContentPart.Image(byteArrayOf(2), "image/png", "b.png"),
+                ),
+            ),
+            credentials = credentials,
+        )
+
+        val recorded = server.takeRequest()
+        assertEquals("/inference/xai/v1/images/edits", recorded.path)
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"images\""))
+        assertFalse(body.contains("\"image\":"))
+        assertFalse(body.contains("input_references"))
+    }
+
+    @Test
     fun validateUsesConsoleModelsEndpoint() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"data":[]}"""))
 
