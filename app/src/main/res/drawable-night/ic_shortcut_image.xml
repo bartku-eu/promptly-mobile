@@ -8,8 +8,10 @@
         android:fillColor="#001D42"
         android:pathData="M24,2A22,22 0,1 0,24,46A22,22 0,1 0,24,2Z" />
     <group
-        android:translateX="12"
-        android:translateY="12">
+        android:scaleX="1.5"
+        android:scaleY="1.5"
+        android:translateX="6"
+        android:translateY="6">
         <path
             android:fillColor="#7FB3FF"
             android:fillType="evenOdd"
