@@ -399,6 +399,7 @@ class ChatViewModelTest {
                 }
             }
             assertEquals(defaultSelection, viewModel.state.value.activeSelection)
+            assertTrue(viewModel.state.value.hasDefaultChatModel)
         } finally {
             container.settingsRepository.setDefaultChatModelEnabled(false)
             container.settingsRepository.setActiveModel(

@@ -361,13 +361,17 @@ fun ChatScreen(
         when (shortcutAction) {
             AppShortcutAction.NEW_CHAT -> {
                 onNewChat()
-                modelSheetTab = ComposerMode.CHAT
-                showModelSheet = true
+                if (!state.hasDefaultChatModel) {
+                    modelSheetTab = ComposerMode.CHAT
+                    showModelSheet = true
+                }
             }
             AppShortcutAction.NEW_GRAPHICS -> {
                 onNewGraphicsChat()
-                modelSheetTab = ComposerMode.IMAGE
-                showModelSheet = true
+                if (!state.hasDefaultImageModel) {
+                    modelSheetTab = ComposerMode.IMAGE
+                    showModelSheet = true
+                }
             }
             AppShortcutAction.ATTACH_FILE -> {
                 onNewChat()
@@ -376,7 +380,7 @@ fun ChatScreen(
             }
             AppShortcutAction.EDIT_GRAPHICS -> {
                 onNewGraphicsChat()
-                openModelPickerAfterImagePick = true
+                openModelPickerAfterImagePick = !state.hasDefaultImageModel
                 focusManager.clearFocus()
                 imageReferenceLauncher.launch(arrayOf("image/*"))
             }

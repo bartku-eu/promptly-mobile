@@ -1530,6 +1530,15 @@ class ChatViewModel @JvmOverloads constructor(
         } else {
             aspect
         }
+        val defaultChatSelection = settingsValue.defaultChatModel
+        val hasDefaultChatModel = settingsValue.defaultChatModelEnabled &&
+            defaultChatSelection.isSet &&
+            defaultChatSelection.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID &&
+            !isImageModel(defaultChatSelection.providerId, defaultChatSelection.modelId)
+        val defaultImageSelection = settingsValue.defaultImageModel
+        val hasDefaultImageModel = settingsValue.defaultImageModelEnabled &&
+            defaultImageSelection.isSet &&
+            isImageModel(defaultImageSelection.providerId, defaultImageSelection.modelId)
         val imageCost = imageModel?.estimateCost(
             quality = quality.takeIf { it in imageModel.qualities },
             resolution = resolution.takeIf { it in imageModel.resolutions },
@@ -1554,6 +1563,8 @@ class ChatViewModel @JvmOverloads constructor(
                 effortSupported = effortSupported,
                 webSearchSupported = model != null &&
                     registry.find(model.providerId)?.supportsWebSearch(model) == true,
+                hasDefaultChatModel = hasDefaultChatModel,
+                hasDefaultImageModel = hasDefaultImageModel,
                 supportedEfforts = model?.supportedEfforts,
                 effort = adjustedEffort ?: it.effort,
                 effortNotice = notice ?: it.effortNotice,

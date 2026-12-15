@@ -895,6 +895,40 @@ $richCode
     }
 
     @Test
+    fun shortcutNewChatSkipsPickerWhenDefaultModelIsSet() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(hasDefaultChatModel = true),
+                    shortcutAction = AppShortcutAction.NEW_CHAT,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun shortcutNewGraphicsSkipsPickerWhenDefaultModelIsSet() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(hasDefaultImageModel = true),
+                    shortcutAction = AppShortcutAction.NEW_GRAPHICS,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertDoesNotExist()
+    }
+
+    @Test
     fun shortcutNewChatInvokesActionAndConsumes() {
         var newChat = false
         var consumed = false
