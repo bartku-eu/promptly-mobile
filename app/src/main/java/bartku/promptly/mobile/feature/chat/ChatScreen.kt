@@ -704,7 +704,7 @@ private fun ChatTopBar(
                 .testTag("top_bar_new_chat"),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Edit,
+                painter = painterResource(R.drawable.ic_new_chat),
                 contentDescription = stringResource(
                     if (isImageMode) R.string.new_graphics_chat else R.string.new_chat,
                 ),
@@ -2671,7 +2671,7 @@ private fun NewChatButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Edit,
+                painter = painterResource(R.drawable.ic_new_chat),
                 contentDescription = stringResource(R.string.new_chat),
                 modifier = Modifier.size(22.dp),
                 tint = MaterialTheme.colorScheme.onPrimary,

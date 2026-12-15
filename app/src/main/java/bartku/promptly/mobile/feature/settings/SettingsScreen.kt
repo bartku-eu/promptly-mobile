@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -368,6 +369,7 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .testTag("default_chat_model_select")
                                     .clickable { showDefaultChatPicker = true }
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -430,6 +432,7 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .testTag("default_image_model_select")
                                     .clickable { showDefaultImagePicker = true }
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -782,37 +785,78 @@ private fun DefaultModelPickerDialog(
     onSelect: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val normalized = query.trim().lowercase()
+    val filtered = remember(options, normalized) {
+        if (normalized.isEmpty()) {
+            options
+        } else {
+            options.filter { option ->
+                option.label.lowercase().contains(normalized) ||
+                    option.subtitle.lowercase().contains(normalized) ||
+                    option.selection.modelId.orEmpty().lowercase().contains(normalized) ||
+                    option.selection.providerId.orEmpty().lowercase().contains(normalized)
+            }
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            if (options.isEmpty()) {
-                Text(stringResource(R.string.default_model_empty))
-            } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
-                    items(options.size, key = { index -> options[index].selection.toString() }) { index ->
-                        val option = options[index]
-                        val isSelected = option.selection == selected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelect(option.selection) }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = isSelected, onClick = { onSelect(option.selection) })
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = option.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+            Column {
+                if (options.isEmpty()) {
+                    Text(stringResource(R.string.default_model_empty))
+                } else {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("default_model_search"),
+                        placeholder = { Text(stringResource(R.string.search_models)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (filtered.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.no_models_match),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                            items(
+                                count = filtered.size,
+                                key = { index -> filtered[index].selection.toString() },
+                            ) { index ->
+                                val option = filtered[index]
+                                val isSelected = option.selection == selected
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelect(option.selection) }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = { onSelect(option.selection) },
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = option.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = option.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
