@@ -2139,7 +2139,7 @@ $richCode
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/screenshots/new-chat-icon-preview-v31-plus.png")
+        composeRule.onRoot().captureRoboImage("build/screenshots/new-chat-icon-preview-v33-square-plus.png")
     }
 
     @Test
