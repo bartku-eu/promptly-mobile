@@ -198,6 +198,7 @@ class ScreenScreenshotTest {
             ),
         ),
         effort = EffortLevel.MEDIUM,
+        isReady = true,
     )
 
     private val richCode = """
@@ -892,6 +893,38 @@ $richCode
         composeRule.waitForIdle()
         assertEquals(0, newChat)
         assertEquals(1, newGraphics)
+    }
+
+    @Test
+    fun shortcutWaitsForSettingsBeforeOpeningPicker() {
+        var consumed = false
+        val state = mutableStateOf(
+            conversationState().copy(hasDefaultChatModel = true, isReady = false),
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = state.value,
+                    shortcutAction = AppShortcutAction.NEW_CHAT,
+                    onShortcutConsumed = { consumed = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(false, consumed)
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertDoesNotExist()
+
+        composeRule.runOnIdle {
+            state.value = state.value.copy(isReady = true)
+        }
+        composeRule.waitForIdle()
+        assertEquals(true, consumed)
+        composeRule
+            .onNodeWithText(context.getString(R.string.model_sheet_title))
+            .assertDoesNotExist()
     }
 
     @Test

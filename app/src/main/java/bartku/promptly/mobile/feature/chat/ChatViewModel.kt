@@ -104,6 +104,7 @@ class ChatViewModel @JvmOverloads constructor(
     private var effortOverride: EffortLevel? = null
     private var webSearchTouched = false
     private var defaultsInitialized = false
+    private var settingsLoaded = false
     private var lastActiveModelKey: String? = null
     private var activeConversationId: String? = null
     private var activeAssistantId: String? = null
@@ -125,6 +126,10 @@ class ChatViewModel @JvmOverloads constructor(
                     applyDefaultModelsForNewConversation(ComposerMode.CHAT, includeChat = true)
                 }
                 deriveModelState()
+                if (!settingsLoaded) {
+                    settingsLoaded = true
+                    _state.update { it.copy(isReady = true) }
+                }
             }
         }
         viewModelScope.launch {

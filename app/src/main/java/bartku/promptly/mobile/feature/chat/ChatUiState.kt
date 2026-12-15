@@ -61,6 +61,7 @@ data class ChatUiState(
     val webSearchSupported: Boolean = false,
     val hasDefaultChatModel: Boolean = false,
     val hasDefaultImageModel: Boolean = false,
+    val isReady: Boolean = false,
     val effortNotice: String? = null,
     val modelNotice: String? = null,
     val mode: ComposerMode = ComposerMode.CHAT,

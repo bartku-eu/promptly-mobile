@@ -357,7 +357,8 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(shortcutAction) {
+    LaunchedEffect(shortcutAction, state.isReady) {
+        if (shortcutAction == null || !state.isReady) return@LaunchedEffect
         when (shortcutAction) {
             AppShortcutAction.NEW_CHAT -> {
                 onNewChat()
@@ -386,9 +387,7 @@ fun ChatScreen(
             }
             null -> Unit
         }
-        if (shortcutAction != null) {
-            onShortcutConsumed()
-        }
+        onShortcutConsumed()
     }
 
     BackHandler(enabled = drawerState.isOpen) {
