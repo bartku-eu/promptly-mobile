@@ -43,9 +43,9 @@ Implemented and checkpointed:
 - Stage 35 — Maps-style transparent shortcut glyphs
 - Stage 36 — optical sizing of shortcut glyphs
 
-Phase: **RC**. Candidate Build `261215001` (`versionCode` 116) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261215001/`
-and `rc-261215001` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261215002` (`versionCode` 117) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261215002/`
+and `rc-261215002` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -200,7 +200,7 @@ Status: **OpenAI and Gemini implemented** in Build `261212031`.
 
 ## Stage 15 — File editing and creation
 
-Status: **superseded** in Build `261215001` by Stage 18.
+Status: **superseded** in Build `261215002` by Stage 18.
 
 - The separate “Edit with AI” chip, “Create file with AI” menu item and edit
   dialog were removed.
@@ -252,7 +252,7 @@ Status: **implemented** in Build `261212038`.
 
 ## Stage 18 — Files returned in chat
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - The composer plus button now opens the attachment picker directly; it no
   longer shows an “Attach file / Create file with AI” menu.
@@ -274,7 +274,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 19 — Responsive image gallery in chat bubbles
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - One image fills the full width of the message bubble.
 - Two images use two equal columns.
@@ -289,7 +289,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 20 — Square reference tiles in the image composer
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Image composer references are now 1:1 square tiles in a horizontally
   scrollable row instead of filename panels.
@@ -302,7 +302,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 21 — Typing dots and notification clearing
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - The three waiting dots keep their existing size and spacing but now pulse
   from 35% to full opacity.
@@ -317,7 +317,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 22 — Per-conversation web search
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Web search is stored per conversation and restored when the conversation is
   opened.
@@ -343,7 +343,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 23 — Stable reading during streaming
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Auto-follow stops as soon as the user drags the message list away from the
   bottom.
@@ -357,7 +357,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 24 — OpenAI Responses web search
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Regular OpenAI GPT-5/GPT-6 models use `/v1/responses` when Web search is
   enabled.
@@ -375,7 +375,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 25 — Clean welcome screen
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Removed the three canned prompt chips from the welcome screen.
 - Removed their strings and the unused suggestion callback end to end.
@@ -384,7 +384,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 26 — Grok edits and theme-aware icon
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Grok reference-image requests now use `/xai/v1/images/edits` instead of the
   generation endpoint.
@@ -400,7 +400,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 27 — Compact composer controls
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - The collapsed single-line composer shows only attachment, text and send.
 - Web search and the effort gauge appear only when the composer expands.
@@ -410,7 +410,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 28 — App-icon shortcuts
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Long-pressing the Promptly launcher icon exposes four shortcuts:
   - New chat
@@ -424,7 +424,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 29 — Shortcut icon polish
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Shortcut glyphs are transparent and use a blue brand colour instead of white.
 - Light theme uses `#2F7BFF`; dark theme uses `#7FB3FF` through
@@ -435,7 +435,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 30 — Shortcut glyph refinement
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Shortcut glyphs are reduced to 60% of the previous symbol size with more
   transparent padding around them.
@@ -446,7 +446,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 31 — Launcher-safe shortcut icon refresh
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Shortcut glyphs now sit on a full-bleed circular background, preventing
   launchers from trimming transparent padding and enlarging the symbol.
@@ -459,7 +459,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 32 — Shortcut icon sizing guideline
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Shortcut icons now follow the Android 48 dp canvas / 44 dp circle /
   24 dp glyph guideline.
@@ -470,7 +470,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 33 — Samsung shortcut glyph scale
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Shortcut glyphs are enlarged to 36 units inside the 48 dp canvas while the
   circular background stays 44 dp.
@@ -479,7 +479,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 34 — Final shortcut set
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Four shortcuts: New chat, Attach file, New graphics, Edit graphics.
 - Settings was removed from the shortcut menu and remains available in-app.
@@ -491,7 +491,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 35 — Maps-style shortcut glyphs
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Removed the custom circular background from all shortcut icons.
 - Icons are now 24 dp transparent blue glyphs; the launcher supplies its own
@@ -499,9 +499,18 @@ Status: **implemented** in Build `261215001`.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
 
+## Stage 41 — New chat icon refinement
+
+Status: **implemented** in Build `261215002`.
+
+- New-chat square-with-pencil icon refined against the approved blue-tile
+  reference: thinner frame, slimmer body, equal gaps around the pencil,
+  rounded tip/eraser corners and balanced top/right spacing.
+- Added a reusable preview screenshot for the icon.
+
 ## Stage 40 — New chat icon and default model search
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - New-chat buttons in the top bar and drawer use a square-with-pencil vector
   icon.
@@ -510,7 +519,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 39 — Top bar new conversation and default model settings
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - The top bar has a new-conversation icon on the right; it starts a text chat
   in chat mode and a graphics chat in graphics mode.
@@ -521,7 +530,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 38 — White shortcut icon tiles at 70% glyph size
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - Shortcut icons now use a white rounded-square background inside the drawable.
 - Blue glyphs are scaled to 70% of the previous accepted size and centred.
@@ -531,7 +540,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 37 — Final shortcut icon set
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - All four shortcut icons were redrawn as clean flat blue glyphs based on the
   approved reference style, without neon or glow.
@@ -543,7 +552,7 @@ Status: **implemented** in Build `261215001`.
 
 ## Stage 36 — Optically balanced shortcut glyphs
 
-Status: **implemented** in Build `261215001`.
+Status: **implemented** in Build `261215002`.
 
 - All four shortcut glyphs are placed in the same 24 dp viewport with matching
   padding and optical weight.
