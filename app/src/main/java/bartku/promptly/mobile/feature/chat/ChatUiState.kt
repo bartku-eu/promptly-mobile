@@ -59,6 +59,7 @@ data class ChatUiState(
     val supportedEfforts: Set<EffortLevel>? = null,
     val webSearchEnabled: Boolean = false,
     val webSearchSupported: Boolean = false,
+    val visionUnsupported: Boolean = false,
     val hasDefaultChatModel: Boolean = false,
     val hasDefaultImageModel: Boolean = false,
     val isReady: Boolean = false,
@@ -83,4 +84,9 @@ data class ChatUiState(
     val pendingAttachments: List<UiAttachment> = emptyList(),
     val isPreparingAttachments: Boolean = false,
     val attachmentError: String? = null,
-)
+) {
+    val hasConversationImages: Boolean
+        get() = messages.any { message ->
+            message.attachments.any { it.kind == AttachmentKind.IMAGE }
+        }
+}

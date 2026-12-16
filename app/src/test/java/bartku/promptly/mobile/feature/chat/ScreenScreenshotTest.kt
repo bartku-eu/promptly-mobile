@@ -203,6 +203,34 @@ class ScreenScreenshotTest {
         isReady = true,
     )
 
+    private fun imageConversationState(): ChatUiState = ChatUiState(
+        history = sampleHistory(),
+        selectedConversationId = "history-2",
+        messages = listOf(
+            UiMessage(
+                id = "1",
+                role = ChatRole.USER,
+                text = "A red bicycle at sunset",
+            ),
+            UiMessage(
+                id = "2",
+                role = ChatRole.ASSISTANT,
+                attachments = listOf(
+                    UiAttachment(
+                        id = "image-1",
+                        kind = AttachmentKind.IMAGE,
+                        displayName = "generated-1.png",
+                        mimeType = "image/png",
+                        sizeBytes = 512,
+                        imageBytes = samplePng(),
+                    ),
+                ),
+            ),
+        ),
+        effort = EffortLevel.MEDIUM,
+        isReady = true,
+    )
+
     private val richCode = """
 fun greet(name: String): String {
     val message = "Hello, " + name // greeting
@@ -1168,6 +1196,66 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onRoot()
             .captureRoboImage("build/screenshots/chat-web-search-notice-light.png")
+    }
+
+    @Test
+    fun visionNoticeLight() {
+        capture("chat-vision-notice-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = imageConversationState().copy(visionUnsupported = true),
+                initiallyExpandedComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun visionNoticeDark() {
+        capture("chat-vision-notice-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = imageConversationState().copy(visionUnsupported = true),
+                initiallyExpandedComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun visionNoticeShownOnlyWhenImagesExistAndModelLacksVision() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = imageConversationState().copy(visionUnsupported = true),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vision_notice").assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.vision_model_notice))
+            .assertExists()
+    }
+
+    @Test
+    fun visionNoticeHiddenForVisionModelOrTextOnlyConversation() {
+        var state by mutableStateOf(
+            imageConversationState().copy(visionUnsupported = false),
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vision_notice").assertDoesNotExist()
+
+        state = conversationState().copy(visionUnsupported = true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("vision_notice").assertDoesNotExist()
     }
 
     @Test

@@ -546,6 +546,7 @@ class ChatViewModelTest {
             }
         }
         assertEquals(ComposerMode.IMAGE, viewModel.state.value.mode)
+        assertTrue(viewModel.state.value.hasConversationImages)
 
         viewModel.onModelSelected(
             ModelChoice(
@@ -558,6 +559,7 @@ class ChatViewModelTest {
             ),
         )
         assertEquals(ComposerMode.CHAT, viewModel.state.value.mode)
+        assertTrue(viewModel.state.value.visionUnsupported)
 
         viewModel.onDraftChange("Co dalej?")
         viewModel.onSend()

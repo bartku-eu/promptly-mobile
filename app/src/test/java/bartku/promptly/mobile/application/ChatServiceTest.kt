@@ -189,6 +189,40 @@ class ChatServiceTest {
     }
 
     @Test
+    fun passesUserImageToVisionModel() = runTest {
+        val visionModel = model(Support.SUPPORTED).copy(
+            capabilities = mapOf(
+                Capability.STREAMING to Support.SUPPORTED,
+                Capability.VISION to Support.SUPPORTED,
+            ),
+        )
+        val messages = listOf(
+            ChatMessage(
+                DomainChatRole.USER,
+                listOf(
+                    ContentPart.Text("Describe this"),
+                    ContentPart.Image(byteArrayOf(7, 8, 9), "image/png"),
+                ),
+            ),
+        )
+
+        val events = service.stream(
+            selection = ModelSelection("recording", "model-1", "account"),
+            model = visionModel,
+            messages = messages,
+            effort = EffortLevel.MEDIUM,
+        ).toList()
+
+        assertEquals(ChatStreamEvent.Completed, events.single())
+        val sentImage = adapter.lastRequest?.messages
+            ?.flatMap { it.parts }
+            ?.filterIsInstance<ContentPart.Image>()
+            ?.single()
+        assertTrue(sentImage != null)
+        assertEquals("image/png", sentImage?.mimeType)
+    }
+
+    @Test
     fun missingCredentialsProduceAuthenticationFailure() = runTest {
         val events = service.stream(
             selection = ModelSelection("recording", "model-1", "missing-account"),

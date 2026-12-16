@@ -12,6 +12,7 @@ import bartku.promptly.mobile.application.generation.GenerationService
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.application.attachment.AttachmentLimits
 import bartku.promptly.mobile.application.attachment.AttachmentPreparation
+import bartku.promptly.mobile.application.attachment.ImageInputNormalizer
 import bartku.promptly.mobile.application.attachment.PreparedAttachment
 import bartku.promptly.mobile.core.domain.Account
 import bartku.promptly.mobile.core.domain.AccountStatus
@@ -48,12 +49,15 @@ import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import bartku.promptly.mobile.ui.common.labelRes
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,7 +66,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val MAX_IMAGE_REFERENCES = 4
-private const val GENERATED_IMAGE_HISTORY_NOTE = "[Generated image]"
 
 private enum class RunningKind {
     CHAT,
@@ -101,6 +104,7 @@ class ChatViewModel @JvmOverloads constructor(
     private var cachedModels: List<ModelInfo> = emptyList()
     private var accounts: List<Account> = emptyList()
     private val runningJobs = mutableMapOf<String, RunningGeneration>()
+    private val historyImageCache = ConcurrentHashMap<String, ContentPart.Image>()
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var webSearchTouched = false
@@ -280,12 +284,11 @@ class ChatViewModel @JvmOverloads constructor(
         val userMessageId = UUID.randomUUID().toString()
         val assistantId = UUID.randomUUID().toString()
         val title = conversationTitle(text, pending)
-        val priorMessages = current.messages
+        val priorUiMessages = current.messages
             .filter {
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-            .mapNotNull { it.toDomainMessage() }
         val fileInstruction = FileReturnInstruction.forRequest(text, pending)
 
         activeConversationId = conversationId
@@ -356,6 +359,7 @@ class ChatViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
+                val priorMessages = buildDomainMessages(priorUiMessages, model)
                 streamResponse(
                     conversationId = conversationId,
                     assistantId = assistantId,
@@ -500,13 +504,12 @@ class ChatViewModel @JvmOverloads constructor(
         val model = activeModel() ?: return
         val selection = normalizedSelection()
         val conversationId = activeConversationId ?: current.selectedConversationId ?: return
-        val priorMessages = current.messages
+        val priorUiMessages = current.messages
             .take(index)
             .filter {
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-            .mapNotNull { it.toDomainMessage() }
         val fileInstruction = current.messages
             .take(index)
             .lastOrNull { it.role == ChatRole.USER }
@@ -544,6 +547,7 @@ class ChatViewModel @JvmOverloads constructor(
                         errorText = null,
                     )
                 }
+                val priorMessages = buildDomainMessages(priorUiMessages, model)
                 streamResponse(
                     conversationId = conversationId,
                     assistantId = messageId,
@@ -1346,28 +1350,33 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-    private fun UiMessage.toDomainMessage(): ChatMessage? {
-        val parts = buildList {
-            addAll(
-                partsFor(
-                    text = text,
-                    attachments = attachments.filter { attachment ->
-                        attachment.kind != AttachmentKind.IMAGE || role == ChatRole.USER
-                    },
-                ),
+    private suspend fun buildDomainMessages(
+        messages: List<UiMessage>,
+        model: ModelInfo,
+    ): List<ChatMessage> {
+        val supportsVision = model.support(Capability.VISION) == Support.SUPPORTED
+        return withContext(Dispatchers.Default) {
+            ChatHistoryMapper.map(
+                messages = messages,
+                supportsVision = supportsVision,
+                imagePart = ::historyImagePart,
             )
-            if (
-                role == ChatRole.ASSISTANT &&
-                attachments.any { it.kind == AttachmentKind.IMAGE }
-            ) {
-                add(ContentPart.Text(GENERATED_IMAGE_HISTORY_NOTE))
-            }
         }
-        if (parts.isEmpty()) return null
-        return ChatMessage(
-            role = if (role == ChatRole.USER) DomainChatRole.USER else DomainChatRole.ASSISTANT,
-            parts = parts,
+    }
+
+    private fun historyImagePart(
+        attachment: UiAttachment,
+        bytes: ByteArray,
+    ): ContentPart.Image {
+        val key = "${attachment.id}:${attachment.mimeType}:${bytes.size}"
+        historyImageCache[key]?.let { return it }
+        val normalized = ImageInputNormalizer.normalize(bytes, attachment.mimeType)
+        val part = ContentPart.Image(
+            bytes = normalized.bytes,
+            mimeType = normalized.mimeType,
+            displayName = attachment.displayName,
         )
+        return historyImageCache.putIfAbsent(key, part) ?: part
     }
 
     private fun attachmentErrorText(reason: AttachmentFailure): String = when (reason) {
@@ -1586,6 +1595,8 @@ class ChatViewModel @JvmOverloads constructor(
                 imageQuality = quality,
                 imageCostUsd = imageCost,
                 effortSupported = effortSupported,
+                visionUnsupported = model != null &&
+                    model.support(Capability.VISION) != Support.SUPPORTED,
                 webSearchSupported = model != null &&
                     registry.find(model.providerId)?.supportsWebSearch(model) == true,
                 hasDefaultChatModel = hasDefaultChatModel,

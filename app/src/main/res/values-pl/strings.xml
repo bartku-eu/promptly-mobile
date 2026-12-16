@@ -229,6 +229,7 @@
     <string name="web_search_enabled_notice">Wyszukiwanie w internecie włączone. Model może korzystać z sieci, co może zwiększyć zużycie tokenów.</string>
     <string name="web_search_disabled_notice">Wyszukiwanie w internecie wyłączone.</string>
     <string name="web_search_unsupported_notice">Ten model nie obsługuje wyszukiwania w internecie.</string>
+    <string name="vision_model_notice">Wybrany model nie obsługuje obrazów. Obrazy z tego czatu nie są mu przekazywane.</string>
     <string name="effort_selected_description">Wysiłek: %1$s</string>
     <string name="effort_unavailable_description">Wysiłek: niedostępny</string>
     <string name="section_web_search">Wyszukiwanie w internecie</string>

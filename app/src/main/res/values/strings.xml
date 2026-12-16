@@ -229,6 +229,7 @@
     <string name="web_search_enabled_notice">Internet search is on. The model may use the web, which can increase token usage.</string>
     <string name="web_search_disabled_notice">Internet search is off.</string>
     <string name="web_search_unsupported_notice">This model does not support internet search.</string>
+    <string name="vision_model_notice">Selected model does not support images. Images in this chat are hidden from it.</string>
     <string name="effort_selected_description">Reasoning effort: %1$s</string>
     <string name="effort_unavailable_description">Reasoning effort: unavailable</string>
     <string name="section_web_search">Web search</string>

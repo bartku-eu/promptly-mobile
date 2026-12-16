@@ -43,10 +43,11 @@ Implemented and checkpointed:
 - Stage 35 — Maps-style transparent shortcut glyphs
 - Stage 36 — optical sizing of shortcut glyphs
 - Stage 47 — switching from graphics conversation to text chat
+- Stage 48 — image context across image and text models
 
-Phase: **RC**. Candidate Build `261216002` (`versionCode` 124) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216002/`
-and `rc-261216002` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216003` (`versionCode` 125) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216003/`
+and `rc-261216003` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -499,6 +500,27 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 48 — Image context across image and text models
+
+Status: **implemented** in Build `261216003`.
+
+- When the active chat model supports vision, generated assistant images are
+  sent as a synthetic user message after the assistant turn. This preserves
+  chronological context while satisfying Anthropic's user-only image rule.
+- Images attached by the user earlier in the same conversation are also sent to
+  vision-capable models.
+- When the active model does not support vision, images in conversation history
+  are replaced with text placeholders (`[Generated image]`, `[Image attachment]`)
+  and the request continues instead of being rejected. Newly attached images
+  are still validated before sending.
+- A subtle notice above the composer appears when the current conversation
+  contains images and the selected chat model does not support vision.
+- Generated history images are downscaled/compressed for model requests (max
+  2048 px, cached per attachment); the stored and displayed original is
+  unchanged.
+- Works in both directions within one conversation: graphics to text chat and
+  text chat followed by graphics, including message retry.
 
 ## Stage 47 — Switching from graphics to text chat
 

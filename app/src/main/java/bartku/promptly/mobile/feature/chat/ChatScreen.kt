@@ -545,6 +545,14 @@ fun ChatScreen(
                         webSearchEnabled = state.webSearchEnabled,
                         webSearchSupported = state.webSearchSupported,
                         webNotice = webNotice,
+                        visionNotice = if (
+                            state.visionUnsupported &&
+                            state.hasConversationImages
+                        ) {
+                            stringResource(R.string.vision_model_notice)
+                        } else {
+                            null
+                        },
                         onWebSearchToggle = toggleWebSearch,
                         onDismissWebNotice = { webNotice = null },
                         forceExpanded = initiallyExpandedComposer,
@@ -1899,6 +1907,7 @@ private fun Composer(
     webSearchEnabled: Boolean,
     webSearchSupported: Boolean,
     webNotice: String?,
+    visionNotice: String?,
     onWebSearchToggle: () -> Unit,
     onDismissWebNotice: () -> Unit,
     forceExpanded: Boolean = false,
@@ -1928,6 +1937,27 @@ private fun Composer(
     }
 
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        visionNotice?.let { notice ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("vision_notice"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                ),
+            ) {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
         webNotice?.let { notice ->
             Box(
                 modifier = Modifier
