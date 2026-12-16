@@ -131,6 +131,8 @@
     <string name="effort_medium_desc">Good balance of quality and speed</string>
     <string name="effort_high_desc">More thorough analysis</string>
     <string name="section_appearance">Appearance</string>
+    <string name="section_appearance_language">Appearance and language</string>
+    <string name="theme_setting">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>

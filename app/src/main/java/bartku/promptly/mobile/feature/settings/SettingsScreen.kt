@@ -702,13 +702,38 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.section_appearance)) }
+            item { SectionHeader(stringResource(R.string.section_notifications)) }
             item {
+                NotificationsCard(
+                    state = state,
+                    onCheckedChange = { enabled ->
+                        if (enabled && !state.notificationPermissionGranted) {
+                            requestNotificationPermission()
+                        } else {
+                            onResponseNotificationsChange(enabled)
+                        }
+                    },
+                    onContentChange = onNotificationContentChange,
+                    onRequestPermission = ::requestNotificationPermission,
+                    onOpenSettings = ::openNotificationSettings,
+                )
+            }
+
+            item { SectionHeader(stringResource(R.string.section_appearance_language)) }
+            item {
+                val languageSummary = when {
+                    state.languageTag.isBlank() -> stringResource(R.string.language_system)
+                    state.languageTag.startsWith("en", ignoreCase = true) ->
+                        stringResource(R.string.language_english)
+                    state.languageTag.startsWith("pl", ignoreCase = true) ->
+                        stringResource(R.string.language_polish)
+                    else -> state.languageTag
+                }
                 SettingsCard {
                     Column {
                         ExpandableChoiceRow(
                             selectedLabel = stringResource(state.themeMode.labelRes()),
-                            subtitle = stringResource(R.string.section_appearance),
+                            subtitle = stringResource(R.string.theme_setting),
                             expanded = themeExpanded,
                             onToggle = { themeExpanded = !themeExpanded },
                             modifier = Modifier.testTag("theme_selector_toggle"),
@@ -732,22 +757,7 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            item { SectionHeader(stringResource(R.string.section_language)) }
-            item {
-                val languageSummary = when {
-                    state.languageTag.isBlank() -> stringResource(R.string.language_system)
-                    state.languageTag.startsWith("en", ignoreCase = true) ->
-                        stringResource(R.string.language_english)
-                    state.languageTag.startsWith("pl", ignoreCase = true) ->
-                        stringResource(R.string.language_polish)
-                    else -> state.languageTag
-                }
-                SettingsCard {
-                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ExpandableChoiceRow(
                             selectedLabel = languageSummary,
                             subtitle = stringResource(R.string.section_language),
@@ -792,23 +802,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-            }
-
-            item { SectionHeader(stringResource(R.string.section_notifications)) }
-            item {
-                NotificationsCard(
-                    state = state,
-                    onCheckedChange = { enabled ->
-                        if (enabled && !state.notificationPermissionGranted) {
-                            requestNotificationPermission()
-                        } else {
-                            onResponseNotificationsChange(enabled)
-                        }
-                    },
-                    onContentChange = onNotificationContentChange,
-                    onRequestPermission = ::requestNotificationPermission,
-                    onOpenSettings = ::openNotificationSettings,
-                )
             }
 
             item { SectionHeader(stringResource(R.string.section_privacy)) }

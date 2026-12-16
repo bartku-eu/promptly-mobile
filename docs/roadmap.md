@@ -56,10 +56,11 @@ Implemented and checkpointed:
 - Stage 58 — Settings polish: collapsible effort, inline rows, privacy styling and short refresh label
 - Stage 59 — remove internal `[Generated image]` marker leakage
 - Stage 60 — collapsible theme and language selectors
+- Stage 61 — Settings grouping: Notifications above combined Appearance and language
 
-Phase: **RC**. Candidate Build `261216015` (`versionCode` 137) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216015/`
-and `rc-261216015` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216016` (`versionCode` 138) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216016/`
+and `rc-261216016` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -512,6 +513,19 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 61 — Settings grouping: Notifications above combined Appearance and language
+
+Status: **implemented** in Build `261216016`.
+
+- Moved the Notifications section above Appearance/Language so app/chat behavior
+  settings stay together.
+- Merged Appearance and Language under one header **Appearance and language**
+  (`Wygląd i język`) and one card containing both collapsible selectors,
+  separated by a divider.
+- Theme selector subtitle is now `Theme` / `Motyw`; language subtitle remains
+  `Language` / `Język`.
+- Updated screenshots.
 
 ## Stage 60 — Collapsible theme and language selectors
 

@@ -131,6 +131,8 @@
     <string name="effort_medium_desc">Dobry balans jakości i szybkości</string>
     <string name="effort_high_desc">Dokładniejsza analiza</string>
     <string name="section_appearance">Wygląd</string>
+    <string name="section_appearance_language">Wygląd i język</string>
+    <string name="theme_setting">Motyw</string>
     <string name="theme_system">Systemowy</string>
     <string name="theme_light">Jasny</string>
     <string name="theme_dark">Ciemny</string>
