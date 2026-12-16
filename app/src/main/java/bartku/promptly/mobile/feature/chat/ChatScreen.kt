@@ -2784,7 +2784,7 @@ private fun ConversationKindIcon(
     val description = stringResource(kind.descriptionRes())
     when (kind) {
         ConversationKind.CHAT -> Icon(
-            imageVector = Icons.Outlined.Cloud,
+            painter = painterResource(R.drawable.ic_history_chat),
             contentDescription = description,
             modifier = Modifier.size(18.dp),
             tint = tint,
