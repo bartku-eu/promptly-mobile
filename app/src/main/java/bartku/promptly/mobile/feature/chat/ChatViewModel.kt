@@ -50,6 +50,8 @@ import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import bartku.promptly.mobile.ui.common.labelRes
+import java.text.Normalizer
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -72,6 +74,61 @@ private const val MAX_IMAGE_REFERENCES = 4
 private const val DEFAULT_IMAGE_ASPECT = "1:1"
 private const val DEFAULT_IMAGE_RESOLUTION = "1K"
 private const val DEFAULT_IMAGE_QUALITY = "medium"
+private val REFERENCE_INDEX_REGEX = Regex(
+    """^(?:image\s*:?\s*)?(\d+)$""",
+    RegexOption.IGNORE_CASE,
+)
+private val LAST_IMAGE_REFERENCES = setOf(
+    "ostatni",
+    "ostatnie",
+    "ostatniego",
+    "last",
+    "latest",
+    "previous",
+    "prev",
+    "poprzedni",
+    "poprzednie",
+)
+private val ORDINAL_IMAGE_REFERENCES = mapOf(
+    "pierwszy" to 1,
+    "pierwsze" to 1,
+    "pierwszego" to 1,
+    "first" to 1,
+    "1st" to 1,
+    "drugi" to 2,
+    "drugie" to 2,
+    "drugiego" to 2,
+    "second" to 2,
+    "2nd" to 2,
+    "trzeci" to 3,
+    "trzecie" to 3,
+    "trzeciego" to 3,
+    "third" to 3,
+    "3rd" to 3,
+    "czwarty" to 4,
+    "czwarte" to 4,
+    "fourth" to 4,
+    "4th" to 4,
+    "piaty" to 5,
+    "piate" to 5,
+    "fifth" to 5,
+    "5th" to 5,
+    "szosty" to 6,
+    "sixth" to 6,
+    "6th" to 6,
+    "siodmy" to 7,
+    "seventh" to 7,
+    "7th" to 7,
+    "osmy" to 8,
+    "eighth" to 8,
+    "8th" to 8,
+    "dziewiaty" to 9,
+    "ninth" to 9,
+    "9th" to 9,
+    "dziesiaty" to 10,
+    "tenth" to 10,
+    "10th" to 10,
+)
 
 private enum class RunningKind {
     CHAT,
@@ -100,6 +157,7 @@ private data class ToolExecutionResult(
     val content: String,
     val isError: Boolean = false,
     val attachments: List<UiAttachment> = emptyList(),
+    val context: String? = null,
 )
 
 // @JvmOverloads keeps the public (Application) constructor that
@@ -322,17 +380,18 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
+        val conversationImages = ConversationImageReferences.collect(
+            current.messages + UiMessage(
+                id = userMessageId,
+                role = ChatRole.USER,
+                text = text,
+                attachments = pending,
+            ),
+        )
         val fileInstruction = FileReturnInstruction.forRequest(
             text = text,
             attachments = pending,
-            conversationImages = ConversationImageReferences.collect(
-                current.messages + UiMessage(
-                    id = userMessageId,
-                    role = ChatRole.USER,
-                    text = text,
-                    attachments = pending,
-                ),
-            ),
+            conversationImages = conversationImages,
         )
 
         activeConversationId = conversationId
@@ -422,6 +481,7 @@ class ChatViewModel @JvmOverloads constructor(
                     ),
                     effort = current.effort,
                     referenceImages = referenceImagesFrom(pending),
+                    initialConversationImages = conversationImages,
                 )
             } finally {
                 unregisterRunning(conversationId)
@@ -439,10 +499,12 @@ class ChatViewModel @JvmOverloads constructor(
         messages: List<ChatMessage>,
         effort: EffortLevel,
         referenceImages: List<ContentPart.Image> = emptyList(),
+        initialConversationImages: List<IndexedConversationImage> = emptyList(),
     ) {
         var accumulated = ""
         val attachments = mutableListOf<UiAttachment>()
         val conversation = messages.toMutableList()
+        val conversationImages = initialConversationImages.toMutableList()
         val sources = mutableListOf<WebSource>()
         try {
             while (true) {
@@ -463,7 +525,7 @@ class ChatViewModel @JvmOverloads constructor(
                         messages = conversation,
                         effort = effort,
                         webSearch = _state.value.webSearchEnabled,
-                        tools = imageToolDefinitions(),
+                        tools = imageToolDefinitions(conversationImages),
                     ).catch { error ->
                         if (error is CancellationException) throw error
                         failure = ProviderErrorMapper.fromThrowable(error)
@@ -545,6 +607,7 @@ class ChatViewModel @JvmOverloads constructor(
                         call = call,
                         conversationId = conversationId,
                         referenceImages = referenceImages,
+                        conversationImages = conversationImages,
                         attachmentOffset = attachments.size,
                     )
                     resultParts += ContentPart.ToolResult(
@@ -555,6 +618,17 @@ class ChatViewModel @JvmOverloads constructor(
                     )
                     if (result.attachments.isNotEmpty()) {
                         attachments += result.attachments
+                        result.attachments.forEach { attachment ->
+                            conversationImages += IndexedConversationImage(
+                                index = conversationImages.size + 1,
+                                attachment = attachment,
+                                context = result.context
+                                    ?.replace(Regex("\\s+"), " ")
+                                    ?.trim()
+                                    ?.take(120)
+                                    ?.takeIf { it.isNotBlank() },
+                            )
+                        }
                         updateMessageUi(conversationId, assistantId) { message ->
                             message.copy(attachments = message.attachments + result.attachments)
                         }
@@ -585,7 +659,9 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-    private fun imageToolDefinitions(): List<ToolDefinition> {
+    private fun imageToolDefinitions(
+        conversationImages: List<IndexedConversationImage>,
+    ): List<ToolDefinition> {
         if (!settingsValue.chatImageToolsEnabled) return emptyList()
         val available = (availableImageTools() + listOfNotNull(resolveImageTool()))
             .distinctBy { it.key }
@@ -599,6 +675,20 @@ class ChatViewModel @JvmOverloads constructor(
                 model = tool.model,
             )
         }
+        val referenceOptions = conversationImages.map { reference ->
+            ImageToolReferenceOption(
+                key = "image:${reference.index}",
+                description = buildString {
+                    append(reference.attachment.displayName)
+                    reference.attachment.sourceLabel
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { append(" [$it]") }
+                    reference.context
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { append(" (context: \"$it\")") }
+                },
+            )
+        }
         return listOf(
             ImageGenerationTool.definition(
                 model = schemaModel.model,
@@ -606,6 +696,7 @@ class ChatViewModel @JvmOverloads constructor(
                 defaultModelKey = configuredDefault?.key?.takeIf { key ->
                     available.any { it.key == key }
                 },
+                availableReferences = referenceOptions,
             ),
         )
     }
@@ -698,6 +789,7 @@ class ChatViewModel @JvmOverloads constructor(
         call: ChatStreamEvent.ToolCall,
         conversationId: String,
         referenceImages: List<ContentPart.Image>,
+        conversationImages: List<IndexedConversationImage>,
         attachmentOffset: Int,
     ): ToolExecutionResult {
         if (call.name != ImageGenerationTool.NAME) {
@@ -750,7 +842,66 @@ class ChatViewModel @JvmOverloads constructor(
             return ToolExecutionResult("Error: ${resolved.message}", isError = true)
         }
         val request = (resolved as ImageToolResolution.Ready).request
-        if (referenceImages.isNotEmpty() && !tool.model.supportsReferenceImages) {
+        val referenceText = conversationImages.joinToString("; ") { reference ->
+            buildString {
+                append("image:${reference.index} = ${reference.attachment.displayName}")
+                reference.attachment.sourceLabel
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { append(" [$it]") }
+                reference.context
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { append(" (context: \"$it\")") }
+            }
+        }
+        val requestedReferenceTokens = ImageGenerationTool.requestedReferences(call.arguments)
+        val resolvedReferenceParts = mutableListOf<ContentPart.Image>()
+        val usedReferenceLabels = mutableListOf<String>()
+        if (requestedReferenceTokens.isNotEmpty()) {
+            val missing = mutableListOf<String>()
+            requestedReferenceTokens.forEach { token ->
+                val found = resolveConversationReference(token, conversationImages)
+                if (found == null) {
+                    missing += token
+                } else {
+                    found.attachment.imageBytes?.let { bytes ->
+                        resolvedReferenceParts += ContentPart.Image(
+                            bytes = bytes,
+                            mimeType = found.attachment.mimeType,
+                            displayName = found.attachment.displayName,
+                        )
+                        usedReferenceLabels += "image:${found.index}"
+                    } ?: run { missing += token }
+                }
+            }
+            if (missing.isNotEmpty()) {
+                val available = referenceText.ifBlank { "none" }
+                return ToolExecutionResult(
+                    "Error: Reference image(s) ${missing.joinToString()} were not found in this conversation. " +
+                        "Available images: $available.",
+                    isError = true,
+                )
+            }
+        } else if (referenceImages.isNotEmpty()) {
+            resolvedReferenceParts += referenceImages
+        } else if (
+            conversationImages.isNotEmpty() &&
+            ImagePromptIntentClassifier.classify(request.prompt) == ImagePromptIntent.EDIT
+        ) {
+            val fallback = conversationImages.lastOrNull { it.attachment.sourceLabel != null }
+                ?: conversationImages.lastOrNull()
+            fallback?.attachment?.imageBytes?.let { bytes ->
+                resolvedReferenceParts += ContentPart.Image(
+                    bytes = bytes,
+                    mimeType = fallback.attachment.mimeType,
+                    displayName = fallback.attachment.displayName,
+                )
+                usedReferenceLabels += "image:${fallback.index}"
+            }
+        }
+        val finalReferenceParts = resolvedReferenceParts.distinctBy { part ->
+            "${part.mimeType}:${part.bytes.contentHashCode()}:${part.bytes.size}"
+        }
+        if (finalReferenceParts.isNotEmpty() && !tool.model.supportsReferenceImages) {
             return ToolExecutionResult(
                 "Error: ${tool.model.displayName} does not support reference images.",
                 isError = true,
@@ -781,9 +932,7 @@ class ChatViewModel @JvmOverloads constructor(
                     resolution = request.resolution,
                     size = request.size,
                     quality = request.quality,
-                    referenceImages = referenceImages
-                        .takeIf { tool.model.supportsReferenceImages }
-                        .orEmpty(),
+                    referenceImages = finalReferenceParts,
                 ),
                 credentials = tool.selection.accountId?.let {
                     accountRepository.credentialsFor(it)
@@ -792,6 +941,9 @@ class ChatViewModel @JvmOverloads constructor(
             currentCoroutineContext().ensureActive()
             when (result) {
                 is ProviderResult.Success -> {
+                    if (result.value.images.isNotEmpty()) {
+                        runCatching { conversationRepository.markImageTurn(conversationId) }
+                    }
                     val sourceLabel = "${tool.model.displayName} · $providerName"
                     val generatedAttachments = result.value.images.mapIndexed { index, image ->
                         image.toUiAttachment(attachmentOffset + index, sourceLabel)
@@ -804,8 +956,12 @@ class ChatViewModel @JvmOverloads constructor(
                             )
                             request.aspectRatio?.let { append(" Aspect ratio: $it.") }
                             request.resolution?.let { append(" Resolution: $it.") }
+                            if (usedReferenceLabels.isNotEmpty()) {
+                                append(" Reference images used: ${usedReferenceLabels.distinct().joinToString()}.")
+                            }
                         },
                         attachments = generatedAttachments,
+                        context = request.prompt,
                     )
                 }
 
@@ -936,14 +1092,15 @@ class ChatViewModel @JvmOverloads constructor(
         val retryUserMessage = current.messages
             .take(index)
             .lastOrNull { it.role == ChatRole.USER }
+        val conversationImages = ConversationImageReferences.collect(
+            current.messages.take(index),
+        )
         val fileInstruction = retryUserMessage
             ?.let {
                 FileReturnInstruction.forRequest(
                     text = it.text,
                     attachments = it.attachments,
-                    conversationImages = ConversationImageReferences.collect(
-                        current.messages.take(index),
-                    ),
+                    conversationImages = conversationImages,
                 )
             }
 
@@ -995,6 +1152,7 @@ class ChatViewModel @JvmOverloads constructor(
                     ) + priorMessages,
                     effort = current.effort,
                     referenceImages = referenceImagesFrom(retryUserMessage?.attachments.orEmpty()),
+                    initialConversationImages = conversationImages,
                 )
             } finally {
                 unregisterRunning(conversationId)
@@ -1207,6 +1365,17 @@ class ChatViewModel @JvmOverloads constructor(
             val stored = runCatching {
                 conversationRepository.messages(conversationId)
             }.getOrDefault(emptyList())
+            if (stored.any { message ->
+                    message.attachments.any { it.kind == AttachmentKind.IMAGE }
+                }
+            ) {
+                val summaryHasImageTurns = _state.value.history
+                    .firstOrNull { it.id == conversationId }
+                    ?.hasImageTurns == true
+                if (!summaryHasImageTurns) {
+                    runCatching { conversationRepository.markImageTurn(conversationId) }
+                }
+            }
             _state.update { state ->
                 if (state.selectedConversationId != conversationId) {
                     state
@@ -2451,6 +2620,47 @@ class ChatViewModel @JvmOverloads constructor(
         if (imageSettingsChanged) {
             persistActiveConversationImageSettings()
         }
+    }
+
+    private fun resolveConversationReference(
+        token: String,
+        references: List<IndexedConversationImage>,
+    ): IndexedConversationImage? {
+        val raw = token.trim()
+        if (raw.isBlank() || references.isEmpty()) return null
+        val normalized = normalizeReference(raw)
+        ORDINAL_IMAGE_REFERENCES[normalized]?.let { ordinal ->
+            return references.firstOrNull { it.index == ordinal }
+        }
+        if (normalized in LAST_IMAGE_REFERENCES) return references.lastOrNull()
+        REFERENCE_INDEX_REGEX.matchEntire(raw)?.groupValues?.get(1)?.toIntOrNull()?.let { index ->
+            references.firstOrNull { it.index == index }?.let { return it }
+        }
+        val exactName = references.filter {
+            it.attachment.displayName.equals(raw, ignoreCase = true)
+        }
+        if (exactName.size == 1) return exactName.single()
+        val exactSource = references.filter { reference ->
+            reference.attachment.sourceLabel?.equals(raw, ignoreCase = true) == true ||
+                reference.context?.equals(raw, ignoreCase = true) == true
+        }
+        if (exactSource.size == 1) return exactSource.single()
+        val fuzzy = references.filter { reference ->
+            val source = normalizeReference(reference.attachment.sourceLabel.orEmpty())
+            val context = normalizeReference(reference.context.orEmpty())
+            val name = normalizeReference(reference.attachment.displayName)
+            source.contains(normalized) ||
+                context.contains(normalized) ||
+                name.contains(normalized)
+        }
+        return fuzzy.singleOrNull()
+    }
+
+    private fun normalizeReference(value: String): String {
+        val lower = value.lowercase(Locale.ROOT).replace('ł', 'l')
+        return Normalizer.normalize(lower, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .trim()
     }
 
     private fun providerDisplayName(providerId: String?): String {

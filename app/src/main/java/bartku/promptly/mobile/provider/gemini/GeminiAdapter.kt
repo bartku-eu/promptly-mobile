@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -409,10 +410,11 @@ class GeminiAdapter(
                     ?: return@use ProviderResult.Failure(
                         ProviderFailure.Unknown("Invalid image response"),
                     )
-                val parts = root["candidates"]
+                val firstCandidate = root["candidates"]
                     ?.jsonArray
                     ?.firstOrNull()
                     ?.jsonObject
+                val parts = firstCandidate
                     ?.get("content")
                     ?.jsonObject
                     ?.get("parts")
@@ -433,8 +435,27 @@ class GeminiAdapter(
                     )
                 }
                 if (images.isEmpty()) {
+                    val finishReason = firstCandidate
+                        ?.get("finishReason")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                    val blockReason = root["promptFeedback"]
+                        ?.jsonObject
+                        ?.get("blockReason")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                    val detail = buildList {
+                        if (!finishReason.isNullOrBlank()) add("finishReason=$finishReason")
+                        if (!blockReason.isNullOrBlank()) add("blockReason=$blockReason")
+                    }.joinToString(", ")
                     ProviderResult.Failure(
-                        ProviderFailure.Unknown("No image returned"),
+                        ProviderFailure.InvalidRequest(
+                            if (detail.isBlank()) {
+                                "Gemini returned no image."
+                            } else {
+                                "Gemini returned no image ($detail)."
+                            },
+                        ),
                     )
                 } else {
                     ProviderResult.Success(GeneratedImages(images))
@@ -599,7 +620,9 @@ class GeminiAdapter(
                 "token",
                 "input size",
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
-            code in 400..499 -> ProviderFailure.InvalidRequest()
+            code in 400..499 -> ProviderFailure.InvalidRequest(
+                ProviderErrorMapper.sanitize(message),
+            )
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
         }

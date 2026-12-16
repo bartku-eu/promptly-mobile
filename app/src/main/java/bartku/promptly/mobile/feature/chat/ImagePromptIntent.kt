@@ -59,7 +59,7 @@ internal object ImagePromptIntentClassifier {
     private val EDIT_WORDS = Regex(
         "\\b(" +
             "zmien|zmienie|zmienic|zmieniaj|zmienila|zmienil|popraw|poprawie|poprawic|" +
-            "przerob|przerobic|przerabiaj|edytuj|edytowac|dodaj|dodac|dorysuj|dorysowac|" +
+            "przerob|przerobic|przerabiaj|edytuj|edytowac|edycja|edycji|edycje|editing|dodaj|dodac|dorysuj|dorysowac|" +
             "usun|usunac|wymaz|wymazac|podmien|podmienic|zamien|zamienic|przesun|przesunac|" +
             "powieksz|powiekszyc|pomniejsz|pomniejszyc|obroc|obrocic|odwroc|odbij|" +
             "rozmyj|rozmyc|wyostrz|wyostrzyc|pokoloruj|przemaluj|przebuduj|uzupelnij|wypelnij|" +

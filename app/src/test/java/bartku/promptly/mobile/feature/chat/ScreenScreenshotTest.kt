@@ -1487,6 +1487,63 @@ $richCode
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    fun settingsRefreshMovedToProvidersAndModelPanelRemoved() {
+        var refreshed = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT, connected = true),
+                    onRefreshModels = { refreshed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.section_models))
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText(context.getString(R.string.models_stale), substring = true)
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("refresh_models_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, refreshed)
+    }
+
+    @Test
+    fun settingsModelRefreshNoticeDismissesOnTap() {
+        var consumed = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(
+                        modelRefreshNotice = "Refreshed 569 models.",
+                    ),
+                    onModelRefreshNoticeConsumed = { consumed = true },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText("Refreshed 569 models.")
+            .assertExists()
+        composeRule.onNodeWithTag("model_refresh_overlay").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, consumed)
+    }
+
+    @Test
+    fun settingsModelRefreshNoticeLight() {
+        capture("settings-refresh-notice-light", ThemeMode.LIGHT) {
+            SettingsScreen(
+                state = settingsState(ThemeMode.LIGHT).copy(
+                    modelRefreshNotice = "Refreshed 569 models.",
+                ),
+            )
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun settingsAuthorLight() {
         capture("settings-author-light", ThemeMode.LIGHT) {
@@ -2372,11 +2429,41 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
     fun settingsAboutDark() {
         capture("settings-about-dark", ThemeMode.DARK) {
             SettingsScreen(state = settingsState(ThemeMode.DARK, languageTag = "pl"))
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
+    fun aboutSectionShowsOnlyVersionFooter() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(state = settingsState(ThemeMode.LIGHT))
+            }
+        }
+        composeRule.waitForIdle()
+        val state = settingsState(ThemeMode.LIGHT)
+        composeRule
+            .onNodeWithText(context.getString(R.string.copyright_author))
+            .assertExists()
+        composeRule
+            .onNodeWithText(
+                context.getString(
+                    R.string.about_build_footer,
+                    state.buildId,
+                    state.phase,
+                ),
+            )
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.about_body))
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText(context.getString(R.string.section_about))
+            .assertDoesNotExist()
     }
 
     @Test

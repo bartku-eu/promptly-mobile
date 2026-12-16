@@ -25,6 +25,7 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.ToolDefinition
+import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.StoredAttachmentInput
 import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
@@ -771,6 +772,11 @@ class ChatViewModelTest {
             assertEquals(1, stored.last().attachments.size)
             assertEquals("Fake Image Model · fake-image", stored.last().attachments.single().sourceLabel)
             assertTrue(stored.last().text.contains("Gotowe."))
+            awaitCondition {
+                viewModel.state.value.history
+                    .firstOrNull { it.id == conversationId }
+                    ?.kind == ConversationKind.MIXED
+            }
         } finally {
             clearFakeImageTool(application)
         }
@@ -1059,6 +1065,72 @@ class ChatViewModelTest {
         }
     }
 
+    private suspend fun seedChatWithGeneratedImages(application: Application): String {
+        val repository = (application as PromptlyApplication).container.conversationRepository
+        val conversationId = repository.createConversation(
+            title = "Rozmowa z obrazami",
+            providerId = "test",
+            accountId = null,
+            modelId = "test-model",
+        )
+        repository.markChatTurn(conversationId)
+        repository.appendMessage(
+            conversationId = conversationId,
+            role = StoredMessageRole.USER,
+            text = "Pierwsza scena",
+            status = StoredMessageStatus.COMPLETE,
+        )
+        val firstAssistant = repository.appendMessage(
+            conversationId = conversationId,
+            role = StoredMessageRole.ASSISTANT,
+            text = "",
+            status = StoredMessageStatus.STREAMING,
+        )
+        repository.completeMessageWithAttachments(
+            conversationId = conversationId,
+            messageId = firstAssistant.id,
+            attachments = listOf(
+                StoredAttachmentInput(
+                    id = "seed-image-1",
+                    kind = AttachmentKind.IMAGE,
+                    displayName = "generated-1.png",
+                    mimeType = "image/png",
+                    sizeBytes = 2,
+                    imageBytes = byteArrayOf(1, 2),
+                    sourceLabel = "Nano Banana 3 · Google Gemini",
+                ),
+            ),
+        )
+        repository.appendMessage(
+            conversationId = conversationId,
+            role = StoredMessageRole.USER,
+            text = "Druga scena",
+            status = StoredMessageStatus.COMPLETE,
+        )
+        val secondAssistant = repository.appendMessage(
+            conversationId = conversationId,
+            role = StoredMessageRole.ASSISTANT,
+            text = "",
+            status = StoredMessageStatus.STREAMING,
+        )
+        repository.completeMessageWithAttachments(
+            conversationId = conversationId,
+            messageId = secondAssistant.id,
+            attachments = listOf(
+                StoredAttachmentInput(
+                    id = "seed-image-2",
+                    kind = AttachmentKind.IMAGE,
+                    displayName = "generated-2.png",
+                    mimeType = "image/png",
+                    sizeBytes = 2,
+                    imageBytes = byteArrayOf(3, 4),
+                    sourceLabel = "FLUX.2 Pro · OpenRouter",
+                ),
+            ),
+        )
+        return conversationId
+    }
+
     private fun nanoBananaModel(providerId: String, modelId: String) =
         fakeImageModel().copy(
             providerId = providerId,
@@ -1172,6 +1244,163 @@ class ChatViewModelTest {
             assertEquals(1, explicitOpenRouter.requests.size)
             assertTrue(explicitGemini.requests.isEmpty())
             assertTrue(explicitOpenCode.requests.isEmpty())
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolPassesConversationReferenceImageByOrdinal() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val service = ImageToolChatService(
+            """{"prompt":"Zmień tło na plażę","reference":"drugi"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val conversationId = seedChatWithGeneratedImages(application)
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitCondition {
+                viewModel.state.value.history.any { it.id == conversationId }
+            }
+            viewModel.onSelectConversation(conversationId)
+            awaitCondition {
+                viewModel.state.value.selectedConversationId == conversationId &&
+                    viewModel.state.value.messages.size >= 4
+            }
+
+            viewModel.onDraftChange("Weź drugi obraz i zmień tło")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            val request = adapter.requests.single()
+            assertArrayEquals(byteArrayOf(3, 4), request.referenceImages.single().bytes)
+            val referenceParam = service.firstTools.single().parameters
+                .first { it.name == "reference" }
+            assertTrue(referenceParam.description.contains("image:1"))
+            assertTrue(referenceParam.description.contains("FLUX.2 Pro · OpenRouter"))
+            val toolResult = service.calls[1].last()
+                .parts.filterIsInstance<ContentPart.ToolResult>()
+                .single()
+            assertTrue(toolResult.content.contains("Reference images used: image:2"))
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolResolvesReferenceBySourceModelLabel() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val service = ImageToolChatService(
+            """{"prompt":"Dodaj śnieg","reference":"FLUX"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val conversationId = seedChatWithGeneratedImages(application)
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitCondition {
+                viewModel.state.value.history.any { it.id == conversationId }
+            }
+            viewModel.onSelectConversation(conversationId)
+            awaitCondition {
+                viewModel.state.value.selectedConversationId == conversationId &&
+                    viewModel.state.value.messages.size >= 4
+            }
+
+            viewModel.onDraftChange("Weź obraz wygenerowany przez FLUX")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            val request = adapter.requests.single()
+            assertArrayEquals(byteArrayOf(3, 4), request.referenceImages.single().bytes)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolEditPromptWithoutReferenceFallsBackToLatestImage() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val service = ImageToolChatService(
+            """{"prompt":"Zmien tlo na plaze"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val conversationId = seedChatWithGeneratedImages(application)
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitCondition {
+                viewModel.state.value.history.any { it.id == conversationId }
+            }
+            viewModel.onSelectConversation(conversationId)
+            awaitCondition {
+                viewModel.state.value.selectedConversationId == conversationId &&
+                    viewModel.state.value.messages.size >= 4
+            }
+
+            viewModel.onDraftChange("Zmien tło na plażę")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            val request = adapter.requests.single()
+            assertArrayEquals(byteArrayOf(3, 4), request.referenceImages.single().bytes)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolRejectsMissingConversationReference() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val service = ImageToolChatService(
+            """{"prompt":"Edytuj","reference":"image:99"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val conversationId = seedChatWithGeneratedImages(application)
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitCondition {
+                viewModel.state.value.history.any { it.id == conversationId }
+            }
+            viewModel.onSelectConversation(conversationId)
+            awaitCondition {
+                viewModel.state.value.selectedConversationId == conversationId &&
+                    viewModel.state.value.messages.size >= 4
+            }
+
+            viewModel.onDraftChange("Edytuj dziewiąty obraz")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertTrue(adapter.requests.isEmpty())
+            val toolResult = service.calls[1].last()
+                .parts.filterIsInstance<ContentPart.ToolResult>()
+                .single()
+            assertTrue(toolResult.isError)
+            assertTrue(toolResult.content.contains("not found"))
+            assertTrue(toolResult.content.contains("image:1"))
         } finally {
             clearFakeGraphics(application)
         }

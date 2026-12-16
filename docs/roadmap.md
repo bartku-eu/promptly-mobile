@@ -49,10 +49,13 @@ Implemented and checkpointed:
 - Stage 51 — contextual graphics chat with intent routing and per-chat image settings
 - Stage 52 — dedicated graphics task models and per-request model selection
 - Stage 53 — provider attribution and native-provider priority for generated images
+- Stage 54 — conversation image references for chat image tool calls
+- Stage 55 — simplified About section with bottom build footer
+- Stage 56 — simplified Settings models area with refresh popup
 
-Phase: **RC**. Candidate Build `261216008` (`versionCode` 130) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216008/`
-and `rc-261216008` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216010` (`versionCode` 132) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216010/`
+and `rc-261216010` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -506,6 +509,56 @@ Status: **implemented** in Build `261216001`.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
 
+## Stage 56 — Simplified Settings models area with refresh popup
+
+Status: **implemented** in Build `261216010`.
+
+- Removed the **Model preferences** section/card (active model label, cached
+  model preview list and stale hint).
+- Moved **Refresh models** into the Providers and accounts card next to
+  **Add account**; the button shows a small progress indicator while busy.
+- Model refresh results now appear as a temporary toast-style popup at the
+  bottom of Settings for ~3.5 s, showing the refreshed model count
+  (`Odświeżono N modeli.` / `Refreshed N models.`) or a refresh error. Tapping
+  anywhere dismisses it.
+- Added tests for removed model section, relocated refresh button, notice
+  overlay display/dismissal and refreshed screenshots.
+
+## Stage 55 — Simplified About section with bottom build footer
+
+Status: **implemented** in Build `261216010`.
+
+- Removed the upper **About** card (logo, description, phase/version block).
+- Kept the Author card and added a discreet centered footer beneath it:
+  `Build <buildId> · <phase>`.
+- Added a UI test verifying the old About section is absent and the footer is
+  shown, plus refreshed author/about screenshots.
+
+## Stage 54 — Conversation image references for chat image tool calls
+
+Status: **implemented** in Build `261216010`.
+
+- Text-chat `generate_image` tool calls now receive the conversation image
+  registry as an optional `reference` argument listing chronological
+  `image:N` entries with source labels and context.
+- Supports referencing by ordinal (`pierwszy`/`drugi`/`first`/`second`),
+  explicit `image:N`, latest/previous, filename, source label or context when
+  unambiguous; supports comma-separated multiple references.
+- References are resolved to stored image bytes and passed as
+  `referenceImages` to the selected graphics model; edit-like prompts with no
+  explicit reference fall back to the latest generated image.
+- Invalid/missing references return a tool error with available image list.
+  Images generated earlier in the same chat turn are registered for subsequent
+  rounds.
+- Preserved provider error details for OpenRouter/Gemini/Anthropic invalid
+  requests and Gemini safety/finish reasons so the model/user sees the real
+  rejection reason instead of a generic message.
+- Chat conversations that generate images through tools now mark an image turn
+  so history shows the mixed chat/image icon; older conversations are repaired
+  on open when images are found.
+- Added reference resolution, source-label matching, edit fallback, missing
+  reference, error-detail and history-kind tests.
+
 ## Stage 53 — Provider attribution and native-provider priority for generated images
 
 Status: **implemented** in Build `261216008`.
@@ -796,6 +849,15 @@ Status: **implemented** in Build `261216001`.
 - Performance and long-conversation checks.
 - Owner device test and acceptance.
 - RC/RTM packaging decisions and release keystore.
+
+## Pending UI refinements
+
+- **Collapsible notification details in Settings:** keep the response
+  notifications on/off toggle always visible; collapse the notification-content
+  radio choices behind an expandable row that shows the currently selected mode
+  when closed (e.g. `Treść powiadomienia: Krótki podgląd` with chevron), and
+  expands to show the four content modes. Hide/collapse the details when
+  notifications are off, with a short explainer.
 
 ## Post-MVP
 

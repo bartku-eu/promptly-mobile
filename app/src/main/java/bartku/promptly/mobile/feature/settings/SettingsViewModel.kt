@@ -37,6 +37,8 @@ data class ProviderSettingsState(
     val busy: Boolean = false,
     val feedback: String? = null,
     val feedbackIsError: Boolean = false,
+    val modelRefreshNotice: String? = null,
+    val modelRefreshNoticeIsError: Boolean = false,
     val modelsStale: Boolean = false,
     val defaultChatModelEnabled: Boolean = false,
     val defaultChatModel: ModelSelection = ModelSelection(),
@@ -242,36 +244,44 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (connected.isEmpty()) {
             _state.update {
                 it.copy(
-                    feedback = app.getString(R.string.models_empty_body),
-                    feedbackIsError = true,
+                    modelRefreshNotice = app.getString(R.string.models_empty_body),
+                    modelRefreshNoticeIsError = true,
                 )
             }
             return
         }
-        _state.update { it.copy(busy = true, feedback = null) }
+        _state.update {
+            it.copy(
+                busy = true,
+                feedback = null,
+                modelRefreshNotice = null,
+            )
+        }
         viewModelScope.launch {
             try {
                 var failure: ProviderFailure? = null
+                var refreshedCount = 0
                 connected.forEach { account ->
                     when (
                         val result = modelCatalogue.refresh(account.providerId, account.id)
                     ) {
                         is ProviderResult.Failure -> failure = result.failure
-                        is ProviderResult.Success -> Unit
+                        is ProviderResult.Success -> refreshedCount += result.value.size
                     }
                 }
                 _state.update {
                     it.copy(
                         busy = false,
-                        feedback = if (failure == null) {
-                            app.getString(R.string.models_refreshed)
+                        feedback = null,
+                        modelRefreshNotice = if (failure == null) {
+                            app.getString(R.string.models_refreshed_count, refreshedCount)
                         } else {
                             app.getString(
                                 R.string.models_refresh_failed,
                                 failureFormatter.text(failure!!),
                             )
                         },
-                        feedbackIsError = failure != null,
+                        modelRefreshNoticeIsError = failure != null,
                     )
                 }
             } catch (cancellation: CancellationException) {
@@ -280,11 +290,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _state.update {
                     it.copy(
                         busy = false,
-                        feedback = app.getString(
+                        modelRefreshNotice = app.getString(
                             R.string.models_refresh_failed,
                             app.getString(R.string.error_unknown),
                         ),
-                        feedbackIsError = true,
+                        modelRefreshNoticeIsError = true,
                     )
                 }
             }
@@ -293,6 +303,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun clearFeedback() {
         _state.update { it.copy(feedback = null) }
+    }
+
+    fun clearModelRefreshNotice() {
+        _state.update { it.copy(modelRefreshNotice = null) }
     }
 
     fun clearLocalData() {

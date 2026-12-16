@@ -63,6 +63,8 @@ data class SettingsUiState(
     val busy: Boolean = false,
     val feedback: String? = null,
     val feedbackIsError: Boolean = false,
+    val modelRefreshNotice: String? = null,
+    val modelRefreshNoticeIsError: Boolean = false,
     val modelsStale: Boolean = false,
     val notificationsEnabled: Boolean = false,
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,

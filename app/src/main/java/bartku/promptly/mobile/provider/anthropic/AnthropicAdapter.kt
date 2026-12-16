@@ -513,7 +513,9 @@ class AnthropicAdapter(
                 "input length",
                 "maximum context",
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
-            code in 400..499 -> ProviderFailure.InvalidRequest()
+            code in 400..499 -> ProviderFailure.InvalidRequest(
+                ProviderErrorMapper.sanitize(message),
+            )
             code == 529 -> ProviderFailure.ServerError(code)
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))

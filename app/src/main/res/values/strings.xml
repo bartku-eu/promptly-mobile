@@ -160,6 +160,7 @@
     <string name="clear_local_data_body">This removes all conversations and local attachments. Connected accounts and settings stay.</string>
     <string name="clear_local_data_confirm">Clear</string>
     <string name="local_data_cleared">Conversations and attachments removed.</string>
+    <string name="about_build_footer">Build %1$s · %2$s</string>
     <string name="section_about">About</string>
     <string name="about_body">Promptly Mobile is a provider-neutral AI chat app for Android. Conversations, messages and attachments stay on this device.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>
@@ -217,6 +218,7 @@
     <string name="account_validation_failed">Validation failed: %1$s</string>
     <string name="account_disconnected">Account disconnected.</string>
     <string name="models_refreshed">Models refreshed.</string>
+    <string name="models_refreshed_count">Refreshed %1$d models.</string>
     <string name="models_refresh_failed">Could not refresh models: %1$s</string>
     <string name="dev_provider_hint">Development-only provider. Use any key; "invalid" simulates an authentication error.</string>
 

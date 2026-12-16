@@ -367,6 +367,31 @@ class GeminiAdapterTest {
     }
 
     @Test
+    fun generateImageWithoutImagePreservesSafetyReason() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"candidates":[{"finishReason":"IMAGE_SAFETY"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-1",
+                modelId = "gemini-nano-banana-3",
+                prompt = "blocked",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Failure)
+        val failure = (result as ProviderResult.Failure).failure
+        assertTrue(failure is ProviderFailure.InvalidRequest)
+        assertTrue(
+            (failure as ProviderFailure.InvalidRequest).detail?.contains("IMAGE_SAFETY") == true,
+        )
+    }
+
+    @Test
     fun missingKeyIsRejected() = runTest {
         val events = adapter.stream(request(), credentials = null).toList()
         assertEquals(ChatStreamEvent.Failed(ProviderFailure.AuthInvalid), events.single())

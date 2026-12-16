@@ -526,7 +526,9 @@ class OpenRouterAdapter(
             ).any(lower::contains) -> ProviderFailure.ContextTooLarge
             code == 400 && "model" in lower && ("not found" in lower || "unavailable" in lower) ->
                 ProviderFailure.ModelUnavailable(modelId.orEmpty())
-            code in 400..499 -> ProviderFailure.InvalidRequest()
+            code in 400..499 -> ProviderFailure.InvalidRequest(
+                ProviderErrorMapper.sanitize(message),
+            )
             code in 500..599 -> ProviderFailure.ServerError(code)
             else -> ProviderFailure.Unknown(ProviderErrorMapper.sanitize(message))
         }

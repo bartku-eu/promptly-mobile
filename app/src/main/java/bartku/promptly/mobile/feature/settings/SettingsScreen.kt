@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,7 +94,7 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.ui.common.labelRes
-import bartku.promptly.mobile.ui.components.BrandMark
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val GITHUB_URL = "https://github.com/baciany"
@@ -113,6 +114,7 @@ fun SettingsScreen(
     onDisconnectAccount: (String) -> Unit = {},
     onRefreshModels: () -> Unit = {},
     onClearFeedback: () -> Unit = {},
+    onModelRefreshNoticeConsumed: () -> Unit = {},
     onClearLocalData: () -> Unit = {},
     onResponseNotificationsChange: (Boolean) -> Unit = {},
     onNotificationContentChange: (NotificationContentMode) -> Unit = {},
@@ -168,9 +170,10 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -236,21 +239,47 @@ fun SettingsScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                onClearFeedback()
-                                showAddAccount = true
-                            },
-                            enabled = state.providers.isNotEmpty() && !state.busy,
-                            shape = RoundedCornerShape(10.dp),
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = stringResource(R.string.add_account))
+                            Button(
+                                onClick = {
+                                    onClearFeedback()
+                                    showAddAccount = true
+                                },
+                                enabled = state.providers.isNotEmpty() && !state.busy,
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = stringResource(R.string.add_account))
+                            }
+                            OutlinedButton(
+                                onClick = onRefreshModels,
+                                enabled = !state.busy && state.accounts.isNotEmpty(),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("refresh_models_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = stringResource(R.string.refresh_models))
+                                if (state.busy) {
+                                    Spacer(Modifier.width(8.dp))
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            }
                         }
 
                         if (state.feedback != null) {
@@ -264,80 +293,6 @@ fun SettingsScreen(
                                     MaterialTheme.colorScheme.primary
                                 },
                             )
-                        }
-                    }
-                }
-            }
-
-            item { SectionHeader(stringResource(R.string.section_models)) }
-            item {
-                SettingsCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.active_model_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = state.activeModelLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        if (state.models.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.models_empty_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.models_empty_body),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        } else {
-                            state.models.take(6).forEach { model ->
-                                ModelRow(model)
-                            }
-                            if (state.models.size > 6) {
-                                Text(
-                                    text = "+${state.models.size - 6}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        if (state.modelsStale) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.models_stale),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-                        TextButton(
-                            onClick = onRefreshModels,
-                            enabled = !state.busy && state.accounts.isNotEmpty(),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = stringResource(R.string.refresh_models))
-                            if (state.busy) {
-                                Spacer(Modifier.width(8.dp))
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            }
                         }
                     }
                 }
@@ -809,45 +764,6 @@ fun SettingsScreen(
                 )
             }
 
-            item { SectionHeader(stringResource(R.string.section_about)) }
-            item {
-                SettingsCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BrandMark(size = 48.dp, cornerRadius = 14.dp)
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.app_name),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.about_phase_build,
-                                        state.phase,
-                                        state.buildId,
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    text = stringResource(R.string.version_label, state.versionName),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.about_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
             item { SectionHeader(stringResource(R.string.section_author)) }
             item {
                 AuthorCard(
@@ -860,6 +776,65 @@ fun SettingsScreen(
                         }
                     },
                 )
+            }
+
+            item {
+                Text(
+                    text = stringResource(
+                        R.string.about_build_footer,
+                        state.buildId,
+                        state.phase,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 8.dp)
+                        .testTag("about_build_footer"),
+                )
+            }
+        }
+    }
+
+        state.modelRefreshNotice?.let { notice ->
+            LaunchedEffect(notice) {
+                delay(3500)
+                onModelRefreshNoticeConsumed()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("model_refresh_overlay")
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onModelRefreshNoticeConsumed,
+                    ),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
+                        .testTag("model_refresh_notice"),
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (state.modelRefreshNoticeIsError) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.inverseSurface
+                    },
+                    contentColor = if (state.modelRefreshNoticeIsError) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.inverseOnSurface
+                    },
+                ) {
+                    Text(
+                        text = notice,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp),
+                    )
+                }
             }
         }
     }

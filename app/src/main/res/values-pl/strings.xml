@@ -160,6 +160,7 @@
     <string name="clear_local_data_body">Spowoduje to usunięcie wszystkich rozmów i lokalnych załączników. Połączone konta i ustawienia pozostaną.</string>
     <string name="clear_local_data_confirm">Wyczyść</string>
     <string name="local_data_cleared">Rozmowy i załączniki zostały usunięte.</string>
+    <string name="about_build_footer">Build %1$s · %2$s</string>
     <string name="section_about">O programie</string>
     <string name="about_body">Promptly Mobile to neutralny wobec providerów czat AI na Androida. Rozmowy, wiadomości i załączniki pozostają na tym urządzeniu.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>
@@ -217,6 +218,7 @@
     <string name="account_validation_failed">Weryfikacja nie powiodła się: %1$s</string>
     <string name="account_disconnected">Konto rozłączone.</string>
     <string name="models_refreshed">Modele odświeżone.</string>
+    <string name="models_refreshed_count">Odświeżono %1$d modeli.</string>
     <string name="models_refresh_failed">Nie udało się odświeżyć modeli: %1$s</string>
     <string name="dev_provider_hint">Provider tylko deweloperski. Użyj dowolnego klucza; „invalid” symuluje błąd uwierzytelniania.</string>
 
