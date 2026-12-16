@@ -264,10 +264,14 @@
     <string name="default_chat_model_body">Use this model by default in new chats.</string>
     <string name="default_image_model">Default graphics model</string>
     <string name="default_image_model_body">Use this model by default in new graphics chats.</string>
+    <string name="chat_image_model">Chat graphics model</string>
+    <string name="chat_image_model_body">Use a dedicated graphics model for image generation from text chat. Off: uses the default graphics model.</string>
     <string name="chat_image_tools">Image generation from chat</string>
     <string name="chat_image_tools_body">Allow text models to generate images with the selected graphics model through tool calling.</string>
     <string name="image_intent_llm">Smart image intent routing</string>
     <string name="image_intent_llm_body">Use the active text model to decide whether a graphics prompt edits an existing image or creates a new one. Off: fast local rules.</string>
+    <string name="image_router_model">Graphics intent router model</string>
+    <string name="image_router_model_body">Use a dedicated text model for Smart image intent routing. Off: uses the active chat model.</string>
     <string name="default_model_not_selected">No model selected</string>
     <string name="default_model_select">Select default model</string>
     <string name="default_model_empty">No models available. Connect a provider and refresh models first.</string>

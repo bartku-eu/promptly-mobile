@@ -26,6 +26,12 @@ internal sealed interface ImageToolResolution {
     data class Error(val message: String) : ImageToolResolution
 }
 
+internal data class ImageToolModelOption(
+    val key: String,
+    val displayName: String,
+    val model: ImageModelInfo,
+)
+
 internal object ImageGenerationTool {
     const val NAME = "generate_image"
     const val COST_CONFIRM_THRESHOLD_USD = 0.10
@@ -34,38 +40,78 @@ internal object ImageGenerationTool {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun definition(model: ImageModelInfo): ToolDefinition = ToolDefinition(
-        name = NAME,
-        description = "Generate or edit an image with the configured graphics model. " +
-            "Use when the user asks to create, draw, generate or edit an image. " +
-            "If the user attached an image in the current message, it is passed as a reference. " +
-            "Omit aspect_ratio and resolution when the user did not request specific values.",
-        parameters = listOf(
-            ToolParameter(
-                name = "prompt",
-                description = "Detailed description of the image to generate or how to edit the reference image.",
-                required = true,
-            ),
-            ToolParameter(
-                name = "aspect_ratio",
-                description = "Optional aspect ratio. Defaults to 1:1.",
-                enumValues = model.aspectRatios,
-            ),
-            ToolParameter(
-                name = "resolution",
-                description = "Optional output resolution. Defaults to 1K.",
-                enumValues = model.resolutions,
-            ),
-        ),
-    )
+    fun definition(
+        model: ImageModelInfo,
+        availableModels: List<ImageToolModelOption> = emptyList(),
+        defaultModelKey: String? = null,
+    ): ToolDefinition {
+        val aspects = buildList {
+            addAll(model.aspectRatios)
+            availableModels.forEach { addAll(it.model.aspectRatios) }
+        }.distinct()
+        val resolutions = buildList {
+            addAll(model.resolutions)
+            availableModels.forEach { addAll(it.model.resolutions) }
+        }.distinct()
+        val parameters = buildList {
+            add(
+                ToolParameter(
+                    name = "prompt",
+                    description = "Detailed description of the image to generate or how to edit the reference image.",
+                    required = true,
+                ),
+            )
+            if (availableModels.isNotEmpty()) {
+                val availableText = availableModels.joinToString(", ") { option ->
+                    "${option.key} = ${option.displayName}"
+                }
+                add(
+                    ToolParameter(
+                        name = "model",
+                        description = "Optional graphics model to use. Omit to use the default graphics model" +
+                            (defaultModelKey?.let { " ($it)" } ?: "") +
+                            ". Available models: $availableText",
+                        enumValues = availableModels.map { it.key },
+                    ),
+                )
+            }
+            add(
+                ToolParameter(
+                    name = "aspect_ratio",
+                    description = "Optional aspect ratio. Defaults to 1:1.",
+                    enumValues = aspects,
+                ),
+            )
+            add(
+                ToolParameter(
+                    name = "resolution",
+                    description = "Optional output resolution. Defaults to 1K.",
+                    enumValues = resolutions,
+                ),
+            )
+        }
+        return ToolDefinition(
+            name = NAME,
+            description = "Generate or edit an image with the configured graphics model. " +
+                "Use when the user asks to create, draw, generate or edit an image. " +
+                "If the user attached an image in the current message, it is passed as a reference. " +
+                "If the user asks for a specific graphics model, pass its model key from the available list; " +
+                "otherwise omit the model argument to use the default graphics model. " +
+                "Omit aspect_ratio and resolution when the user did not request specific values.",
+            parameters = parameters,
+        )
+    }
+
+    fun requestedModel(rawArguments: String): String? {
+        val arguments = parseArguments(rawArguments) ?: return null
+        return arguments.stringValue("model")?.trim()?.takeIf { it.isNotBlank() }
+    }
 
     fun resolve(
         model: ImageModelInfo,
         rawArguments: String,
     ): ImageToolResolution {
-        val arguments = runCatching {
-            json.parseToJsonElement(rawArguments).jsonObject
-        }.getOrNull() ?: return ImageToolResolution.Error(
+        val arguments = parseArguments(rawArguments) ?: return ImageToolResolution.Error(
             "Invalid arguments: expected a JSON object.",
         )
         val prompt = arguments.stringValue("prompt")?.trim().orEmpty()
@@ -116,6 +162,9 @@ internal object ImageGenerationTool {
             ),
         )
     }
+
+    private fun parseArguments(rawArguments: String): JsonObject? =
+        runCatching { json.parseToJsonElement(rawArguments).jsonObject }.getOrNull()
 
     private fun JsonObject.stringValue(vararg names: String): String? {
         names.forEach { name ->

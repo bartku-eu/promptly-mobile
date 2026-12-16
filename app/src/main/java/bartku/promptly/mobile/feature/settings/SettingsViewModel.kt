@@ -44,8 +44,14 @@ data class ProviderSettingsState(
     val defaultImageModelEnabled: Boolean = false,
     val defaultImageModel: ModelSelection = ModelSelection(),
     val defaultImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
+    val chatImageModelEnabled: Boolean = false,
+    val chatImageModel: ModelSelection = ModelSelection(),
+    val chatImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val chatImageToolsEnabled: Boolean = true,
     val imageIntentLlmRouterEnabled: Boolean = false,
+    val imageRouterModelEnabled: Boolean = false,
+    val imageRouterModel: ModelSelection = ModelSelection(),
+    val imageRouterModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val notificationsEnabled: Boolean = false,
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
     val notificationPermissionGranted: Boolean = true,
@@ -368,8 +374,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 defaultImageModelEnabled = settings.defaultImageModelEnabled,
                 defaultImageModel = settings.defaultImageModel,
                 defaultImageModelOptions = imageOptions,
+                chatImageModelEnabled = settings.chatImageModelEnabled,
+                chatImageModel = settings.chatImageModel,
+                chatImageModelOptions = imageOptions,
                 chatImageToolsEnabled = settings.chatImageToolsEnabled,
                 imageIntentLlmRouterEnabled = settings.imageIntentLlmRouterEnabled,
+                imageRouterModelEnabled = settings.imageRouterModelEnabled,
+                imageRouterModel = settings.imageRouterModel,
+                imageRouterModelOptions = chatOptions,
                 accounts = accounts.map { account ->
                     AccountUi(
                         id = account.id,
@@ -417,12 +429,28 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepository.setDefaultImageModel(selection) }
     }
 
+    fun setChatImageModelEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setChatImageModelEnabled(enabled) }
+    }
+
+    fun setChatImageModel(selection: ModelSelection) {
+        viewModelScope.launch { settingsRepository.setChatImageModel(selection) }
+    }
+
     fun setChatImageToolsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setChatImageToolsEnabled(enabled) }
     }
 
     fun setImageIntentLlmRouterEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setImageIntentLlmRouterEnabled(enabled) }
+    }
+
+    fun setImageRouterModelEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setImageRouterModelEnabled(enabled) }
+    }
+
+    fun setImageRouterModel(selection: ModelSelection) {
+        viewModelScope.launch { settingsRepository.setImageRouterModel(selection) }
     }
 
     fun setResponseNotificationsEnabled(enabled: Boolean) {

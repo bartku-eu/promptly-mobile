@@ -1487,7 +1487,7 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun settingsAuthorLight() {
         capture("settings-author-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT))
@@ -1495,7 +1495,7 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun settingsAuthorDark() {
         capture("settings-author-dark", ThemeMode.DARK) {
             SettingsScreen(state = settingsState(ThemeMode.DARK))
@@ -1503,7 +1503,7 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun authorComingSoonShowsSnackbar() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
@@ -2465,6 +2465,7 @@ $richCode
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
     fun imageIntentLlmToggleCallsCallback() {
         var enabled: Boolean? = null
         composeRule.setContent {
@@ -2484,6 +2485,29 @@ $richCode
         composeRule
             .onNodeWithText(context.getString(R.string.image_intent_llm))
             .assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
+    fun dedicatedGraphicsModelTogglesCallCallbacks() {
+        var chatImageEnabled: Boolean? = null
+        var routerEnabled: Boolean? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT),
+                    onChatImageModelEnabledChange = { chatImageEnabled = it },
+                    onImageRouterModelEnabledChange = { routerEnabled = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_image_model_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, chatImageEnabled)
+        composeRule.onNodeWithTag("image_router_model_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, routerEnabled)
     }
 
     @Test

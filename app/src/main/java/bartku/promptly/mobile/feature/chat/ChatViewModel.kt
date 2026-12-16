@@ -93,6 +93,7 @@ private data class ResolvedImageTool(
     val selection: ModelSelection,
     val adapter: ImageGenerationAdapter,
     val model: ImageModelInfo,
+    val key: String,
 )
 
 private data class ToolExecutionResult(
@@ -586,32 +587,110 @@ class ChatViewModel @JvmOverloads constructor(
 
     private fun imageToolDefinitions(): List<ToolDefinition> {
         if (!settingsValue.chatImageToolsEnabled) return emptyList()
-        val tool = resolveImageTool() ?: return emptyList()
-        return listOf(ImageGenerationTool.definition(tool.model))
+        val available = (availableImageTools() + listOfNotNull(resolveImageTool()))
+            .distinctBy { it.key }
+        val configuredDefault = resolveImageTool()
+        val schemaModel = configuredDefault ?: available.firstOrNull() ?: return emptyList()
+        val options = available.map { tool ->
+            ImageToolModelOption(
+                key = tool.key,
+                displayName = tool.model.displayName,
+                model = tool.model,
+            )
+        }
+        return listOf(
+            ImageGenerationTool.definition(
+                model = schemaModel.model,
+                availableModels = options,
+                defaultModelKey = configuredDefault?.key?.takeIf { key ->
+                    available.any { it.key == key }
+                },
+            ),
+        )
     }
 
     private fun resolveImageTool(): ResolvedImageTool? {
+        val selection = chatImageSelection() ?: return null
+        return resolveImageToolSelection(selection)
+    }
+
+    private fun chatImageSelection(): ModelSelection? {
+        val chatSelection = settingsValue.chatImageModel
+        if (
+            settingsValue.chatImageModelEnabled &&
+            chatSelection.isSet &&
+            chatSelection.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID &&
+            isImageModel(chatSelection.providerId, chatSelection.modelId)
+        ) {
+            return chatSelection
+        }
         val defaultSelection = settingsValue.defaultImageModel
-        val selection = if (
+        if (
             settingsValue.defaultImageModelEnabled &&
             defaultSelection.isSet &&
+            defaultSelection.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID &&
             isImageModel(defaultSelection.providerId, defaultSelection.modelId)
         ) {
-            defaultSelection
-        } else {
-            settingsValue.activeImageModel.takeIf {
-                it.isSet && isImageModel(it.providerId, it.modelId)
-            } ?: return null
+            return defaultSelection
         }
+        return settingsValue.activeImageModel.takeIf {
+            it.isSet &&
+                it.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID &&
+                isImageModel(it.providerId, it.modelId)
+        }
+    }
+
+    private fun resolveImageToolSelection(selection: ModelSelection): ResolvedImageTool? {
         val providerId = selection.providerId ?: return null
+        val modelId = selection.modelId ?: return null
         val adapter = imageAdapters.firstOrNull { it.providerId == providerId } ?: return null
-        val model = adapter.imageModels().firstOrNull { it.modelId == selection.modelId }
-            ?: return null
+        val model = adapter.imageModels().firstOrNull { it.modelId == modelId } ?: return null
         return ResolvedImageTool(
             selection = selection,
             adapter = adapter,
             model = model,
+            key = "$providerId::$modelId",
         )
+    }
+
+    private fun availableImageTools(): List<ResolvedImageTool> {
+        val preferredSelections = listOfNotNull(
+            settingsValue.chatImageModel.takeIf {
+                settingsValue.chatImageModelEnabled && it.isSet
+            },
+            settingsValue.defaultImageModel.takeIf {
+                settingsValue.defaultImageModelEnabled && it.isSet
+            },
+            settingsValue.activeImageModel.takeIf { it.isSet },
+        )
+        val result = mutableListOf<ResolvedImageTool>()
+        imageAdapters.forEach { adapter ->
+            val providerAccounts = accounts.filter {
+                it.status == AccountStatus.CONNECTED && it.providerId == adapter.providerId
+            }
+            if (providerAccounts.isEmpty()) return@forEach
+            adapter.imageModels().forEach { model ->
+                val preferredAccountId = preferredSelections.firstOrNull { selection ->
+                    selection.providerId == adapter.providerId &&
+                        selection.modelId == model.modelId &&
+                        providerAccounts.any { it.id == selection.accountId }
+                }?.accountId
+                val account = preferredAccountId
+                    ?.let { id -> providerAccounts.firstOrNull { it.id == id } }
+                    ?: providerAccounts.first()
+                result += ResolvedImageTool(
+                    selection = ModelSelection(
+                        providerId = adapter.providerId,
+                        modelId = model.modelId,
+                        accountId = account.id,
+                    ),
+                    adapter = adapter,
+                    model = model,
+                    key = "${adapter.providerId}::${model.modelId}",
+                )
+            }
+        }
+        return result
     }
 
     private suspend fun executeToolCall(
@@ -623,10 +702,28 @@ class ChatViewModel @JvmOverloads constructor(
         if (call.name != ImageGenerationTool.NAME) {
             return ToolExecutionResult("Unknown tool: ${call.name}", isError = true)
         }
-        val tool = resolveImageTool() ?: return ToolExecutionResult(
-            "No graphics model is configured. Ask the user to select a graphics model in Settings.",
-            isError = true,
-        )
+        val defaultTool = resolveImageTool()
+        val available = (availableImageTools() + listOfNotNull(defaultTool))
+            .distinctBy { it.key }
+        val requestedModel = ImageGenerationTool.requestedModel(call.arguments)
+        val tool = if (requestedModel != null) {
+            available.firstOrNull { candidate ->
+                candidate.key.equals(requestedModel, ignoreCase = true) ||
+                    candidate.model.modelId.equals(requestedModel, ignoreCase = true) ||
+                    candidate.model.displayName.equals(requestedModel, ignoreCase = true)
+            } ?: return ToolExecutionResult(
+                "Error: Graphics model '$requestedModel' is not available. Available models: " +
+                    available.joinToString { "${it.key} (${it.model.displayName})" } + ".",
+                isError = true,
+            )
+        } else {
+            defaultTool ?: return ToolExecutionResult(
+                "No default graphics model is configured. Specify a model argument or select a default graphics model in Settings. " +
+                    "Available models: " +
+                    available.joinToString { "${it.key} (${it.model.displayName})" } + ".",
+                isError = true,
+            )
+        }
         val resolved = ImageGenerationTool.resolve(tool.model, call.arguments)
         if (resolved is ImageToolResolution.Error) {
             return ToolExecutionResult("Error: ${resolved.message}", isError = true)
@@ -674,7 +771,10 @@ class ChatViewModel @JvmOverloads constructor(
                     }
                     ToolExecutionResult(
                         content = buildString {
-                            append("Image generated successfully and attached to the assistant message.")
+                            append(
+                                "Image generated successfully with ${tool.model.displayName} " +
+                                    "and attached to the assistant message.",
+                            )
                             request.aspectRatio?.let { append(" Aspect ratio: $it.") }
                             request.resolution?.let { append(" Resolution: $it.") }
                         },
@@ -1505,9 +1605,9 @@ class ChatViewModel @JvmOverloads constructor(
         recentUserMessages: List<String>,
     ): ImageIntentRouter.Decision? {
         if (!settingsValue.imageIntentLlmRouterEnabled) return null
-        val model = activeModel() ?: return null
-        val selection = normalizedSelection()
-        if (!selection.isSet) return null
+        val router = resolveImageRouterModel() ?: return null
+        val selection = router.first
+        val model = router.second
         if (model.support(Capability.TOOLS) == Support.UNSUPPORTED) return null
         val preferredEffort = settingsValue.defaultEffort
         val effort = if (model.support(Capability.REASONING) == Support.UNSUPPORTED) {
@@ -1544,6 +1644,31 @@ class ChatViewModel @JvmOverloads constructor(
         }
         if (failed) return null
         return toolCall?.let { ImageIntentRouter.parse(it.arguments) }
+    }
+
+    private fun resolveImageRouterModel(): Pair<ModelSelection, ModelInfo>? {
+        val overrideSelection = settingsValue.imageRouterModel
+        if (
+            settingsValue.imageRouterModelEnabled &&
+            overrideSelection.isSet &&
+            overrideSelection.providerId != ModelSelection.LEGACY_DEMO_PROVIDER_ID &&
+            !isImageModel(overrideSelection.providerId, overrideSelection.modelId)
+        ) {
+            val providerId = overrideSelection.providerId ?: return null
+            val modelId = overrideSelection.modelId ?: return null
+            val model = cachedModels.firstOrNull {
+                it.providerId == providerId && it.modelId == modelId
+            } ?: ModelInfo(
+                providerId = providerId,
+                modelId = modelId,
+                displayName = modelId,
+            )
+            return overrideSelection to model
+        }
+        val selection = normalizedSelection()
+        if (!selection.isSet) return null
+        val model = activeModel() ?: return null
+        return selection to model
     }
 
     private fun launchImageGeneration(

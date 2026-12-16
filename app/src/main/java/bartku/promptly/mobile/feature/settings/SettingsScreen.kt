@@ -124,12 +124,18 @@ fun SettingsScreen(
     onDefaultImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
     onChatImageToolsEnabledChange: (Boolean) -> Unit = {},
     onImageIntentLlmRouterEnabledChange: (Boolean) -> Unit = {},
+    onChatImageModelEnabledChange: (Boolean) -> Unit = {},
+    onChatImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
+    onImageRouterModelEnabledChange: (Boolean) -> Unit = {},
+    onImageRouterModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
 ) {
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
     var showClearDataDialog by rememberSaveable { mutableStateOf(false) }
     var showDefaultChatPicker by rememberSaveable { mutableStateOf(false) }
     var showDefaultImagePicker by rememberSaveable { mutableStateOf(false) }
+    var showChatImagePicker by rememberSaveable { mutableStateOf(false) }
+    var showImageRouterPicker by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -475,6 +481,70 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
+                                    text = stringResource(R.string.chat_image_model),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.chat_image_model_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = state.chatImageModelEnabled,
+                                onCheckedChange = onChatImageModelEnabledChange,
+                                modifier = Modifier.testTag("chat_image_model_switch"),
+                            )
+                        }
+                        if (state.chatImageModelEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("chat_image_model_select")
+                                    .clickable { showChatImagePicker = true }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedDefaultLabel(
+                                            state.chatImageModelOptions,
+                                            state.chatImageModel,
+                                        ) ?: stringResource(R.string.default_model_not_selected),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    val selected = state.chatImageModelOptions.firstOrNull {
+                                        it.selection == state.chatImageModel
+                                    }
+                                    if (selected != null) {
+                                        Text(
+                                            text = selected.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ExpandMore,
+                                    contentDescription = stringResource(R.string.default_model_select),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
                                     text = stringResource(R.string.chat_image_tools),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -519,6 +589,70 @@ fun SettingsScreen(
                                 onCheckedChange = onImageIntentLlmRouterEnabledChange,
                                 modifier = Modifier.testTag("image_intent_llm_switch"),
                             )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.image_router_model),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.image_router_model_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = state.imageRouterModelEnabled,
+                                onCheckedChange = onImageRouterModelEnabledChange,
+                                modifier = Modifier.testTag("image_router_model_switch"),
+                            )
+                        }
+                        if (state.imageRouterModelEnabled) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("image_router_model_select")
+                                    .clickable { showImageRouterPicker = true }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedDefaultLabel(
+                                            state.imageRouterModelOptions,
+                                            state.imageRouterModel,
+                                        ) ?: stringResource(R.string.default_model_not_selected),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    val selected = state.imageRouterModelOptions.firstOrNull {
+                                        it.selection == state.imageRouterModel
+                                    }
+                                    if (selected != null) {
+                                        Text(
+                                            text = selected.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = Icons.Outlined.ExpandMore,
+                                    contentDescription = stringResource(R.string.default_model_select),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -824,6 +958,30 @@ fun SettingsScreen(
                 showDefaultImagePicker = false
             },
             onDismiss = { showDefaultImagePicker = false },
+        )
+    }
+    if (showChatImagePicker) {
+        DefaultModelPickerDialog(
+            title = stringResource(R.string.chat_image_model),
+            options = state.chatImageModelOptions,
+            selected = state.chatImageModel,
+            onSelect = {
+                onChatImageModelChange(it)
+                showChatImagePicker = false
+            },
+            onDismiss = { showChatImagePicker = false },
+        )
+    }
+    if (showImageRouterPicker) {
+        DefaultModelPickerDialog(
+            title = stringResource(R.string.image_router_model),
+            options = state.imageRouterModelOptions,
+            selected = state.imageRouterModel,
+            onSelect = {
+                onImageRouterModelChange(it)
+                showImageRouterPicker = false
+            },
+            onDismiss = { showImageRouterPicker = false },
         )
     }
 }

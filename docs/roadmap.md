@@ -47,10 +47,11 @@ Implemented and checkpointed:
 - Stage 49 — image generation tool calling from text chat
 - Stage 50 — PDF document generation from chat with conversation images
 - Stage 51 — contextual graphics chat with intent routing and per-chat image settings
+- Stage 52 — dedicated graphics task models and per-request model selection
 
-Phase: **RC**. Candidate Build `261216006` (`versionCode` 128) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216006/`
-and `rc-261216006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216007` (`versionCode` 129) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216007/`
+and `rc-261216007` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -503,6 +504,33 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 52 — Dedicated graphics task models and per-request model selection
+
+Status: **implemented** in Build `261216007`.
+
+- New Settings option **Chat graphics model** (default off): a dedicated
+  graphics model for `generate_image` tool calls from text chat; when off,
+  existing default graphics model / active graphics model fallback remains.
+- New Settings option **Graphics intent router model** (default off): a
+  dedicated text model for Smart image intent routing; when off, the active
+  chat model is used. Missing/unavailable/failing router model falls back to
+  local rules as before.
+- `generate_image` now accepts an optional `model` argument listing all
+  available image models from connected accounts, keyed as
+  `providerId::modelId` with a readable display-name list in the tool
+  description. When supplied, the model is used exactly for that one request
+  (respecting its supported aspect ratios/resolutions, reference support,
+  credentials and cost confirmation); when omitted, the configured default
+  chat graphics model is used.
+- Unknown or unavailable requested models return a tool error listing available
+  models so the text model can retry or explain; no generation is attempted.
+- Default resolution/aspect rules for chat tool calls remain 1:1 and 1K (or
+  the model's 1K pixel equivalent), with requested values validated/mapped per
+  selected graphics model.
+- Covered by tool schema/argument tests, Chat ViewModel tests for dedicated
+  chat model, one-off requested model, unknown model and dedicated router model,
+  settings toggle test and refreshed screenshots.
 
 ## Stage 51 — Contextual graphics chat with intent routing and per-chat image settings
 

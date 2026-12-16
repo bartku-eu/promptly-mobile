@@ -71,8 +71,12 @@ data class AppSettings(
     val defaultChatModel: ModelSelection = ModelSelection(),
     val defaultImageModelEnabled: Boolean = false,
     val defaultImageModel: ModelSelection = ModelSelection(),
+    val chatImageModelEnabled: Boolean = false,
+    val chatImageModel: ModelSelection = ModelSelection(),
     val chatImageToolsEnabled: Boolean = true,
     val imageIntentLlmRouterEnabled: Boolean = false,
+    val imageRouterModelEnabled: Boolean = false,
+    val imageRouterModel: ModelSelection = ModelSelection(),
     val activeModel: ModelSelection = ModelSelection(),
     val activeImageModel: ModelSelection = ModelSelection(),
     val favoriteModelKeys: Set<String> = emptySet(),
@@ -110,8 +114,20 @@ class SettingsRepository(context: Context) {
                     modelId = preferences[DEFAULT_IMAGE_MODEL_KEY],
                     accountId = preferences[DEFAULT_IMAGE_ACCOUNT_KEY],
                 ),
+                chatImageModelEnabled = preferences[CHAT_IMAGE_ENABLED_KEY] ?: false,
+                chatImageModel = ModelSelection(
+                    providerId = preferences[CHAT_IMAGE_PROVIDER_KEY],
+                    modelId = preferences[CHAT_IMAGE_MODEL_KEY],
+                    accountId = preferences[CHAT_IMAGE_ACCOUNT_KEY],
+                ),
                 chatImageToolsEnabled = preferences[CHAT_IMAGE_TOOLS_KEY] ?: true,
                 imageIntentLlmRouterEnabled = preferences[IMAGE_INTENT_LLM_KEY] ?: false,
+                imageRouterModelEnabled = preferences[IMAGE_ROUTER_ENABLED_KEY] ?: false,
+                imageRouterModel = ModelSelection(
+                    providerId = preferences[IMAGE_ROUTER_PROVIDER_KEY],
+                    modelId = preferences[IMAGE_ROUTER_MODEL_KEY],
+                    accountId = preferences[IMAGE_ROUTER_ACCOUNT_KEY],
+                ),
                 activeModel = ModelSelection(
                     providerId = preferences[ACTIVE_PROVIDER_KEY],
                     modelId = preferences[ACTIVE_MODEL_KEY],
@@ -174,12 +190,44 @@ class SettingsRepository(context: Context) {
         }
     }
 
+    suspend fun setChatImageModelEnabled(enabled: Boolean) {
+        dataStore.edit { it[CHAT_IMAGE_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun setChatImageModel(selection: ModelSelection) {
+        dataStore.edit { preferences ->
+            writeSelection(
+                preferences = preferences,
+                selection = selection,
+                providerKey = CHAT_IMAGE_PROVIDER_KEY,
+                modelKey = CHAT_IMAGE_MODEL_KEY,
+                accountKey = CHAT_IMAGE_ACCOUNT_KEY,
+            )
+        }
+    }
+
     suspend fun setChatImageToolsEnabled(enabled: Boolean) {
         dataStore.edit { it[CHAT_IMAGE_TOOLS_KEY] = enabled }
     }
 
     suspend fun setImageIntentLlmRouterEnabled(enabled: Boolean) {
         dataStore.edit { it[IMAGE_INTENT_LLM_KEY] = enabled }
+    }
+
+    suspend fun setImageRouterModelEnabled(enabled: Boolean) {
+        dataStore.edit { it[IMAGE_ROUTER_ENABLED_KEY] = enabled }
+    }
+
+    suspend fun setImageRouterModel(selection: ModelSelection) {
+        dataStore.edit { preferences ->
+            writeSelection(
+                preferences = preferences,
+                selection = selection,
+                providerKey = IMAGE_ROUTER_PROVIDER_KEY,
+                modelKey = IMAGE_ROUTER_MODEL_KEY,
+                accountKey = IMAGE_ROUTER_ACCOUNT_KEY,
+            )
+        }
     }
 
     suspend fun setResponseNotificationsEnabled(enabled: Boolean) {
@@ -264,8 +312,16 @@ class SettingsRepository(context: Context) {
         val DEFAULT_IMAGE_PROVIDER_KEY = stringPreferencesKey("default_image_provider")
         val DEFAULT_IMAGE_MODEL_KEY = stringPreferencesKey("default_image_model")
         val DEFAULT_IMAGE_ACCOUNT_KEY = stringPreferencesKey("default_image_account")
+        val CHAT_IMAGE_ENABLED_KEY = booleanPreferencesKey("chat_image_model_enabled")
+        val CHAT_IMAGE_PROVIDER_KEY = stringPreferencesKey("chat_image_provider")
+        val CHAT_IMAGE_MODEL_KEY = stringPreferencesKey("chat_image_model")
+        val CHAT_IMAGE_ACCOUNT_KEY = stringPreferencesKey("chat_image_account")
         val CHAT_IMAGE_TOOLS_KEY = booleanPreferencesKey("chat_image_tools_enabled")
         val IMAGE_INTENT_LLM_KEY = booleanPreferencesKey("image_intent_llm_router_enabled")
+        val IMAGE_ROUTER_ENABLED_KEY = booleanPreferencesKey("image_router_model_enabled")
+        val IMAGE_ROUTER_PROVIDER_KEY = stringPreferencesKey("image_router_provider")
+        val IMAGE_ROUTER_MODEL_KEY = stringPreferencesKey("image_router_model")
+        val IMAGE_ROUTER_ACCOUNT_KEY = stringPreferencesKey("image_router_account")
         val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")

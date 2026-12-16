@@ -264,10 +264,14 @@
     <string name="default_chat_model_body">Używaj tego modelu domyślnie w nowych rozmowach.</string>
     <string name="default_image_model">Domyślny model grafiki</string>
     <string name="default_image_model_body">Używaj tego modelu domyślnie w nowych rozmowach graficznych.</string>
+    <string name="chat_image_model">Model graficzny dla czatu</string>
+    <string name="chat_image_model_body">Używaj osobnego modelu graficznego do generowania obrazów z czatu tekstowego. Wyłączone: używa domyślnego modelu grafiki.</string>
     <string name="chat_image_tools">Generowanie obrazów z czatu</string>
     <string name="chat_image_tools_body">Pozwala modelom tekstowym generować obrazy wybranym modelem graficznym przez wywoływanie narzędzi.</string>
     <string name="image_intent_llm">Inteligentne rozpoznawanie intencji obrazów</string>
     <string name="image_intent_llm_body">Używa aktywnego modelu tekstowego do decydowania, czy prompt graficzny edytuje istniejący obraz, czy tworzy nowy. Wyłączone: szybkie reguły lokalne.</string>
+    <string name="image_router_model">Model routera intencji grafiki</string>
+    <string name="image_router_model_body">Używaj osobnego modelu tekstowego do inteligentnego rozpoznawania intencji. Wyłączone: używa aktywnego modelu czatu.</string>
     <string name="default_model_not_selected">Nie wybrano modelu</string>
     <string name="default_model_select">Wybierz domyślny model</string>
     <string name="default_model_empty">Brak modeli. Najpierw połącz providera i odśwież modele.</string>

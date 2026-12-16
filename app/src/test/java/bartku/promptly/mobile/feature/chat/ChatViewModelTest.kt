@@ -518,8 +518,8 @@ class ChatViewModelTest {
         private val models: List<ImageModelInfo>,
         private val bytes: ByteArray = byteArrayOf(1, 2, 3),
         private val bytesForRequest: ((ImageGenerationRequest) -> ByteArray)? = null,
+        override val providerId: String = "fake-image",
     ) : ImageGenerationAdapter {
-        override val providerId: String = "fake-image"
         val requests = mutableListOf<ImageGenerationRequest>()
 
         override fun imageModels(): List<ImageModelInfo> = models
@@ -543,6 +543,7 @@ class ChatViewModelTest {
         private val fail: Boolean = false,
     ) : ChatService(ProviderRegistry(emptyList()), { null }) {
         val calls = mutableListOf<Pair<List<ChatMessage>, List<ToolDefinition>>>()
+        val selections = mutableListOf<ModelSelection>()
 
         override fun stream(
             selection: ModelSelection,
@@ -553,6 +554,7 @@ class ChatViewModelTest {
             tools: List<ToolDefinition>,
         ): Flow<ChatStreamEvent> = flow {
             calls += messages to tools
+            selections += selection
             emit(ChatStreamEvent.Started)
             if (fail) {
                 emit(ChatStreamEvent.Failed(ProviderFailure.NoNetwork))
@@ -569,16 +571,56 @@ class ChatViewModelTest {
         }
     }
 
-    private fun fakeAccount() = Account(
-        id = "fake-account",
-        providerId = "fake-image",
-        providerName = "Fake Image",
+    private fun fakeAccount(
+        id: String = "fake-account",
+        providerId: String = "fake-image",
+        providerName: String = "Fake Image",
+    ) = Account(
+        id = id,
+        providerId = providerId,
+        providerName = providerName,
         label = "Fake",
         authMethod = AuthMethod.API_KEY,
         status = AccountStatus.CONNECTED,
         createdAt = 1L,
         lastValidatedAt = 1L,
     )
+
+    private class ImageToolChatService(
+        private val arguments: String,
+    ) : ChatService(ProviderRegistry(emptyList()), { null }) {
+        val calls = mutableListOf<List<ChatMessage>>()
+        var firstTools: List<ToolDefinition> = emptyList()
+        private var round = 0
+
+        override fun stream(
+            selection: ModelSelection,
+            model: ModelInfo,
+            messages: List<ChatMessage>,
+            effort: EffortLevel,
+            webSearch: Boolean,
+            tools: List<ToolDefinition>,
+        ): Flow<ChatStreamEvent> = flow {
+            calls += messages
+            round++
+            if (round == 1) {
+                firstTools = tools
+                emit(ChatStreamEvent.Started)
+                emit(
+                    ChatStreamEvent.ToolCall(
+                        id = "call-1",
+                        name = ImageGenerationTool.NAME,
+                        arguments = arguments,
+                    ),
+                )
+                emit(ChatStreamEvent.Completed)
+            } else {
+                emit(ChatStreamEvent.Started)
+                emit(ChatStreamEvent.TextDelta("Gotowe."))
+                emit(ChatStreamEvent.Completed)
+            }
+        }
+    }
 
     private fun fakeImageSelection() = ModelSelection(
         providerId = "fake-image",
@@ -825,6 +867,192 @@ class ChatViewModelTest {
             assertTrue(imageAdapter.requests.isEmpty())
         } finally {
             clearFakeImageTool(application)
+        }
+    }
+
+    @Test
+    fun chatToolUsesDedicatedChatGraphicsModelWhenEnabled() = runBlocking {
+        val defaultAdapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val chatModel = fakeImageModel().copy(
+            providerId = "fake-two",
+            modelId = "second-image-model",
+            displayName = "Second Image Model",
+        )
+        val chatAdapter = FakeImageAdapter(
+            models = listOf(chatModel),
+            providerId = "fake-two",
+        )
+        val service = ImageToolChatService("""{"prompt":"kot"}""")
+        configureFakeGraphics(application)
+        try {
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setDefaultImageModelEnabled(true)
+            settings.setDefaultImageModel(
+                ModelSelection("fake-image", "fake-image-model", "fake-account"),
+            )
+            settings.setActiveImageModel(
+                ModelSelection("fake-image", "fake-image-model", "fake-account"),
+            )
+            settings.setChatImageModelEnabled(true)
+            settings.setChatImageModel(
+                ModelSelection("fake-two", "second-image-model", "two-account"),
+            )
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(defaultAdapter, chatAdapter),
+                accountsOverride = listOf(
+                    fakeAccount(),
+                    fakeAccount("two-account", "fake-two", "Second Provider"),
+                ),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onDraftChange("Narysuj kota")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertTrue(defaultAdapter.requests.isEmpty())
+            assertEquals(1, chatAdapter.requests.size)
+            assertEquals("kot", chatAdapter.requests.single().prompt)
+            val modelParam = service.firstTools.single().parameters.first { it.name == "model" }
+            assertTrue("fake-two::second-image-model" in modelParam.enumValues)
+            assertTrue("fake-image::fake-image-model" in modelParam.enumValues)
+        } finally {
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setChatImageModelEnabled(false)
+            settings.setChatImageModel(ModelSelection())
+            settings.setDefaultImageModelEnabled(false)
+            settings.setDefaultImageModel(ModelSelection())
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolUsesRequestedGraphicsModelOneOff() = runBlocking {
+        val defaultAdapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val otherModel = fakeImageModel().copy(
+            providerId = "fake-two",
+            modelId = "second-image-model",
+            displayName = "Second Image Model",
+        )
+        val otherAdapter = FakeImageAdapter(
+            models = listOf(otherModel),
+            providerId = "fake-two",
+        )
+        val service = ImageToolChatService(
+            """{"prompt":"kot","model":"fake-two::second-image-model"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setDefaultImageModelEnabled(true)
+            settings.setDefaultImageModel(
+                ModelSelection("fake-image", "fake-image-model", "fake-account"),
+            )
+            settings.setActiveImageModel(
+                ModelSelection("fake-image", "fake-image-model", "fake-account"),
+            )
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(defaultAdapter, otherAdapter),
+                accountsOverride = listOf(
+                    fakeAccount(),
+                    fakeAccount("two-account", "fake-two", "Second Provider"),
+                ),
+            )
+            awaitModel(viewModel)
+            viewModel.onDraftChange("Narysuj kota drugim modelem")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertTrue(defaultAdapter.requests.isEmpty())
+            assertEquals(1, otherAdapter.requests.size)
+            val result = service.calls[1].last()
+                .parts.filterIsInstance<ContentPart.ToolResult>()
+                .single()
+            assertTrue(result.content.contains("Second Image Model"))
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolRejectsUnknownRequestedGraphicsModel() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val service = ImageToolChatService(
+            """{"prompt":"kot","model":"unknown::model"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            viewModel.onDraftChange("Narysuj kota nieznanym modelem")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertTrue(adapter.requests.isEmpty())
+            val result = service.calls[1].last()
+                .parts.filterIsInstance<ContentPart.ToolResult>()
+                .single()
+            assertTrue(result.isError)
+            assertTrue(result.content.contains("not available"))
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun graphicsIntentRouterUsesDedicatedRouterModelWhenEnabled() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val router = RouterChatService("""{"action":"edit"}""")
+        configureFakeGraphics(application)
+        try {
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            val overrideSelection = ModelSelection(
+                providerId = "other-provider",
+                modelId = "router-model",
+                accountId = "router-account",
+            )
+            settings.setImageRouterModelEnabled(true)
+            settings.setImageRouterModel(overrideSelection)
+            settings.setImageIntentLlmRouterEnabled(true)
+            val viewModel = ChatViewModel(
+                application,
+                router,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            awaitCondition { viewModel.state.value.imageIntentLlmEnabled }
+
+            viewModel.onImageDraftChange("zmień kolor na czerwony")
+            viewModel.onGenerateImage()
+            awaitCondition {
+                adapter.requests.size == 2 &&
+                    !viewModel.state.value.isGeneratingImage &&
+                    !viewModel.state.value.isAnalyzingImageIntent
+            }
+
+            assertEquals(1, router.selections.size)
+            assertEquals(overrideSelection, router.selections.single())
+        } finally {
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setImageRouterModelEnabled(false)
+            settings.setImageRouterModel(ModelSelection())
+            settings.setImageIntentLlmRouterEnabled(false)
+            clearFakeGraphics(application)
         }
     }
 

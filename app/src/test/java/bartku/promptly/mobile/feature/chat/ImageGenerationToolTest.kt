@@ -86,6 +86,39 @@ class ImageGenerationToolTest {
     }
 
     @Test
+    fun definitionListsAvailableModelsAndParsesRequestedModel() {
+        val other = kModel.copy(
+            providerId = "openai",
+            modelId = "gpt-image-test",
+            displayName = "GPT Image Test",
+        )
+        val tool = ImageGenerationTool.definition(
+            model = kModel,
+            availableModels = listOf(
+                ImageToolModelOption("gemini::image-model", kModel.displayName, kModel),
+                ImageToolModelOption("openai::gpt-image-test", other.displayName, other),
+            ),
+            defaultModelKey = "gemini::image-model",
+        )
+        val modelParam = tool.parameters.single { it.name == "model" }
+        assertEquals(
+            listOf("gemini::image-model", "openai::gpt-image-test"),
+            modelParam.enumValues,
+        )
+        assertTrue(modelParam.description.contains("GPT Image Test"))
+        assertTrue(modelParam.description.contains("gemini::image-model"))
+        assertEquals(
+            "openai::gpt-image-test",
+            ImageGenerationTool.requestedModel(
+                """{"prompt":"cat","model":"openai::gpt-image-test"}""",
+            ),
+        )
+        assertTrue(
+            ImageGenerationTool.requestedModel("""{"prompt":"cat"}""") == null,
+        )
+    }
+
+    @Test
     fun requiresPromptArgument() {
         val resolution = ImageGenerationTool.resolve(kModel, """{"prompt":"  "}""")
         assertTrue(resolution is ImageToolResolution.Error)
