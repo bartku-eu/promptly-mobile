@@ -42,10 +42,11 @@ Implemented and checkpointed:
 - Stage 34 — four final shortcuts with Edit graphics
 - Stage 35 — Maps-style transparent shortcut glyphs
 - Stage 36 — optical sizing of shortcut glyphs
+- Stage 47 — switching from graphics conversation to text chat
 
-Phase: **RC**. Candidate Build `261216001` (`versionCode` 123) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216001/`
-and `rc-261216001` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216002` (`versionCode` 124) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216002/`
+and `rc-261216002` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -498,6 +499,21 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 47 — Switching from graphics to text chat
+
+Status: **implemented** in Build `261216002`.
+
+- Generated assistant images are no longer sent back as image inputs to text
+  chat models when a graphics conversation continues with Claude, GPT or another
+  text model.
+- Conversation history keeps the turn with a `[Generated image]` placeholder
+  instead of attaching the generated image to an assistant message.
+- `ChatService` removes image parts from assistant messages before the vision
+  capability check and provider request; the vision check applies only to user
+  messages.
+- Provider adapters ignore images in assistant turns, preventing Anthropic from
+  rejecting the request with an invalid image content block.
 
 ## Stage 46 — Conversation history icons
 

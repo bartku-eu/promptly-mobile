@@ -160,6 +160,35 @@ class ChatServiceTest {
     }
 
     @Test
+    fun assistantImagesAreRemovedBeforeVisionCheckAndProviderRequest() = runTest {
+        val history = listOf(
+            ChatMessage(
+                DomainChatRole.ASSISTANT,
+                listOf(
+                    ContentPart.Text("Earlier answer"),
+                    ContentPart.Image(byteArrayOf(1, 2, 3), "image/png"),
+                ),
+            ),
+            ChatMessage.text(DomainChatRole.USER, "Hello"),
+        )
+        val events = service.stream(
+            selection = ModelSelection("recording", "model-1", "account"),
+            model = model(Support.SUPPORTED),
+            messages = history,
+            effort = EffortLevel.MEDIUM,
+        ).toList()
+
+        assertEquals(ChatStreamEvent.Completed, events.single())
+        val sent = adapter.lastRequest?.messages.orEmpty()
+        val assistant = sent.first()
+        assertEquals(DomainChatRole.ASSISTANT, assistant.role)
+        assertEquals(listOf(ContentPart.Text("Earlier answer")), assistant.parts)
+        assertTrue(
+            sent.flatMap { it.parts }.none { it is ContentPart.Image },
+        )
+    }
+
+    @Test
     fun missingCredentialsProduceAuthenticationFailure() = runTest {
         val events = service.stream(
             selection = ModelSelection("recording", "model-1", "missing-account"),

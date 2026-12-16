@@ -7,6 +7,7 @@ import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
 import bartku.promptly.mobile.core.domain.ContentPart
+import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.GeneratedImage
 import bartku.promptly.mobile.core.domain.GeneratedImages
@@ -155,7 +156,11 @@ class OpenCodeAdapter(
                 val text = message.parts
                     .filterIsInstance<ContentPart.Text>()
                     .joinToString("\n") { it.text }
-                val images = message.parts.filterIsInstance<ContentPart.Image>()
+                val images = if (message.role == DomainChatRole.USER) {
+                    message.parts.filterIsInstance<ContentPart.Image>()
+                } else {
+                    emptyList()
+                }
                 if (text.isBlank() && images.isEmpty()) {
                     null
                 } else {

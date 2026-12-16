@@ -300,6 +300,37 @@ data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}
     }
 
     @Test
+    fun assistantImagesAreNotSentAsImageBlocks() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
+            request(
+                messages = listOf(
+                    ChatMessage(
+                        DomainChatRole.ASSISTANT,
+                        listOf(
+                            ContentPart.Text("Generated"),
+                            ContentPart.Image(byteArrayOf(1, 2, 3), "image/png"),
+                        ),
+                    ),
+                    ChatMessage.text(DomainChatRole.USER, "Continue"),
+                ),
+            ),
+            credentials,
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertFalse(body.contains("\"type\":\"image\""))
+        assertTrue(body.contains("Generated"))
+        assertTrue(body.contains("Continue"))
+    }
+
+    @Test
     fun missingKeyIsRejected() = runTest {
         val events = adapter.stream(request(), credentials = null).toList()
         assertEquals(ChatStreamEvent.Failed(ProviderFailure.AuthInvalid), events.single())

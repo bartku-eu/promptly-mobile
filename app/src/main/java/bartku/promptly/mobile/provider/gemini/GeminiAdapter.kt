@@ -154,7 +154,11 @@ class GeminiAdapter(
                 val text = message.parts
                     .filterIsInstance<ContentPart.Text>()
                     .joinToString("\n") { it.text }
-                val images = message.parts.filterIsInstance<ContentPart.Image>()
+                val images = if (message.role == DomainChatRole.USER) {
+                    message.parts.filterIsInstance<ContentPart.Image>()
+                } else {
+                    emptyList()
+                }
                 if (text.isBlank() && images.isEmpty()) {
                     null
                 } else {

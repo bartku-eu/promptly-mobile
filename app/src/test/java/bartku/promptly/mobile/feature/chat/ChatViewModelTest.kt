@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import bartku.promptly.mobile.PromptlyApplication
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.ChatService
+import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
@@ -13,6 +14,9 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.data.conversation.StoredAttachmentInput
+import bartku.promptly.mobile.data.conversation.StoredMessageRole
+import bartku.promptly.mobile.data.conversation.StoredMessageStatus
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.ModelSelection
 import kotlinx.coroutines.Dispatchers
@@ -487,6 +491,89 @@ class ChatViewModelTest {
         assertEquals(
             application.getString(R.string.mock_reply),
             viewModel.state.value.messages.last().text,
+        )
+    }
+
+    @Test
+    fun textModelAfterGraphicsConversationGetsPlaceholderInsteadOfGeneratedImage() = runBlocking {
+        val service = CapturingChatService("OK")
+        val container = (application as PromptlyApplication).container
+        val conversationId = container.conversationRepository.createConversation(
+            title = "Grafika",
+            providerId = "openai",
+            accountId = null,
+            modelId = "gpt-image-2.6-flare",
+        )
+        container.conversationRepository.markImageTurn(conversationId)
+        container.conversationRepository.appendMessage(
+            conversationId = conversationId,
+            role = StoredMessageRole.USER,
+            text = "Narysuj kota",
+            status = StoredMessageStatus.COMPLETE,
+        )
+        val assistant = container.conversationRepository.appendMessage(
+            conversationId = conversationId,
+            role = StoredMessageRole.ASSISTANT,
+            text = "",
+            status = StoredMessageStatus.STREAMING,
+        )
+        container.conversationRepository.completeMessageWithAttachments(
+            conversationId = conversationId,
+            messageId = assistant.id,
+            attachments = listOf(
+                StoredAttachmentInput(
+                    id = "generated-image",
+                    kind = AttachmentKind.IMAGE,
+                    displayName = "generated-1.png",
+                    mimeType = "image/png",
+                    sizeBytes = 3,
+                    imageBytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+        )
+
+        val viewModel = ChatViewModel(application, service)
+        awaitModel(viewModel)
+        withTimeout(10_000) {
+            while (viewModel.state.value.history.none { it.id == conversationId }) {
+                delay(10)
+            }
+        }
+        viewModel.onSelectConversation(conversationId)
+        withTimeout(10_000) {
+            while (viewModel.state.value.messages.size < 2) {
+                delay(10)
+            }
+        }
+        assertEquals(ComposerMode.IMAGE, viewModel.state.value.mode)
+
+        viewModel.onModelSelected(
+            ModelChoice(
+                providerId = "test",
+                modelId = "test-model",
+                accountId = null,
+                displayName = "Test",
+                providerName = "Test",
+                accountLabel = null,
+            ),
+        )
+        assertEquals(ComposerMode.CHAT, viewModel.state.value.mode)
+
+        viewModel.onDraftChange("Co dalej?")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        val sent = service.requests.single()
+        assertTrue(sent.flatMap { it.parts }.none { it is ContentPart.Image })
+        val assistantMessage = sent.first { it.role == DomainChatRole.ASSISTANT }
+        assertEquals(
+            listOf(ContentPart.Text("[Generated image]")),
+            assistantMessage.parts,
+        )
+        assertEquals(
+            listOf("Narysuj kota", "Co dalej?"),
+            sent.filter { it.role == DomainChatRole.USER }
+                .map { message -> message.parts.filterIsInstance<ContentPart.Text>().single().text },
         )
     }
 

@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val MAX_IMAGE_REFERENCES = 4
+private const val GENERATED_IMAGE_HISTORY_NOTE = "[Generated image]"
 
 private enum class RunningKind {
     CHAT,
@@ -284,7 +285,7 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-            .map { it.toDomainMessage() }
+            .mapNotNull { it.toDomainMessage() }
         val fileInstruction = FileReturnInstruction.forRequest(text, pending)
 
         activeConversationId = conversationId
@@ -505,7 +506,7 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-            .map { it.toDomainMessage() }
+            .mapNotNull { it.toDomainMessage() }
         val fileInstruction = current.messages
             .take(index)
             .lastOrNull { it.role == ChatRole.USER }
@@ -1345,10 +1346,29 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-    private fun UiMessage.toDomainMessage(): ChatMessage = ChatMessage(
-        role = if (role == ChatRole.USER) DomainChatRole.USER else DomainChatRole.ASSISTANT,
-        parts = partsFor(text, attachments),
-    )
+    private fun UiMessage.toDomainMessage(): ChatMessage? {
+        val parts = buildList {
+            addAll(
+                partsFor(
+                    text = text,
+                    attachments = attachments.filter { attachment ->
+                        attachment.kind != AttachmentKind.IMAGE || role == ChatRole.USER
+                    },
+                ),
+            )
+            if (
+                role == ChatRole.ASSISTANT &&
+                attachments.any { it.kind == AttachmentKind.IMAGE }
+            ) {
+                add(ContentPart.Text(GENERATED_IMAGE_HISTORY_NOTE))
+            }
+        }
+        if (parts.isEmpty()) return null
+        return ChatMessage(
+            role = if (role == ChatRole.USER) DomainChatRole.USER else DomainChatRole.ASSISTANT,
+            parts = parts,
+        )
+    }
 
     private fun attachmentErrorText(reason: AttachmentFailure): String = when (reason) {
         AttachmentFailure.UnsupportedType -> app.getString(R.string.attachment_error_unsupported)

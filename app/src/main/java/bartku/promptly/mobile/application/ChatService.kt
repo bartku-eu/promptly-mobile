@@ -5,6 +5,7 @@ import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
+import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderCredentials
@@ -49,8 +50,21 @@ open class ChatService(
             return@flow
         }
 
-        val hasImages = messages.any { message ->
-            message.parts.any { it is ContentPart.Image }
+        val sanitizedMessages = messages.mapNotNull { message ->
+            if (message.role == DomainChatRole.ASSISTANT) {
+                val parts = message.parts.filterNot { it is ContentPart.Image }
+                if (parts.isEmpty()) null else message.copy(parts = parts)
+            } else {
+                message
+            }
+        }
+        if (sanitizedMessages.isEmpty()) {
+            emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
+            return@flow
+        }
+        val hasImages = sanitizedMessages.any { message ->
+            message.role == DomainChatRole.USER &&
+                message.parts.any { it is ContentPart.Image }
         }
         if (hasImages && model.support(Capability.VISION) != Support.SUPPORTED) {
             emit(
@@ -77,7 +91,7 @@ open class ChatService(
                 request = ChatRequest(
                     requestId = UUID.randomUUID().toString(),
                     modelId = model.modelId,
-                    messages = messages,
+                    messages = sanitizedMessages,
                     effort = effectiveEffort,
                     providerEffort = effectiveEffort?.let { model.effortValues?.get(it) },
                     maxOutputTokens = model.maxOutputTokens,
