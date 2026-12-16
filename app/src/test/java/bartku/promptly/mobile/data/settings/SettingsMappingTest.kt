@@ -24,5 +24,6 @@ class SettingsMappingTest {
         val settings = AppSettings()
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
         assertEquals(EffortLevel.MEDIUM, settings.defaultEffort)
+        assertEquals(true, settings.chatImageToolsEnabled)
     }
 }

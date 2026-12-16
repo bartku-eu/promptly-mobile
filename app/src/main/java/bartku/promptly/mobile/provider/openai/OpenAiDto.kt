@@ -35,12 +35,29 @@ internal data class OpenAiChatRequest(
     val stream: Boolean = true,
     @SerialName("reasoning_effort") val reasoningEffort: String? = null,
     @SerialName("web_search_options") val webSearchOptions: JsonElement? = null,
+    val tools: List<JsonElement>? = null,
 )
 
 @Serializable
 internal data class OpenAiMessage(
     val role: String,
-    val content: kotlinx.serialization.json.JsonElement,
+    val content: JsonElement? = null,
+    @SerialName("tool_calls") val toolCalls: List<OpenAiToolCall>? = null,
+    @SerialName("tool_call_id") val toolCallId: String? = null,
+)
+
+@Serializable
+internal data class OpenAiToolCall(
+    val id: String? = null,
+    val type: String = "function",
+    val function: OpenAiFunctionCall? = null,
+    val index: Int? = null,
+)
+
+@Serializable
+internal data class OpenAiFunctionCall(
+    val name: String? = null,
+    val arguments: String? = null,
 )
 
 @Serializable
@@ -60,6 +77,7 @@ internal data class OpenAiStreamChoice(
 internal data class OpenAiDelta(
     val content: String? = null,
     @SerialName("reasoning_content") val reasoningContent: String? = null,
+    @SerialName("tool_calls") val toolCalls: List<OpenAiToolCall>? = null,
 )
 
 @Serializable
@@ -83,29 +101,18 @@ internal data class OpenAiImageData(
 @Serializable
 internal data class OpenAiResponsesRequest(
     val model: String,
-    val input: List<OpenAiResponsesInput>,
+    val input: List<JsonElement>,
     val instructions: String? = null,
     val stream: Boolean = true,
     val reasoning: OpenAiResponsesReasoning? = null,
-    val tools: List<OpenAiResponsesTool>? = null,
+    val tools: List<JsonElement>? = null,
     @SerialName("max_output_tokens") val maxOutputTokens: Long? = null,
     val store: Boolean? = false,
 )
 
 @Serializable
-internal data class OpenAiResponsesInput(
-    val role: String,
-    val content: JsonElement,
-)
-
-@Serializable
 internal data class OpenAiResponsesReasoning(
     val effort: String? = null,
-)
-
-@Serializable
-internal data class OpenAiResponsesTool(
-    val type: String = "web_search",
 )
 
 @Serializable
@@ -135,6 +142,10 @@ internal data class OpenAiResponsesUsage(
 internal data class OpenAiResponseOutput(
     val type: String? = null,
     val content: List<OpenAiResponseContent>? = null,
+    val id: String? = null,
+    @SerialName("call_id") val callId: String? = null,
+    val name: String? = null,
+    val arguments: String? = null,
 )
 
 @Serializable

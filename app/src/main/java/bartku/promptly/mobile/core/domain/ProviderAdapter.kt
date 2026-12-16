@@ -20,7 +20,31 @@ sealed interface ContentPart {
         val mimeType: String,
         val displayName: String,
     ) : ContentPart
+    data class ToolCall(
+        val id: String,
+        val name: String,
+        val arguments: String,
+    ) : ContentPart
+    data class ToolResult(
+        val callId: String,
+        val name: String,
+        val content: String,
+        val isError: Boolean = false,
+    ) : ContentPart
 }
+
+data class ToolParameter(
+    val name: String,
+    val description: String,
+    val required: Boolean = false,
+    val enumValues: List<String> = emptyList(),
+)
+
+data class ToolDefinition(
+    val name: String,
+    val description: String,
+    val parameters: List<ToolParameter> = emptyList(),
+)
 
 data class ChatMessage(
     val role: DomainChatRole,
@@ -40,6 +64,7 @@ data class ChatRequest(
     val providerEffort: String? = null,
     val maxOutputTokens: Long? = null,
     val webSearch: Boolean = false,
+    val tools: List<ToolDefinition> = emptyList(),
 )
 
 data class WebSource(
@@ -53,6 +78,11 @@ sealed interface ChatStreamEvent {
     data class ReasoningDelta(val text: String) : ChatStreamEvent
     data class Usage(val inputTokens: Int?, val outputTokens: Int?) : ChatStreamEvent
     data class Sources(val sources: List<WebSource>) : ChatStreamEvent
+    data class ToolCall(
+        val id: String,
+        val name: String,
+        val arguments: String,
+    ) : ChatStreamEvent
     data object Completed : ChatStreamEvent
     data class Failed(val failure: ProviderFailure) : ChatStreamEvent
 }

@@ -2361,6 +2361,98 @@ $richCode
     }
 
     @Test
+    fun chatImageToolsToggleCallsCallback() {
+        var enabled: Boolean? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(
+                        chatImageToolsEnabled = true,
+                    ),
+                    onChatImageToolsEnabledChange = { enabled = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("chat_image_tools_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, enabled)
+        composeRule
+            .onNodeWithText(context.getString(R.string.chat_image_tools))
+            .assertExists()
+    }
+
+    @Test
+    fun imageToolConfirmationLight() {
+        capture("chat-image-tool-confirm-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = conversationState().copy(
+                    pendingImageToolConfirmation = ImageToolConfirmation(
+                        prompt = "A red bicycle at sunset",
+                        modelLabel = "GPT Image 2.5 Flare",
+                        estimatedCostUsd = 0.132,
+                        aspectRatio = "16:9",
+                        resolution = "2K",
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun imageToolConfirmationCallsCallbacks() {
+        var confirmed = false
+        var cancelled = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(
+                        pendingImageToolConfirmation = ImageToolConfirmation(
+                            prompt = "A red bicycle at sunset",
+                            modelLabel = "GPT Image 2.5 Flare",
+                            estimatedCostUsd = 0.132,
+                            aspectRatio = "16:9",
+                            resolution = "2K",
+                        ),
+                    ),
+                    onConfirmImageTool = { confirmed = true },
+                    onCancelImageTool = { cancelled = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.image_generate))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, confirmed)
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.cancel))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, cancelled)
+    }
+
+    @Test
+    fun toolStatusIsShownAboveComposer() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(
+                        toolStatus = "Generating image with GPT Image 2.5 Flare…",
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_status").assertExists()
+    }
+
+    @Test
     fun settingsConnectedLight() {
         capture("settings-connected-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT, connected = true))

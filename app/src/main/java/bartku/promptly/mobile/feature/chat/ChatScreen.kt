@@ -190,8 +190,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val IMAGE_COST_CONFIRM_THRESHOLD = 0.10
-
 @Composable
 fun ChatRoute(
     onOpenSettings: () -> Unit,
@@ -244,6 +242,8 @@ fun ChatRoute(
         onUseImageAsReference = viewModel::onUseImageAsReference,
         onGenerateImage = viewModel::onGenerateImage,
         onStopImage = viewModel::onStopImage,
+        onConfirmImageTool = viewModel::onConfirmImageTool,
+        onCancelImageTool = viewModel::onCancelImageTool,
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
         onRemoveAttachment = viewModel::onRemoveAttachment,
         onOpenSettings = onOpenSettings,
@@ -280,6 +280,8 @@ fun ChatScreen(
     onUseImageAsReference: (UiAttachment) -> Unit = {},
     onGenerateImage: () -> Unit = {},
     onStopImage: () -> Unit = {},
+    onConfirmImageTool: () -> Unit = {},
+    onCancelImageTool: () -> Unit = {},
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
     onRemoveAttachment: (String) -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -527,7 +529,9 @@ fun ChatScreen(
                         },
                         onGenerate = {
                             val cost = state.imageCostUsd
-                            if (cost != null && cost >= IMAGE_COST_CONFIRM_THRESHOLD) {
+                            if (cost != null &&
+                                cost >= ImageGenerationTool.COST_CONFIRM_THRESHOLD_USD
+                            ) {
                                 showImageCostDialog = true
                             } else {
                                 onGenerateImage()
@@ -545,6 +549,7 @@ fun ChatScreen(
                         webSearchEnabled = state.webSearchEnabled,
                         webSearchSupported = state.webSearchSupported,
                         webNotice = webNotice,
+                        toolStatus = state.toolStatus,
                         visionNotice = if (
                             state.visionUnsupported &&
                             state.hasConversationImages
@@ -572,6 +577,33 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    state.pendingImageToolConfirmation?.let { confirmation ->
+        AlertDialog(
+            onDismissRequest = onCancelImageTool,
+            title = { Text(stringResource(R.string.image_tool_cost_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.image_tool_cost_confirm_body,
+                        confirmation.modelLabel,
+                        confirmation.prompt,
+                        String.format(Locale.US, "%.3f", confirmation.estimatedCostUsd),
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirmImageTool) {
+                    Text(stringResource(R.string.image_generate))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelImageTool) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showImageCostDialog) {
@@ -1907,6 +1939,7 @@ private fun Composer(
     webSearchEnabled: Boolean,
     webSearchSupported: Boolean,
     webNotice: String?,
+    toolStatus: String?,
     visionNotice: String?,
     onWebSearchToggle: () -> Unit,
     onDismissWebNotice: () -> Unit,
@@ -1937,6 +1970,27 @@ private fun Composer(
     }
 
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        toolStatus?.let { status ->
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("tool_status"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                ),
+            ) {
+                Text(
+                    text = status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
         visionNotice?.let { notice ->
             Surface(
                 modifier = Modifier

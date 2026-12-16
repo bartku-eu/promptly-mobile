@@ -44,6 +44,7 @@ data class SettingsUiState(
     val defaultImageModelEnabled: Boolean = false,
     val defaultImageModel: ModelSelection = ModelSelection(),
     val defaultImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
+    val chatImageToolsEnabled: Boolean = true,
     val languageTag: String = "",
     val phase: String = "Pre-Alpha",
     val buildId: String = "000000000",

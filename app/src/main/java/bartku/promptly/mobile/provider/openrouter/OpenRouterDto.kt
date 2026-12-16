@@ -65,18 +65,29 @@ internal data class ChatRequestBody(
     val messages: List<ChatMessageBody>,
     val stream: Boolean = true,
     val reasoning: ReasoningBody? = null,
-    val tools: List<OpenRouterTool>? = null,
-)
-
-@Serializable
-internal data class OpenRouterTool(
-    val type: String = "openrouter:web_search",
+    val tools: List<kotlinx.serialization.json.JsonElement>? = null,
 )
 
 @Serializable
 internal data class ChatMessageBody(
     val role: String,
-    val content: kotlinx.serialization.json.JsonElement,
+    val content: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("tool_calls") val toolCalls: List<OpenRouterToolCall>? = null,
+    @SerialName("tool_call_id") val toolCallId: String? = null,
+)
+
+@Serializable
+internal data class OpenRouterToolCall(
+    val id: String? = null,
+    val type: String = "function",
+    val function: OpenRouterFunctionCall? = null,
+    val index: Int? = null,
+)
+
+@Serializable
+internal data class OpenRouterFunctionCall(
+    val name: String? = null,
+    val arguments: String? = null,
 )
 
 @Serializable
@@ -104,6 +115,7 @@ internal data class StreamDelta(
     val content: String? = null,
     val reasoning: String? = null,
     @SerialName("reasoning_content") val reasoningContent: String? = null,
+    @SerialName("tool_calls") val toolCalls: List<OpenRouterToolCall>? = null,
 )
 
 @Serializable

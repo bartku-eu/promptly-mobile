@@ -44,10 +44,11 @@ Implemented and checkpointed:
 - Stage 36 — optical sizing of shortcut glyphs
 - Stage 47 — switching from graphics conversation to text chat
 - Stage 48 — image context across image and text models
+- Stage 49 — image generation tool calling from text chat
 
-Phase: **RC**. Candidate Build `261216003` (`versionCode` 125) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216003/`
-and `rc-261216003` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216004` (`versionCode` 126) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216004/`
+and `rc-261216004` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -500,6 +501,35 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 49 — Image generation tool calling from text chat
+
+Status: **implemented** in Build `261216004`.
+
+- Text models can call a `generate_image` tool when the new **Image generation
+  from chat** setting in Settings is enabled (default on). When off, no image
+  tool is offered and chat behaves as before; Graphics mode is unaffected.
+- Tool arguments: required `prompt`, optional `aspect_ratio` and `resolution`.
+  Defaults are `1:1` and the model's `1K` equivalent (`1024x1024` for models
+  using pixel sizes). Unsupported values return a tool error listing the
+  supported options for the configured graphics model.
+- The tool uses the default graphics model when enabled and configured,
+  otherwise the active graphics model. Attached user images are passed as
+  reference images when the graphics model supports them.
+- Full tool-call loop added for OpenAI Chat Completions and Responses API,
+  Anthropic Messages, Gemini function declarations, OpenRouter and OpenCode,
+  with no artificial limit on image calls per message.
+- Each image generation follows the existing cost policy: automatic below the
+  confirmation threshold, confirmation dialog above it.
+- A subtle status appears while generating the image, and the generated image is
+  attached to the assistant message with the existing gallery/save/edit UI.
+  Sends the tool result back to the model, which finishes the response; the
+  image is also persisted with the message and usable by vision models in
+  following turns.
+- Stopping a response cancels pending confirmation and image generation; the
+  partial message and any already generated images are saved as stopped.
+- Covered by provider adapter, tool-argument, ViewModel loop/confirmation,
+  settings toggle and screenshot tests.
 
 ## Stage 48 — Image context across image and text models
 

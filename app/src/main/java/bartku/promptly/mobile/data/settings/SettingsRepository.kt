@@ -71,6 +71,7 @@ data class AppSettings(
     val defaultChatModel: ModelSelection = ModelSelection(),
     val defaultImageModelEnabled: Boolean = false,
     val defaultImageModel: ModelSelection = ModelSelection(),
+    val chatImageToolsEnabled: Boolean = true,
     val activeModel: ModelSelection = ModelSelection(),
     val activeImageModel: ModelSelection = ModelSelection(),
     val favoriteModelKeys: Set<String> = emptySet(),
@@ -108,6 +109,7 @@ class SettingsRepository(context: Context) {
                     modelId = preferences[DEFAULT_IMAGE_MODEL_KEY],
                     accountId = preferences[DEFAULT_IMAGE_ACCOUNT_KEY],
                 ),
+                chatImageToolsEnabled = preferences[CHAT_IMAGE_TOOLS_KEY] ?: true,
                 activeModel = ModelSelection(
                     providerId = preferences[ACTIVE_PROVIDER_KEY],
                     modelId = preferences[ACTIVE_MODEL_KEY],
@@ -168,6 +170,10 @@ class SettingsRepository(context: Context) {
                 accountKey = DEFAULT_IMAGE_ACCOUNT_KEY,
             )
         }
+    }
+
+    suspend fun setChatImageToolsEnabled(enabled: Boolean) {
+        dataStore.edit { it[CHAT_IMAGE_TOOLS_KEY] = enabled }
     }
 
     suspend fun setResponseNotificationsEnabled(enabled: Boolean) {
@@ -252,6 +258,7 @@ class SettingsRepository(context: Context) {
         val DEFAULT_IMAGE_PROVIDER_KEY = stringPreferencesKey("default_image_provider")
         val DEFAULT_IMAGE_MODEL_KEY = stringPreferencesKey("default_image_model")
         val DEFAULT_IMAGE_ACCOUNT_KEY = stringPreferencesKey("default_image_account")
+        val CHAT_IMAGE_TOOLS_KEY = booleanPreferencesKey("chat_image_tools_enabled")
         val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")

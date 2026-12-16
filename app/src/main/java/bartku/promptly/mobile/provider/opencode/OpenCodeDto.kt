@@ -86,12 +86,29 @@ internal data class OpenCodeChatRequest(
     val messages: List<OpenCodeMessage>,
     val stream: Boolean = true,
     @SerialName("reasoning_effort") val reasoningEffort: String? = null,
+    val tools: List<JsonElement>? = null,
 )
 
 @Serializable
 internal data class OpenCodeMessage(
     val role: String,
-    val content: kotlinx.serialization.json.JsonElement,
+    val content: JsonElement? = null,
+    @SerialName("tool_calls") val toolCalls: List<OpenCodeToolCall>? = null,
+    @SerialName("tool_call_id") val toolCallId: String? = null,
+)
+
+@Serializable
+internal data class OpenCodeToolCall(
+    val id: String? = null,
+    val type: String = "function",
+    val function: OpenCodeFunctionCall? = null,
+    val index: Int? = null,
+)
+
+@Serializable
+internal data class OpenCodeFunctionCall(
+    val name: String? = null,
+    val arguments: String? = null,
 )
 
 @Serializable
@@ -110,6 +127,7 @@ internal data class OpenCodeStreamChoice(
 @Serializable
 internal data class OpenCodeDelta(
     val content: String? = null,
+    @SerialName("tool_calls") val toolCalls: List<OpenCodeToolCall>? = null,
 )
 
 @Serializable

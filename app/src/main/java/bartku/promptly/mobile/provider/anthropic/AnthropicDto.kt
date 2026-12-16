@@ -49,14 +49,7 @@ internal data class AnthropicRequest(
     val stream: Boolean = true,
     val system: String? = null,
     @SerialName("output_config") val outputConfig: AnthropicOutputConfig? = null,
-    val tools: List<AnthropicTool>? = null,
-)
-
-@Serializable
-internal data class AnthropicTool(
-    val type: String = "web_search_20250305",
-    val name: String = "web_search",
-    @SerialName("max_uses") val maxUses: Int = 5,
+    val tools: List<kotlinx.serialization.json.JsonElement>? = null,
 )
 
 @Serializable
@@ -85,10 +78,20 @@ internal data class AnthropicError(
 @Serializable
 internal data class AnthropicStreamEvent(
     val type: String? = null,
+    val index: Int? = null,
     val message: AnthropicMessageStart? = null,
+    @SerialName("content_block") val contentBlock: AnthropicContentBlock? = null,
     val delta: AnthropicDelta? = null,
     val usage: AnthropicUsage? = null,
     val error: AnthropicError? = null,
+)
+
+@Serializable
+internal data class AnthropicContentBlock(
+    val type: String? = null,
+    val id: String? = null,
+    val name: String? = null,
+    val input: kotlinx.serialization.json.JsonElement? = null,
 )
 
 @Serializable
@@ -101,6 +104,7 @@ internal data class AnthropicDelta(
     val type: String? = null,
     val text: String? = null,
     val thinking: String? = null,
+    @SerialName("partial_json") val partialJson: String? = null,
     @SerialName("stop_reason") val stopReason: String? = null,
 )
 

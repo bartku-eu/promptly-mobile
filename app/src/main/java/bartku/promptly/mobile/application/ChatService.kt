@@ -12,6 +12,7 @@ import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolDefinition
 import bartku.promptly.mobile.data.settings.ModelSelection
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +29,7 @@ open class ChatService(
         messages: List<ChatMessage>,
         effort: EffortLevel,
         webSearch: Boolean = false,
+        tools: List<ToolDefinition> = emptyList(),
     ): Flow<ChatStreamEvent> = flow {
         val providerId = selection.providerId
         if (providerId == null) {
@@ -86,6 +88,11 @@ open class ChatService(
         }
 
         val effectiveWebSearch = webSearch && adapter.supportsWebSearch(model)
+        val effectiveTools = if (model.support(Capability.TOOLS) == Support.UNSUPPORTED) {
+            emptyList()
+        } else {
+            tools
+        }
         emitAll(
             adapter.stream(
                 request = ChatRequest(
@@ -96,6 +103,7 @@ open class ChatService(
                     providerEffort = effectiveEffort?.let { model.effortValues?.get(it) },
                     maxOutputTokens = model.maxOutputTokens,
                     webSearch = effectiveWebSearch,
+                    tools = effectiveTools,
                 ),
                 credentials = credentials,
             ),

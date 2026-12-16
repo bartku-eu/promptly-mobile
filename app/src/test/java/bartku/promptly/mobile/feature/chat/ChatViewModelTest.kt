@@ -11,9 +11,17 @@ import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.GeneratedImages
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
+import bartku.promptly.mobile.core.domain.ProviderResult
+import bartku.promptly.mobile.core.domain.ToolDefinition
 import bartku.promptly.mobile.data.conversation.StoredAttachmentInput
 import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
@@ -54,6 +62,7 @@ class ChatViewModelTest {
             messages: List<ChatMessage>,
             effort: EffortLevel,
             webSearch: Boolean,
+            tools: List<ToolDefinition>,
         ): Flow<ChatStreamEvent> = flow {
             attempts++
             if (attempts <= failuresBeforeSuccess) {
@@ -93,6 +102,7 @@ class ChatViewModelTest {
                 messages: List<ChatMessage>,
                 effort: EffortLevel,
                 webSearch: Boolean,
+                tools: List<ToolDefinition>,
             ): Flow<ChatStreamEvent> = flow {
                 emit(ChatStreamEvent.Started)
                 reply.chunked(4).forEach { chunk ->
@@ -242,6 +252,7 @@ class ChatViewModelTest {
                 messages: List<ChatMessage>,
                 effort: EffortLevel,
                 webSearch: Boolean,
+                tools: List<ToolDefinition>,
             ): Flow<ChatStreamEvent> = flow {
                 attempts++
                 emit(ChatStreamEvent.Started)
@@ -265,6 +276,7 @@ class ChatViewModelTest {
     private class CapturingChatService(private val reply: String) :
         ChatService(ProviderRegistry(emptyList()), { null }) {
         val requests = mutableListOf<List<ChatMessage>>()
+        var lastTools: List<ToolDefinition> = emptyList()
 
         override fun stream(
             selection: ModelSelection,
@@ -272,8 +284,10 @@ class ChatViewModelTest {
             messages: List<ChatMessage>,
             effort: EffortLevel,
             webSearch: Boolean,
+            tools: List<ToolDefinition>,
         ): Flow<ChatStreamEvent> = flow {
             requests += messages
+            lastTools = tools
             emit(ChatStreamEvent.Started)
             emit(ChatStreamEvent.TextDelta(reply))
             emit(ChatStreamEvent.Completed)
@@ -366,6 +380,7 @@ class ChatViewModelTest {
                 messages: List<ChatMessage>,
                 effort: EffortLevel,
                 webSearch: Boolean,
+                tools: List<ToolDefinition>,
             ): Flow<ChatStreamEvent> = flow {
                 emit(ChatStreamEvent.Started)
                 emit(ChatStreamEvent.TextDelta("Aktualny wynik"))
@@ -492,6 +507,237 @@ class ChatViewModelTest {
             application.getString(R.string.mock_reply),
             viewModel.state.value.messages.last().text,
         )
+    }
+
+    private class FakeImageAdapter(
+        private val models: List<ImageModelInfo>,
+        private val bytes: ByteArray = byteArrayOf(1, 2, 3),
+    ) : ImageGenerationAdapter {
+        override val providerId: String = "fake-image"
+        val requests = mutableListOf<ImageGenerationRequest>()
+
+        override fun imageModels(): List<ImageModelInfo> = models
+
+        override suspend fun generateImage(
+            request: ImageGenerationRequest,
+            credentials: ProviderCredentials?,
+        ): ProviderResult<GeneratedImages> {
+            requests += request
+            return ProviderResult.Success(
+                GeneratedImages(
+                    images = listOf(GeneratedImage(bytes, "image/png")),
+                ),
+            )
+        }
+    }
+
+    private class ToolLoopChatService : ChatService(ProviderRegistry(emptyList()), { null }) {
+        val calls = mutableListOf<Pair<List<ChatMessage>, List<ToolDefinition>>>()
+        private var round = 0
+
+        override fun stream(
+            selection: ModelSelection,
+            model: ModelInfo,
+            messages: List<ChatMessage>,
+            effort: EffortLevel,
+            webSearch: Boolean,
+            tools: List<ToolDefinition>,
+        ): Flow<ChatStreamEvent> = flow {
+            calls += messages to tools
+            round++
+            emit(ChatStreamEvent.Started)
+            if (round == 1) {
+                emit(ChatStreamEvent.TextDelta("Generuję obraz."))
+                emit(
+                    ChatStreamEvent.ToolCall(
+                        id = "call-1",
+                        name = ImageGenerationTool.NAME,
+                        arguments = """{"prompt":"kot","aspect_ratio":"16:9"}""",
+                    ),
+                )
+            } else {
+                emit(ChatStreamEvent.TextDelta("Gotowe."))
+            }
+            emit(ChatStreamEvent.Completed)
+        }
+    }
+
+    private fun fakeImageModel(costUsd: Double = 0.02) = ImageModelInfo(
+        providerId = "fake-image",
+        modelId = "fake-image-model",
+        displayName = "Fake Image Model",
+        supportsReferenceImages = true,
+        aspectRatios = listOf("1:1", "16:9"),
+        resolutions = listOf("1K", "2K"),
+        qualities = listOf("medium"),
+        costs = mapOf("medium" to costUsd),
+    )
+
+    private suspend fun configureFakeImageTool(application: Application) {
+        val settings = (application as PromptlyApplication).container.settingsRepository
+        settings.setDefaultImageModelEnabled(true)
+        settings.setDefaultImageModel(
+            ModelSelection(
+                providerId = "fake-image",
+                modelId = "fake-image-model",
+                accountId = null,
+            ),
+        )
+        settings.setChatImageToolsEnabled(true)
+    }
+
+    private suspend fun clearFakeImageTool(application: Application) {
+        val settings = (application as PromptlyApplication).container.settingsRepository
+        settings.setDefaultImageModelEnabled(false)
+        settings.setDefaultImageModel(ModelSelection())
+        settings.setChatImageToolsEnabled(true)
+    }
+
+    @Test
+    fun toolCallGeneratesImageAndContinuesTheAnswer() = runBlocking {
+        val service = ToolLoopChatService()
+        val imageAdapter = FakeImageAdapter(listOf(fakeImageModel()))
+        configureFakeImageTool(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(imageAdapter),
+            )
+            awaitModel(viewModel)
+
+            viewModel.onDraftChange("Narysuj kota w 16:9")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertEquals(2, service.calls.size)
+            val firstTools = service.calls[0].second
+            assertEquals(listOf(ImageGenerationTool.NAME), firstTools.map { it.name })
+            assertTrue(firstTools.single().parameters.any { it.name == "aspect_ratio" })
+
+            val request = imageAdapter.requests.single()
+            assertEquals("kot", request.prompt)
+            assertEquals("16:9", request.aspectRatio)
+            assertEquals("1K", request.resolution)
+
+            val secondMessages = service.calls[1].first
+            val assistantCall = secondMessages.last { it.role == DomainChatRole.ASSISTANT }
+            assertTrue(assistantCall.parts.any { it is ContentPart.ToolCall })
+            val toolResult = secondMessages.last()
+                .parts.filterIsInstance<ContentPart.ToolResult>()
+                .single()
+            assertTrue(toolResult.content.contains("Image generated successfully"))
+
+            val state = viewModel.state.value
+            assertFalse(state.isGenerating)
+            val message = state.messages.last()
+            assertEquals("Generuję obraz.\n\nGotowe.", message.text)
+            assertEquals(1, message.attachments.size)
+            assertNull(message.errorText)
+            val conversationId = state.selectedConversationId!!
+            val stored = (application as PromptlyApplication).container
+                .conversationRepository.messages(conversationId)
+            assertEquals(1, stored.last().attachments.size)
+            assertTrue(stored.last().text.contains("Gotowe."))
+        } finally {
+            clearFakeImageTool(application)
+        }
+    }
+
+    @Test
+    fun toolCallAboveCostThresholdWaitsForConfirmation() = runBlocking {
+        val service = ToolLoopChatService()
+        val imageAdapter = FakeImageAdapter(listOf(fakeImageModel(costUsd = 0.50)))
+        configureFakeImageTool(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(imageAdapter),
+            )
+            awaitModel(viewModel)
+
+            viewModel.onDraftChange("Narysuj drogi obraz")
+            viewModel.onSend()
+            withTimeout(10_000) {
+                while (viewModel.state.value.pendingImageToolConfirmation == null) {
+                    delay(10)
+                }
+            }
+            val pending = viewModel.state.value.pendingImageToolConfirmation!!
+            assertEquals("kot", pending.prompt)
+            assertEquals("Fake Image Model", pending.modelLabel)
+            assertTrue(imageAdapter.requests.isEmpty())
+
+            viewModel.onConfirmImageTool()
+            awaitIdle(viewModel)
+
+            assertEquals(1, imageAdapter.requests.size)
+            assertNull(viewModel.state.value.pendingImageToolConfirmation)
+            assertEquals(1, viewModel.state.value.messages.last().attachments.size)
+        } finally {
+            clearFakeImageTool(application)
+        }
+    }
+
+    @Test
+    fun toolCallCancellationSkipsImageGeneration() = runBlocking {
+        val service = ToolLoopChatService()
+        val imageAdapter = FakeImageAdapter(listOf(fakeImageModel(costUsd = 0.50)))
+        configureFakeImageTool(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(imageAdapter),
+            )
+            awaitModel(viewModel)
+
+            viewModel.onDraftChange("Narysuj drogi obraz")
+            viewModel.onSend()
+            withTimeout(10_000) {
+                while (viewModel.state.value.pendingImageToolConfirmation == null) {
+                    delay(10)
+                }
+            }
+            viewModel.onCancelImageTool()
+            awaitIdle(viewModel)
+
+            assertTrue(imageAdapter.requests.isEmpty())
+            val result = service.calls[1].first.last()
+                .parts.filterIsInstance<ContentPart.ToolResult>()
+                .single()
+            assertTrue(result.content.contains("cancelled"))
+            assertTrue(viewModel.state.value.messages.last().attachments.isEmpty())
+        } finally {
+            clearFakeImageTool(application)
+        }
+    }
+
+    @Test
+    fun imageToolIsNotOfferedWhenSettingIsDisabled() = runBlocking {
+        val service = CapturingChatService("OK")
+        val imageAdapter = FakeImageAdapter(listOf(fakeImageModel()))
+        configureFakeImageTool(application)
+        (application as PromptlyApplication).container.settingsRepository
+            .setChatImageToolsEnabled(false)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(imageAdapter),
+            )
+            awaitModel(viewModel)
+
+            viewModel.onDraftChange("Hello")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertTrue(service.lastTools.isEmpty())
+            assertTrue(imageAdapter.requests.isEmpty())
+        } finally {
+            clearFakeImageTool(application)
+        }
     }
 
     @Test

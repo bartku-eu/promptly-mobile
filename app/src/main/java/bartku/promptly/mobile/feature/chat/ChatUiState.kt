@@ -36,6 +36,14 @@ data class ModelChoice(
         get() = FavoriteModels.key(providerId, modelId, accountId, isImage = imageModel != null)
 }
 
+data class ImageToolConfirmation(
+    val prompt: String,
+    val modelLabel: String,
+    val estimatedCostUsd: Double,
+    val aspectRatio: String?,
+    val resolution: String?,
+)
+
 data class UiMessage(
     val id: String,
     val role: ChatRole,
@@ -84,6 +92,8 @@ data class ChatUiState(
     val pendingAttachments: List<UiAttachment> = emptyList(),
     val isPreparingAttachments: Boolean = false,
     val attachmentError: String? = null,
+    val toolStatus: String? = null,
+    val pendingImageToolConfirmation: ImageToolConfirmation? = null,
 ) {
     val hasConversationImages: Boolean
         get() = messages.any { message ->

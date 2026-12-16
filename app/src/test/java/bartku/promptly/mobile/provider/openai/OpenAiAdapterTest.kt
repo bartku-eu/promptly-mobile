@@ -12,6 +12,8 @@ import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolDefinition
+import bartku.promptly.mobile.core.domain.ToolParameter
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -129,6 +131,164 @@ class OpenAiAdapterTest {
         adapter.stream(request(modelId = "gpt-6-luna", webSearch = false), credentials).toList()
 
         assertEquals("/v1/chat/completions", server.takeRequest().path)
+    }
+
+    private val imageTool = ToolDefinition(
+        name = "generate_image",
+        description = "Generate an image",
+        parameters = listOf(
+            ToolParameter("prompt", "Image prompt", required = true),
+        ),
+    )
+
+    @Test
+    fun toolCallIsParsedAndToolDefinitionsAreSent() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"generate_image\",\"arguments\":\"{\\\"prompt\\\":\\\"cat\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                ),
+        )
+
+        val events = adapter.stream(
+            request(modelId = "gpt-4o").copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        val call = events.filterIsInstance<ChatStreamEvent.ToolCall>().single()
+        assertEquals("call_1", call.id)
+        assertEquals("generate_image", call.name)
+        assertEquals("""{"prompt":"cat"}""", call.arguments)
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"tools\""))
+        assertTrue(body.contains("\"generate_image\""))
+        assertTrue(body.contains("\"parameters\""))
+    }
+
+    @Test
+    fun toolHistoryIsSerializedForChatCompletions() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody("data: {\"choices\":[{\"delta\":{\"content\":\"Done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"),
+        )
+
+        adapter.stream(
+            ChatRequest(
+                requestId = "r1",
+                modelId = "gpt-4o",
+                messages = listOf(
+                    ChatMessage.text(DomainChatRole.USER, "Draw a cat"),
+                    ChatMessage(
+                        DomainChatRole.ASSISTANT,
+                        listOf(
+                            ContentPart.ToolCall(
+                                id = "call_1",
+                                name = "generate_image",
+                                arguments = """{"prompt":"cat"}""",
+                            ),
+                        ),
+                    ),
+                    ChatMessage(
+                        DomainChatRole.USER,
+                        listOf(
+                            ContentPart.ToolResult(
+                                callId = "call_1",
+                                name = "generate_image",
+                                content = "Image generated",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            credentials,
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"tool_calls\""))
+        assertTrue(body.contains("\"tool_call_id\":\"call_1\""))
+        assertTrue(body.contains("\"role\":\"tool\""))
+        assertTrue(body.contains("Image generated"))
+    }
+
+    @Test
+    fun responsesApiParsesFunctionCallAndSendsTools() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"function_call\",\"call_id\":\"call_r1\",\"name\":\"generate_image\",\"arguments\":\"{\\\"prompt\\\":\\\"cat\\\"}\"}]}}\n\n",
+                ),
+        )
+
+        val events = adapter.stream(
+            request(modelId = "gpt-6-luna", webSearch = true)
+                .copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        val call = events.filterIsInstance<ChatStreamEvent.ToolCall>().single()
+        assertEquals("call_r1", call.id)
+        assertEquals("generate_image", call.name)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"type\":\"function\""))
+        assertTrue(body.contains("\"generate_image\""))
+        assertTrue(body.contains("\"web_search\""))
+    }
+
+    @Test
+    fun responsesApiSerializesToolHistory() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Done\"}]}]}}\n\n",
+                ),
+        )
+
+        adapter.stream(
+            ChatRequest(
+                requestId = "r1",
+                modelId = "gpt-6-luna",
+                webSearch = true,
+                messages = listOf(
+                    ChatMessage.text(DomainChatRole.USER, "Draw a cat"),
+                    ChatMessage(
+                        DomainChatRole.ASSISTANT,
+                        listOf(
+                            ContentPart.ToolCall(
+                                id = "call_1",
+                                name = "generate_image",
+                                arguments = """{"prompt":"cat"}""",
+                            ),
+                        ),
+                    ),
+                    ChatMessage(
+                        DomainChatRole.USER,
+                        listOf(
+                            ContentPart.ToolResult(
+                                callId = "call_1",
+                                name = "generate_image",
+                                content = "Image generated",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            credentials,
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"type\":\"function_call\""))
+        assertTrue(body.contains("\"type\":\"function_call_output\""))
+        assertTrue(body.contains("\"call_id\":\"call_1\""))
     }
 
     @Test

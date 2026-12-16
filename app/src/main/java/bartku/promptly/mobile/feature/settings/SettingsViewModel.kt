@@ -44,6 +44,7 @@ data class ProviderSettingsState(
     val defaultImageModelEnabled: Boolean = false,
     val defaultImageModel: ModelSelection = ModelSelection(),
     val defaultImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
+    val chatImageToolsEnabled: Boolean = true,
     val notificationsEnabled: Boolean = false,
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
     val notificationPermissionGranted: Boolean = true,
@@ -366,6 +367,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 defaultImageModelEnabled = settings.defaultImageModelEnabled,
                 defaultImageModel = settings.defaultImageModel,
                 defaultImageModelOptions = imageOptions,
+                chatImageToolsEnabled = settings.chatImageToolsEnabled,
                 accounts = accounts.map { account ->
                     AccountUi(
                         id = account.id,
@@ -411,6 +413,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setDefaultImageModel(selection: ModelSelection) {
         viewModelScope.launch { settingsRepository.setDefaultImageModel(selection) }
+    }
+
+    fun setChatImageToolsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setChatImageToolsEnabled(enabled) }
     }
 
     fun setResponseNotificationsEnabled(enabled: Boolean) {

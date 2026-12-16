@@ -3,6 +3,7 @@ package bartku.promptly.mobile.provider.anthropic
 import bartku.promptly.mobile.core.domain.AccountIdentity
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
@@ -17,6 +18,8 @@ import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolCallAccumulator
+import bartku.promptly.mobile.core.domain.toJsonSchema
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -140,34 +143,32 @@ class AnthropicAdapter(
                 .filterIsInstance<ContentPart.Text>()
                 .joinToString("\n") { it.text }
                 .takeIf { it.isNotBlank() }
-            val messages = request.messages.mapNotNull { message ->
-                if (message.role == DomainChatRole.SYSTEM) return@mapNotNull null
-                val text = message.parts
-                    .filterIsInstance<ContentPart.Text>()
-                    .joinToString("\n") { it.text }
-                val images = if (message.role == DomainChatRole.USER) {
-                    message.parts.filterIsInstance<ContentPart.Image>()
-                } else {
-                    emptyList()
-                }
-                if (text.isBlank() && images.isEmpty()) {
-                    null
-                } else {
-                    AnthropicMessage(
-                        role = if (message.role == DomainChatRole.ASSISTANT) {
-                            "assistant"
-                        } else {
-                            "user"
-                        },
-                        content = contentFor(text, images),
-                    )
-                }
-            }
+            val messages = anthropicMessages(request.messages)
             if (messages.isEmpty()) {
                 emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
             }
 
+            val tools = buildList {
+                if (request.webSearch) {
+                    add(
+                        buildJsonObject {
+                            put("type", "web_search_20250305")
+                            put("name", "web_search")
+                            put("max_uses", 5)
+                        },
+                    )
+                }
+                request.tools.forEach { tool ->
+                    add(
+                        buildJsonObject {
+                            put("name", tool.name)
+                            put("description", tool.description)
+                            put("input_schema", tool.toJsonSchema())
+                        },
+                    )
+                }
+            }
             val body = AnthropicRequest(
                 model = request.modelId,
                 maxTokens = requestedMaxTokens(request),
@@ -179,7 +180,7 @@ class AnthropicAdapter(
                         effort = request.providerEffort ?: effort.name.lowercase(),
                     )
                 },
-                tools = if (request.webSearch) listOf(AnthropicTool()) else null,
+                tools = tools.takeIf { it.isNotEmpty() },
             )
             val httpRequest = requestBuilder("messages")
                 .header("Authorization", "Bearer $key")
@@ -195,6 +196,7 @@ class AnthropicAdapter(
             var failed = false
             var sawDone = false
             var sawFinish = false
+            val pendingToolCalls = linkedMapOf<Int, ToolCallAccumulator>()
 
             try {
                 call.execute().use { response ->
@@ -226,6 +228,17 @@ class AnthropicAdapter(
                                     )
                                 }
                             }
+                            "content_block_start" -> {
+                                val block = event.contentBlock
+                                if (block?.type == "tool_use") {
+                                    val index = event.index ?: 0
+                                    pendingToolCalls.getOrPut(index) { ToolCallAccumulator() }
+                                        .update(
+                                            id = block.id,
+                                            name = block.name,
+                                        )
+                                }
+                            }
                             "content_block_delta" -> {
                                 when (event.delta?.type) {
                                     "text_delta" -> event.delta.text
@@ -234,6 +247,17 @@ class AnthropicAdapter(
                                     "thinking_delta" -> event.delta.thinking
                                         ?.takeIf { it.isNotEmpty() }
                                         ?.let { emit(ChatStreamEvent.ReasoningDelta(it)) }
+                                    "input_json_delta" -> {
+                                        val index = event.index ?: 0
+                                        pendingToolCalls.getOrPut(index) { ToolCallAccumulator() }
+                                            .update(argumentsDelta = event.delta.partialJson)
+                                    }
+                                }
+                            }
+                            "content_block_stop" -> {
+                                val index = event.index ?: 0
+                                pendingToolCalls.remove(index)?.toEvent("tool_$index")?.let {
+                                    emit(it)
                                 }
                             }
                             "message_delta" -> {
@@ -265,6 +289,13 @@ class AnthropicAdapter(
                     }
                 }
 
+                if (!failed) {
+                    pendingToolCalls.toSortedMap().forEach { (index, accumulator) ->
+                        accumulator.toEvent("tool_$index")?.let {
+                            emit(it)
+                        }
+                    }
+                }
                 when {
                     failed -> Unit
                     sawDone || sawFinish -> emit(ChatStreamEvent.Completed)
@@ -301,6 +332,84 @@ class AnthropicAdapter(
         (credentials as? ProviderCredentials.ApiKey)?.key
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+
+    private fun anthropicMessages(messages: List<ChatMessage>): List<AnthropicMessage> {
+        val result = mutableListOf<AnthropicMessage>()
+        messages.forEach { message ->
+            if (message.role == DomainChatRole.SYSTEM) return@forEach
+            val text = message.parts
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+            val images = if (message.role == DomainChatRole.USER) {
+                message.parts.filterIsInstance<ContentPart.Image>()
+            } else {
+                emptyList()
+            }
+            val toolCalls = message.parts.filterIsInstance<ContentPart.ToolCall>()
+            val toolResults = message.parts.filterIsInstance<ContentPart.ToolResult>()
+            when {
+                toolResults.isNotEmpty() -> {
+                    result += AnthropicMessage(
+                        role = "user",
+                        content = buildJsonArray {
+                            toolResults.forEach { toolResult ->
+                                add(
+                                    buildJsonObject {
+                                        put("type", "tool_result")
+                                        put("tool_use_id", toolResult.callId)
+                                        if (toolResult.isError) put("is_error", true)
+                                        put("content", toolResult.content)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+                message.role == DomainChatRole.ASSISTANT && toolCalls.isNotEmpty() -> {
+                    result += AnthropicMessage(
+                        role = "assistant",
+                        content = buildJsonArray {
+                            if (text.isNotBlank()) {
+                                add(
+                                    buildJsonObject {
+                                        put("type", "text")
+                                        put("text", text)
+                                    },
+                                )
+                            }
+                            toolCalls.forEach { call ->
+                                add(
+                                    buildJsonObject {
+                                        put("type", "tool_use")
+                                        put("id", call.id)
+                                        put("name", call.name)
+                                        put("input", parseToolInput(call.arguments))
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+                text.isBlank() && images.isEmpty() -> Unit
+                else -> {
+                    result += AnthropicMessage(
+                        role = if (message.role == DomainChatRole.ASSISTANT) {
+                            "assistant"
+                        } else {
+                            "user"
+                        },
+                        content = contentFor(text, images),
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun parseToolInput(raw: String): JsonElement =
+        runCatching { json.parseToJsonElement(raw) }
+            .getOrNull()
+            ?: buildJsonObject { }
 
     private fun contentFor(
         text: String,
@@ -448,7 +557,7 @@ class AnthropicAdapter(
                 } else {
                     Support.UNSUPPORTED
                 },
-                Capability.TOOLS to Support.UNKNOWN,
+                Capability.TOOLS to Support.SUPPORTED,
                 Capability.WEB_SEARCH to Support.SUPPORTED,
             ),
             effortValues = if (effortValues.isEmpty()) null else effortValues,

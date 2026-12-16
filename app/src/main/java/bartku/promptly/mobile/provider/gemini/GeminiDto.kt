@@ -2,6 +2,7 @@ package bartku.promptly.mobile.provider.gemini
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 internal data class GeminiModelsEnvelope(
@@ -43,7 +44,8 @@ internal data class GeminiRequest(
 
 @Serializable
 internal data class GeminiTool(
-    @SerialName("google_search") val googleSearch: GeminiGoogleSearch = GeminiGoogleSearch(),
+    @SerialName("google_search") val googleSearch: GeminiGoogleSearch? = null,
+    @SerialName("functionDeclarations") val functionDeclarations: List<JsonElement>? = null,
 )
 
 @Serializable
@@ -62,6 +64,20 @@ internal data class GeminiPart(
     val text: String? = null,
     val thought: Boolean? = null,
     @SerialName("inlineData") val inlineData: GeminiInlineData? = null,
+    @SerialName("functionCall") val functionCall: GeminiFunctionCall? = null,
+    @SerialName("functionResponse") val functionResponse: GeminiFunctionResponse? = null,
+)
+
+@Serializable
+internal data class GeminiFunctionCall(
+    val name: String,
+    val args: JsonElement? = null,
+)
+
+@Serializable
+internal data class GeminiFunctionResponse(
+    val name: String,
+    val response: JsonElement? = null,
 )
 
 @Serializable

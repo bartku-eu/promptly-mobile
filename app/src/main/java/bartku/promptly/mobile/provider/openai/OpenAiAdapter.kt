@@ -3,6 +3,7 @@ package bartku.promptly.mobile.provider.openai
 import bartku.promptly.mobile.core.domain.AccountIdentity
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
@@ -22,7 +23,9 @@ import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolCallAccumulator
 import bartku.promptly.mobile.core.domain.WebSource
+import bartku.promptly.mobile.core.domain.toJsonSchema
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -39,6 +42,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -154,24 +158,7 @@ class OpenAiAdapter(
                 return@flow
             }
 
-            val messages = request.messages.mapNotNull { message ->
-                val text = message.parts
-                    .filterIsInstance<ContentPart.Text>()
-                    .joinToString("\n") { it.text }
-                val images = if (message.role == DomainChatRole.USER) {
-                    message.parts.filterIsInstance<ContentPart.Image>()
-                } else {
-                    emptyList()
-                }
-                if (text.isBlank() && images.isEmpty()) {
-                    null
-                } else {
-                    OpenAiMessage(
-                        role = message.role.name.lowercase(),
-                        content = contentFor(text, images),
-                    )
-                }
-            }
+            val messages = chatMessages(request.messages)
             if (messages.isEmpty()) {
                 emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
@@ -186,6 +173,20 @@ class OpenAiAdapter(
                 },
                 webSearchOptions = if (request.webSearch) {
                     kotlinx.serialization.json.buildJsonObject { }
+                } else {
+                    null
+                },
+                tools = if (request.tools.isNotEmpty()) {
+                    request.tools.map { tool ->
+                        buildJsonObject {
+                            put("type", "function")
+                            putJsonObject("function") {
+                                put("name", tool.name)
+                                put("description", tool.description)
+                                put("parameters", tool.toJsonSchema())
+                            }
+                        }
+                    }
                 } else {
                     null
                 },
@@ -204,6 +205,7 @@ class OpenAiAdapter(
             var failed = false
             var sawDone = false
             var sawFinish = false
+            val pendingToolCalls = linkedMapOf<Int, ToolCallAccumulator>()
 
             try {
                 call.execute().use { response ->
@@ -242,6 +244,15 @@ class OpenAiAdapter(
                         delta?.reasoningContent?.takeIf { it.isNotEmpty() }?.let {
                             emit(ChatStreamEvent.ReasoningDelta(it))
                         }
+                        delta?.toolCalls?.forEach { toolCall ->
+                            val index = toolCall.index ?: 0
+                            pendingToolCalls.getOrPut(index) { ToolCallAccumulator() }
+                                .update(
+                                    id = toolCall.id,
+                                    name = toolCall.function?.name,
+                                    argumentsDelta = toolCall.function?.arguments,
+                                )
+                        }
                         chunk.usage?.let {
                             emit(
                                 ChatStreamEvent.Usage(
@@ -256,6 +267,13 @@ class OpenAiAdapter(
                     }
                 }
 
+                if (!failed) {
+                    pendingToolCalls.toSortedMap().forEach { (index, accumulator) ->
+                        accumulator.toEvent("call_$index")?.let {
+                            emit(it)
+                        }
+                    }
+                }
                 when {
                     failed -> Unit
                     sawDone || sawFinish -> emit(ChatStreamEvent.Completed)
@@ -298,29 +316,32 @@ class OpenAiAdapter(
             .filterIsInstance<ContentPart.Text>()
             .joinToString("\n") { it.text }
             .takeIf { it.isNotBlank() }
-        val input = request.messages.mapNotNull { message ->
-            if (message.role == bartku.promptly.mobile.core.domain.DomainChatRole.SYSTEM) {
-                return@mapNotNull null
-            }
-            val text = message.parts
-                .filterIsInstance<ContentPart.Text>()
-                .joinToString("\n") { it.text }
-            val images = if (message.role == bartku.promptly.mobile.core.domain.DomainChatRole.USER) {
-                message.parts.filterIsInstance<ContentPart.Image>()
-            } else {
-                emptyList()
-            }
-            if (text.isBlank() && images.isEmpty()) return@mapNotNull null
-            OpenAiResponsesInput(
-                role = message.role.name.lowercase(),
-                content = responsesContent(text, images),
-            )
-        }
+        val input = responsesInput(request.messages)
         if (input.isEmpty()) {
             emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
             return@flow
         }
 
+        val tools = buildList {
+            if (request.webSearch) {
+                add(
+                    buildJsonObject {
+                        put("type", "web_search")
+                    },
+                )
+            }
+            request.tools.forEach { tool ->
+                add(
+                    buildJsonObject {
+                        put("type", "function")
+                        put("name", tool.name)
+                        put("description", tool.description)
+                        put("parameters", tool.toJsonSchema())
+                        put("strict", false)
+                    },
+                )
+            }
+        }
         val body = OpenAiResponsesRequest(
             model = request.modelId,
             input = input,
@@ -331,7 +352,7 @@ class OpenAiAdapter(
                     effort = request.providerEffort ?: effort.name.lowercase(),
                 )
             },
-            tools = if (request.webSearch) listOf(OpenAiResponsesTool()) else null,
+            tools = tools.takeIf { it.isNotEmpty() },
             maxOutputTokens = request.maxOutputTokens,
             store = false,
         )
@@ -402,6 +423,21 @@ class OpenAiAdapter(
                                 ?.flatMap { it.content.orEmpty() }
                                 ?.flatMap { it.annotations.orEmpty() }
                                 ?.forEach(::addAnnotation)
+                            event.response?.output?.forEachIndexed { index, item ->
+                                if (item.type == "function_call" && !item.name.isNullOrBlank()) {
+                                    emit(
+                                        ChatStreamEvent.ToolCall(
+                                            id = item.callId
+                                                ?: item.id
+                                                ?: "call_$index",
+                                            name = item.name,
+                                            arguments = item.arguments
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?: "{}",
+                                        ),
+                                    )
+                                }
+                            }
                         }
                         "response.failed" -> {
                             failed = true
@@ -448,14 +484,132 @@ class OpenAiAdapter(
         }
     }.flowOn(Dispatchers.IO)
 
+    private fun chatMessages(messages: List<ChatMessage>): List<OpenAiMessage> = buildList {
+        messages.forEach { message ->
+            val text = message.parts
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+            val images = if (message.role == DomainChatRole.USER) {
+                message.parts.filterIsInstance<ContentPart.Image>()
+            } else {
+                emptyList()
+            }
+            val toolCalls = message.parts.filterIsInstance<ContentPart.ToolCall>()
+            val toolResults = message.parts.filterIsInstance<ContentPart.ToolResult>()
+            when {
+                toolResults.isNotEmpty() -> toolResults.forEach { result ->
+                    add(
+                        OpenAiMessage(
+                            role = "tool",
+                            content = JsonPrimitive(result.content),
+                            toolCallId = result.callId,
+                        ),
+                    )
+                }
+                message.role == DomainChatRole.ASSISTANT && toolCalls.isNotEmpty() -> {
+                    add(
+                        OpenAiMessage(
+                            role = "assistant",
+                            content = text.takeIf { it.isNotBlank() }?.let(::JsonPrimitive),
+                            toolCalls = toolCalls.map { call ->
+                                OpenAiToolCall(
+                                    id = call.id,
+                                    type = "function",
+                                    function = OpenAiFunctionCall(
+                                        name = call.name,
+                                        arguments = call.arguments,
+                                    ),
+                                )
+                            },
+                        ),
+                    )
+                }
+                text.isNotBlank() || images.isNotEmpty() -> {
+                    add(
+                        OpenAiMessage(
+                            role = message.role.name.lowercase(),
+                            content = contentFor(text, images),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun responsesInput(messages: List<ChatMessage>): List<JsonElement> = buildList {
+        messages.forEach { message ->
+            if (message.role == DomainChatRole.SYSTEM) return@forEach
+            val text = message.parts
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+            val images = if (message.role == DomainChatRole.USER) {
+                message.parts.filterIsInstance<ContentPart.Image>()
+            } else {
+                emptyList()
+            }
+            val toolCalls = message.parts.filterIsInstance<ContentPart.ToolCall>()
+            val toolResults = message.parts.filterIsInstance<ContentPart.ToolResult>()
+            when {
+                toolResults.isNotEmpty() -> toolResults.forEach { result ->
+                    add(
+                        buildJsonObject {
+                            put("type", "function_call_output")
+                            put("call_id", result.callId)
+                            put("output", result.content)
+                        },
+                    )
+                }
+                message.role == DomainChatRole.ASSISTANT && toolCalls.isNotEmpty() -> {
+                    if (text.isNotBlank()) {
+                        add(
+                            buildJsonObject {
+                                put("role", "assistant")
+                                put(
+                                    "content",
+                                    responsesContent(text, emptyList(), assistant = true),
+                                )
+                            },
+                        )
+                    }
+                    toolCalls.forEach { call ->
+                        add(
+                            buildJsonObject {
+                                put("type", "function_call")
+                                put("call_id", call.id)
+                                put("name", call.name)
+                                put("arguments", call.arguments)
+                            },
+                        )
+                    }
+                }
+                text.isNotBlank() || images.isNotEmpty() -> {
+                    add(
+                        buildJsonObject {
+                            put("role", message.role.name.lowercase())
+                            put(
+                                "content",
+                                responsesContent(
+                                    text,
+                                    images,
+                                    assistant = message.role == DomainChatRole.ASSISTANT,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
     private fun responsesContent(
         text: String,
         images: List<ContentPart.Image>,
+        assistant: Boolean = false,
     ): JsonElement = buildJsonArray {
         if (text.isNotBlank()) {
             add(
                 buildJsonObject {
-                    put("type", "input_text")
+                    put("type", if (assistant) "output_text" else "input_text")
                     put("text", text)
                 },
             )
@@ -718,7 +872,7 @@ class OpenAiAdapter(
                 Capability.FILES to Support.UNSUPPORTED,
                 Capability.PDF to Support.UNSUPPORTED,
                 Capability.REASONING to if (reasoning) Support.SUPPORTED else Support.UNSUPPORTED,
-                Capability.TOOLS to Support.UNKNOWN,
+                Capability.TOOLS to Support.SUPPORTED,
                 Capability.WEB_SEARCH to if (webSearch) {
                     Support.SUPPORTED
                 } else {

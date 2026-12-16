@@ -12,6 +12,8 @@ import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolDefinition
+import bartku.promptly.mobile.core.domain.ToolParameter
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -72,6 +74,87 @@ class OpenRouterAdapterTest {
 
         val requestBody = server.takeRequest().body.readUtf8()
         assertTrue(requestBody.contains("openrouter:web_search"))
+    }
+
+    private val imageTool = ToolDefinition(
+        name = "generate_image",
+        description = "Generate an image",
+        parameters = listOf(
+            ToolParameter("prompt", "Image prompt", required = true),
+        ),
+    )
+
+    @Test
+    fun toolCallIsParsedAndToolDefinitionsAreSent() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"generate_image\",\"arguments\":\"{\\\"prompt\\\":\\\"cat\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n" +
+                        "data: [DONE]\n\n",
+                ),
+        )
+
+        val events = adapter.stream(
+            request().copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        val call = events.filterIsInstance<ChatStreamEvent.ToolCall>().single()
+        assertEquals("call_1", call.id)
+        assertEquals("generate_image", call.name)
+        assertEquals("""{"prompt":"cat"}""", call.arguments)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"tools\""))
+        assertTrue(body.contains("\"generate_image\""))
+        assertTrue(body.contains("\"parameters\""))
+    }
+
+    @Test
+    fun toolHistoryIsSerialized() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
+            ChatRequest(
+                requestId = "r1",
+                modelId = "openai/gpt-test",
+                messages = listOf(
+                    ChatMessage.text(DomainChatRole.USER, "Draw a cat"),
+                    ChatMessage(
+                        DomainChatRole.ASSISTANT,
+                        listOf(
+                            ContentPart.ToolCall(
+                                id = "call_1",
+                                name = "generate_image",
+                                arguments = """{"prompt":"cat"}""",
+                            ),
+                        ),
+                    ),
+                    ChatMessage(
+                        DomainChatRole.USER,
+                        listOf(
+                            ContentPart.ToolResult(
+                                callId = "call_1",
+                                name = "generate_image",
+                                content = "Image generated",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            credentials,
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"tool_calls\""))
+        assertTrue(body.contains("\"tool_call_id\":\"call_1\""))
+        assertTrue(body.contains("\"role\":\"tool\""))
     }
 
     @Test

@@ -3,6 +3,7 @@ package bartku.promptly.mobile.provider.opencode
 import bartku.promptly.mobile.core.domain.AccountIdentity
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
@@ -22,6 +23,8 @@ import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolCallAccumulator
+import bartku.promptly.mobile.core.domain.toJsonSchema
 import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -152,29 +155,26 @@ class OpenCodeAdapter(
                 return@flow
             }
 
-            val messages = request.messages.mapNotNull { message ->
-                val text = message.parts
-                    .filterIsInstance<ContentPart.Text>()
-                    .joinToString("\n") { it.text }
-                val images = if (message.role == DomainChatRole.USER) {
-                    message.parts.filterIsInstance<ContentPart.Image>()
-                } else {
-                    emptyList()
-                }
-                if (text.isBlank() && images.isEmpty()) {
-                    null
-                } else {
-                    OpenCodeMessage(
-                        role = message.role.name.lowercase(),
-                        content = contentFor(text, images),
-                    )
-                }
-            }
+            val messages = chatMessages(request.messages)
             if (messages.isEmpty()) {
                 emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
             }
 
+            val tools = if (request.tools.isNotEmpty()) {
+                request.tools.map { tool ->
+                    buildJsonObject {
+                        put("type", "function")
+                        putJsonObject("function") {
+                            put("name", tool.name)
+                            put("description", tool.description)
+                            put("parameters", tool.toJsonSchema())
+                        }
+                    }
+                }
+            } else {
+                null
+            }
             val body = OpenCodeChatRequest(
                 model = request.modelId,
                 messages = messages,
@@ -182,6 +182,7 @@ class OpenCodeAdapter(
                 reasoningEffort = request.effort?.let { effort ->
                     request.providerEffort ?: effort.name.lowercase()
                 },
+                tools = tools,
             )
             val httpRequest = inferenceRequest("openai", "v1", "chat", "completions")
                 .header("Authorization", "Bearer $key")
@@ -197,6 +198,7 @@ class OpenCodeAdapter(
             var failed = false
             var sawDone = false
             var sawFinish = false
+            val pendingToolCalls = linkedMapOf<Int, ToolCallAccumulator>()
 
             try {
                 call.execute().use { response ->
@@ -228,8 +230,18 @@ class OpenCodeAdapter(
                         }
 
                         val choice = chunk.choices?.firstOrNull()
-                        choice?.delta?.content?.takeIf { it.isNotEmpty() }?.let {
+                        val delta = choice?.delta
+                        delta?.content?.takeIf { it.isNotEmpty() }?.let {
                             emit(ChatStreamEvent.TextDelta(it))
+                        }
+                        delta?.toolCalls?.forEach { toolCall ->
+                            val index = toolCall.index ?: 0
+                            pendingToolCalls.getOrPut(index) { ToolCallAccumulator() }
+                                .update(
+                                    id = toolCall.id,
+                                    name = toolCall.function?.name,
+                                    argumentsDelta = toolCall.function?.arguments,
+                                )
                         }
                         chunk.usage?.let {
                             emit(
@@ -245,6 +257,13 @@ class OpenCodeAdapter(
                     }
                 }
 
+                if (!failed) {
+                    pendingToolCalls.toSortedMap().forEach { (index, accumulator) ->
+                        accumulator.toEvent("call_$index")?.let {
+                            emit(it)
+                        }
+                    }
+                }
                 when {
                     failed -> Unit
                     sawDone || sawFinish -> emit(ChatStreamEvent.Completed)
@@ -460,6 +479,58 @@ class OpenCodeAdapter(
         (credentials as? ProviderCredentials.ApiKey)?.key
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+
+    private fun chatMessages(messages: List<ChatMessage>): List<OpenCodeMessage> = buildList {
+        messages.forEach { message ->
+            val text = message.parts
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+            val images = if (message.role == DomainChatRole.USER) {
+                message.parts.filterIsInstance<ContentPart.Image>()
+            } else {
+                emptyList()
+            }
+            val toolCalls = message.parts.filterIsInstance<ContentPart.ToolCall>()
+            val toolResults = message.parts.filterIsInstance<ContentPart.ToolResult>()
+            when {
+                toolResults.isNotEmpty() -> toolResults.forEach { result ->
+                    add(
+                        OpenCodeMessage(
+                            role = "tool",
+                            content = JsonPrimitive(result.content),
+                            toolCallId = result.callId,
+                        ),
+                    )
+                }
+                message.role == DomainChatRole.ASSISTANT && toolCalls.isNotEmpty() -> {
+                    add(
+                        OpenCodeMessage(
+                            role = "assistant",
+                            content = text.takeIf { it.isNotBlank() }?.let(::JsonPrimitive),
+                            toolCalls = toolCalls.map { call ->
+                                OpenCodeToolCall(
+                                    id = call.id,
+                                    type = "function",
+                                    function = OpenCodeFunctionCall(
+                                        name = call.name,
+                                        arguments = call.arguments,
+                                    ),
+                                )
+                            },
+                        ),
+                    )
+                }
+                text.isNotBlank() || images.isNotEmpty() -> {
+                    add(
+                        OpenCodeMessage(
+                            role = message.role.name.lowercase(),
+                            content = contentFor(text, images),
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     private fun contentFor(
         text: String,

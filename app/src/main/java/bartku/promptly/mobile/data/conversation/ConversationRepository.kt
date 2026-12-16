@@ -265,6 +265,9 @@ class ConversationRepository(
         conversationId: String,
         messageId: String,
         attachments: List<StoredAttachmentInput>,
+        text: String = "",
+        status: StoredMessageStatus = StoredMessageStatus.COMPLETE,
+        errorText: String? = null,
     ) {
         val attachmentEntities = prepareAttachmentEntities(
             conversationId = conversationId,
@@ -274,9 +277,9 @@ class ConversationRepository(
         database.withTransaction {
             database.messageDao().update(
                 id = messageId,
-                text = "",
-                status = StoredMessageStatus.COMPLETE.name,
-                errorText = null,
+                text = text,
+                status = status.name,
+                errorText = errorText,
             )
             database.attachmentDao().deleteForMessage(messageId)
             if (attachmentEntities.isNotEmpty()) {

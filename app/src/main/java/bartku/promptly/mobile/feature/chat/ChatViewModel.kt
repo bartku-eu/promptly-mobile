@@ -25,12 +25,14 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.GeneratedImage
 import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
 import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolDefinition
 import bartku.promptly.mobile.core.domain.WebSource
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.conversation.ConversationKind
@@ -51,6 +53,7 @@ import bartku.promptly.mobile.ui.common.labelRes
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,11 +80,30 @@ private data class RunningGeneration(
     val job: Job,
 )
 
+private data class PendingImageConfirmation(
+    val conversationId: String,
+    val confirmation: ImageToolConfirmation,
+    val deferred: CompletableDeferred<Boolean>,
+)
+
+private data class ResolvedImageTool(
+    val selection: ModelSelection,
+    val adapter: ImageGenerationAdapter,
+    val model: ImageModelInfo,
+)
+
+private data class ToolExecutionResult(
+    val content: String,
+    val isError: Boolean = false,
+    val attachments: List<UiAttachment> = emptyList(),
+)
+
 // @JvmOverloads keeps the public (Application) constructor that
 // AndroidViewModelFactory resolves at runtime.
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
     chatServiceOverride: ChatService? = null,
+    imageAdaptersOverride: List<ImageGenerationAdapter>? = null,
 ) : AndroidViewModel(application) {
     private val app = application
     private val container = (application as PromptlyApplication).container
@@ -93,8 +115,8 @@ class ChatViewModel @JvmOverloads constructor(
     private val conversationRepository: ConversationRepository = container.conversationRepository
     private val attachmentProcessor = container.attachmentProcessor
     private val registry: ProviderRegistry = container.providerRegistry
-    private val imageAdapters: List<ImageGenerationAdapter> =
-        registry.all().filterIsInstance<ImageGenerationAdapter>()
+    private val imageAdapters: List<ImageGenerationAdapter> = imageAdaptersOverride
+        ?: registry.all().filterIsInstance<ImageGenerationAdapter>()
     private val failureFormatter = ProviderFailureFormatter(application)
 
     private val _state = MutableStateFlow(ChatUiState())
@@ -104,6 +126,8 @@ class ChatViewModel @JvmOverloads constructor(
     private var cachedModels: List<ModelInfo> = emptyList()
     private var accounts: List<Account> = emptyList()
     private val runningJobs = mutableMapOf<String, RunningGeneration>()
+    private val toolStatusByConversation = mutableMapOf<String, String>()
+    private val pendingImageConfirmations = ArrayDeque<PendingImageConfirmation>()
     private val historyImageCache = ConcurrentHashMap<String, ContentPart.Image>()
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
@@ -377,6 +401,7 @@ class ChatViewModel @JvmOverloads constructor(
                         parts = partsFor(text, pending),
                     ),
                     effort = current.effort,
+                    referenceImages = referenceImagesFrom(pending),
                 )
             } finally {
                 unregisterRunning(conversationId)
@@ -393,74 +418,326 @@ class ChatViewModel @JvmOverloads constructor(
         model: ModelInfo,
         messages: List<ChatMessage>,
         effort: EffortLevel,
+        referenceImages: List<ContentPart.Image> = emptyList(),
     ) {
         var accumulated = ""
+        val attachments = mutableListOf<UiAttachment>()
+        val conversation = messages.toMutableList()
         val sources = mutableListOf<WebSource>()
-        var attempt = 0
+        try {
+            while (true) {
+                var roundText = ""
+                val toolCalls = mutableListOf<ChatStreamEvent.ToolCall>()
+                var completed = false
+                var attempt = 0
 
-        while (true) {
-            var failure: ProviderFailure? = null
-            var completed = false
+                while (true) {
+                    var failure: ProviderFailure? = null
+                    completed = false
+                    roundText = ""
+                    toolCalls.clear()
 
-            chatService.stream(
-                selection = selection,
-                model = model,
-                messages = messages,
-                effort = effort,
-                webSearch = _state.value.webSearchEnabled,
-            ).catch { error ->
-                if (error is CancellationException) throw error
-                failure = ProviderErrorMapper.fromThrowable(error)
-            }.collect { event ->
-                when (event) {
-                    ChatStreamEvent.Started -> Unit
-                    is ChatStreamEvent.TextDelta -> {
-                        accumulated += event.text
-                        updateAssistantUi(conversationId, assistantId, accumulated, streaming = true)
-                        runCatching {
-                            conversationRepository.updateMessage(
-                                conversationId = conversationId,
-                                messageId = assistantId,
-                                text = accumulated,
-                                status = StoredMessageStatus.STREAMING,
-                                errorText = null,
-                            )
+                    chatService.stream(
+                        selection = selection,
+                        model = model,
+                        messages = conversation,
+                        effort = effort,
+                        webSearch = _state.value.webSearchEnabled,
+                        tools = imageToolDefinitions(),
+                    ).catch { error ->
+                        if (error is CancellationException) throw error
+                        failure = ProviderErrorMapper.fromThrowable(error)
+                    }.collect { event ->
+                        when (event) {
+                            ChatStreamEvent.Started -> Unit
+                            is ChatStreamEvent.TextDelta -> {
+                                roundText += event.text
+                                val combined = combineText(accumulated, roundText)
+                                updateAssistantUi(
+                                    conversationId,
+                                    assistantId,
+                                    combined,
+                                    streaming = true,
+                                )
+                                runCatching {
+                                    conversationRepository.updateMessage(
+                                        conversationId = conversationId,
+                                        messageId = assistantId,
+                                        text = combined,
+                                        status = StoredMessageStatus.STREAMING,
+                                        errorText = null,
+                                    )
+                                }
+                            }
+                            is ChatStreamEvent.ReasoningDelta -> Unit
+                            is ChatStreamEvent.Usage -> Unit
+                            is ChatStreamEvent.Sources -> sources += event.sources
+                            is ChatStreamEvent.ToolCall -> toolCalls += event
+                            ChatStreamEvent.Completed -> completed = true
+                            is ChatStreamEvent.Failed -> failure = event.failure
                         }
                     }
-                    is ChatStreamEvent.ReasoningDelta -> Unit
-                    is ChatStreamEvent.Usage -> Unit
-                    is ChatStreamEvent.Sources -> sources += event.sources
-                    ChatStreamEvent.Completed -> completed = true
-                    is ChatStreamEvent.Failed -> failure = event.failure
+
+                    currentCoroutineContext().ensureActive()
+
+                    if (completed) break
+
+                    val providerFailure = failure ?: ProviderFailure.Unknown(null)
+                    if (attempt == 0 && roundText.isEmpty() && providerFailure.isTransient()) {
+                        attempt++
+                        delay(1_200)
+                        continue
+                    }
+
+                    finishWithFailure(
+                        conversationId = conversationId,
+                        assistantId = assistantId,
+                        text = combineText(accumulated, roundText),
+                        failureText = failureFormatter.text(providerFailure),
+                        retryable = providerFailure.isTransient(),
+                        attachments = attachments,
+                    )
+                    return
                 }
+
+                accumulated = combineText(accumulated, roundText)
+                if (toolCalls.isEmpty()) {
+                    finishStreaming(
+                        conversationId = conversationId,
+                        assistantId = assistantId,
+                        text = appendSources(accumulated, sources),
+                        attachments = attachments,
+                    )
+                    return
+                }
+
+                val assistantParts = buildList {
+                    if (roundText.isNotBlank()) add(ContentPart.Text(roundText))
+                    toolCalls.forEach { call ->
+                        add(ContentPart.ToolCall(call.id, call.name, call.arguments))
+                    }
+                }
+                conversation += ChatMessage(DomainChatRole.ASSISTANT, assistantParts)
+
+                val resultParts = mutableListOf<ContentPart>()
+                toolCalls.forEach { call ->
+                    val result = executeToolCall(
+                        call = call,
+                        conversationId = conversationId,
+                        referenceImages = referenceImages,
+                        attachmentOffset = attachments.size,
+                    )
+                    resultParts += ContentPart.ToolResult(
+                        callId = call.id,
+                        name = call.name,
+                        content = result.content,
+                        isError = result.isError,
+                    )
+                    if (result.attachments.isNotEmpty()) {
+                        attachments += result.attachments
+                        updateMessageUi(conversationId, assistantId) { message ->
+                            message.copy(attachments = message.attachments + result.attachments)
+                        }
+                    }
+                }
+                conversation += ChatMessage(DomainChatRole.USER, resultParts)
             }
+        } finally {
+            setToolStatus(conversationId, null)
+        }
+    }
 
-            currentCoroutineContext().ensureActive()
+    private fun combineText(base: String, addition: String): String = when {
+        addition.isEmpty() -> base
+        base.isEmpty() -> addition
+        base.endsWith("\n") -> base + addition
+        else -> "$base\n\n$addition"
+    }
 
-            if (completed) {
-                finishStreaming(
-                    conversationId = conversationId,
-                    assistantId = assistantId,
-                    text = appendSources(accumulated, sources),
+    private fun referenceImagesFrom(attachments: List<UiAttachment>): List<ContentPart.Image> =
+        attachments.filter { it.kind == AttachmentKind.IMAGE }.mapNotNull { attachment ->
+            attachment.imageBytes?.let { bytes ->
+                ContentPart.Image(
+                    bytes = bytes,
+                    mimeType = attachment.mimeType,
+                    displayName = attachment.displayName,
                 )
-                return
             }
+        }
 
-            val providerFailure = failure ?: ProviderFailure.Unknown(null)
-            if (attempt == 0 && accumulated.isEmpty() && providerFailure.isTransient()) {
-                attempt++
-                delay(1_200)
-                continue
-            }
+    private fun imageToolDefinitions(): List<ToolDefinition> {
+        if (!settingsValue.chatImageToolsEnabled) return emptyList()
+        val tool = resolveImageTool() ?: return emptyList()
+        return listOf(ImageGenerationTool.definition(tool.model))
+    }
 
-            finishWithFailure(
-                conversationId = conversationId,
-                assistantId = assistantId,
-                text = accumulated,
-                failureText = failureFormatter.text(providerFailure),
-                retryable = providerFailure.isTransient(),
+    private fun resolveImageTool(): ResolvedImageTool? {
+        val defaultSelection = settingsValue.defaultImageModel
+        val selection = if (
+            settingsValue.defaultImageModelEnabled &&
+            defaultSelection.isSet &&
+            isImageModel(defaultSelection.providerId, defaultSelection.modelId)
+        ) {
+            defaultSelection
+        } else {
+            settingsValue.activeImageModel.takeIf {
+                it.isSet && isImageModel(it.providerId, it.modelId)
+            } ?: return null
+        }
+        val providerId = selection.providerId ?: return null
+        val adapter = imageAdapters.firstOrNull { it.providerId == providerId } ?: return null
+        val model = adapter.imageModels().firstOrNull { it.modelId == selection.modelId }
+            ?: return null
+        return ResolvedImageTool(
+            selection = selection,
+            adapter = adapter,
+            model = model,
+        )
+    }
+
+    private suspend fun executeToolCall(
+        call: ChatStreamEvent.ToolCall,
+        conversationId: String,
+        referenceImages: List<ContentPart.Image>,
+        attachmentOffset: Int,
+    ): ToolExecutionResult {
+        if (call.name != ImageGenerationTool.NAME) {
+            return ToolExecutionResult("Unknown tool: ${call.name}", isError = true)
+        }
+        val tool = resolveImageTool() ?: return ToolExecutionResult(
+            "No graphics model is configured. Ask the user to select a graphics model in Settings.",
+            isError = true,
+        )
+        val resolved = ImageGenerationTool.resolve(tool.model, call.arguments)
+        if (resolved is ImageToolResolution.Error) {
+            return ToolExecutionResult("Error: ${resolved.message}", isError = true)
+        }
+        val request = (resolved as ImageToolResolution.Ready).request
+        if (referenceImages.isNotEmpty() && !tool.model.supportsReferenceImages) {
+            return ToolExecutionResult(
+                "Error: ${tool.model.displayName} does not support reference images.",
+                isError = true,
             )
-            return
+        }
+        if (!confirmImageToolIfNeeded(conversationId, request, tool.model)) {
+            return ToolExecutionResult(
+                "Image generation was cancelled by the user. Do not retry unless the user asks again.",
+            )
+        }
+        setToolStatus(
+            conversationId,
+            app.getString(R.string.tool_generating_image, tool.model.displayName),
+        )
+        return try {
+            val result = tool.adapter.generateImage(
+                request = ImageGenerationRequest(
+                    requestId = UUID.randomUUID().toString(),
+                    modelId = tool.model.modelId,
+                    prompt = request.prompt,
+                    count = 1,
+                    aspectRatio = request.aspectRatio,
+                    resolution = request.resolution,
+                    size = request.size,
+                    quality = request.quality,
+                    referenceImages = referenceImages
+                        .takeIf { tool.model.supportsReferenceImages }
+                        .orEmpty(),
+                ),
+                credentials = tool.selection.accountId?.let {
+                    accountRepository.credentialsFor(it)
+                },
+            )
+            currentCoroutineContext().ensureActive()
+            when (result) {
+                is ProviderResult.Success -> {
+                    val generatedAttachments = result.value.images.mapIndexed { index, image ->
+                        image.toUiAttachment(attachmentOffset + index)
+                    }
+                    ToolExecutionResult(
+                        content = buildString {
+                            append("Image generated successfully and attached to the assistant message.")
+                            request.aspectRatio?.let { append(" Aspect ratio: $it.") }
+                            request.resolution?.let { append(" Resolution: $it.") }
+                        },
+                        attachments = generatedAttachments,
+                    )
+                }
+
+                is ProviderResult.Failure -> ToolExecutionResult(
+                    "Image generation failed: ${failureFormatter.text(result.failure)}",
+                    isError = true,
+                )
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            ToolExecutionResult(
+                "Image generation failed: ${app.getString(R.string.error_unknown)}",
+                isError = true,
+            )
+        } finally {
+            setToolStatus(conversationId, null)
+        }
+    }
+
+    private suspend fun confirmImageToolIfNeeded(
+        conversationId: String,
+        request: ImageToolRequest,
+        model: ImageModelInfo,
+    ): Boolean {
+        val cost = request.estimatedCostUsd
+        if (cost == null || cost < ImageGenerationTool.COST_CONFIRM_THRESHOLD_USD) {
+            return true
+        }
+        val pending = PendingImageConfirmation(
+            conversationId = conversationId,
+            confirmation = ImageToolConfirmation(
+                prompt = request.prompt,
+                modelLabel = model.displayName,
+                estimatedCostUsd = cost,
+                aspectRatio = request.aspectRatio,
+                resolution = request.resolution,
+            ),
+            deferred = CompletableDeferred(),
+        )
+        pendingImageConfirmations.addLast(pending)
+        publishPendingImageConfirmation()
+        return try {
+            pending.deferred.await()
+        } finally {
+            if (pendingImageConfirmations.remove(pending)) {
+                publishPendingImageConfirmation()
+            }
+        }
+    }
+
+    fun onConfirmImageTool() {
+        resolvePendingImageTool(approved = true)
+    }
+
+    fun onCancelImageTool() {
+        resolvePendingImageTool(approved = false)
+    }
+
+    private fun resolvePendingImageTool(approved: Boolean) {
+        val pending = pendingImageConfirmations.removeFirstOrNull() ?: return
+        pending.deferred.complete(approved)
+        publishPendingImageConfirmation()
+    }
+
+    private fun publishPendingImageConfirmation() {
+        val front = pendingImageConfirmations.firstOrNull()?.confirmation
+        _state.update { it.copy(pendingImageToolConfirmation = front) }
+    }
+
+    private fun setToolStatus(conversationId: String, status: String?) {
+        if (status == null) {
+            toolStatusByConversation.remove(conversationId)
+        } else {
+            toolStatusByConversation[conversationId] = status
+        }
+        if (activeConversationId == conversationId) {
+            _state.update { it.copy(toolStatus = status) }
         }
     }
 
@@ -510,9 +787,10 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-        val fileInstruction = current.messages
+        val retryUserMessage = current.messages
             .take(index)
             .lastOrNull { it.role == ChatRole.USER }
+        val fileInstruction = retryUserMessage
             ?.let { FileReturnInstruction.forRequest(it.text, it.attachments) }
 
         activeAssistantId = messageId
@@ -562,6 +840,7 @@ class ChatViewModel @JvmOverloads constructor(
                         },
                     ) + priorMessages,
                     effort = current.effort,
+                    referenceImages = referenceImagesFrom(retryUserMessage?.attachments.orEmpty()),
                 )
             } finally {
                 unregisterRunning(conversationId)
@@ -582,9 +861,16 @@ class ChatViewModel @JvmOverloads constructor(
 
     private fun stopChat(conversationId: String) {
         val streaming = _state.value.messages.lastOrNull { it.isStreaming } ?: return
+        val removedConfirmations = pendingImageConfirmations.filter {
+            it.conversationId == conversationId
+        }
+        pendingImageConfirmations.removeAll { it.conversationId == conversationId }
+        removedConfirmations.forEach { it.deferred.complete(false) }
+        publishPendingImageConfirmation()
         runningJobs[conversationId]?.job?.cancel()
         unregisterRunning(conversationId)
         activeAssistantId = null
+        setToolStatus(conversationId, null)
         _state.update { state ->
             state.copy(
                 messages = state.messages.map { message ->
@@ -598,9 +884,10 @@ class ChatViewModel @JvmOverloads constructor(
         }
         viewModelScope.launch {
             runCatching {
-                conversationRepository.updateMessage(
+                conversationRepository.completeMessageWithAttachments(
                     conversationId = conversationId,
                     messageId = streaming.id,
+                    attachments = streaming.attachments.map { it.toStoredInput() },
                     text = streaming.text,
                     status = StoredMessageStatus.STOPPED,
                     errorText = null,
@@ -641,6 +928,7 @@ class ChatViewModel @JvmOverloads constructor(
                 imageError = null,
                 modelNotice = null,
                 effortNotice = null,
+                toolStatus = null,
             )
         }
         webSearchTouched = false
@@ -722,6 +1010,7 @@ class ChatViewModel @JvmOverloads constructor(
             it.copy(
                 selectedConversationId = conversationId,
                 webSearchEnabled = webSearchEnabled,
+                toolStatus = toolStatusByConversation[conversationId],
                 messages = emptyList(),
                 draft = "",
                 isGenerating = runningKind == RunningKind.CHAT,
@@ -767,6 +1056,13 @@ class ChatViewModel @JvmOverloads constructor(
         if (runningJobs.containsKey(conversationId)) {
             unregisterRunning(conversationId)
         }
+        val removedConfirmations = pendingImageConfirmations.filter {
+            it.conversationId == conversationId
+        }
+        pendingImageConfirmations.removeAll { it.conversationId == conversationId }
+        removedConfirmations.forEach { it.deferred.complete(false) }
+        publishPendingImageConfirmation()
+        toolStatusByConversation.remove(conversationId)
         if (activeConversationId == conversationId) {
             loadJob?.cancel()
             loadJob = null
@@ -783,6 +1079,7 @@ class ChatViewModel @JvmOverloads constructor(
                     imageDraft = "",
                     imageReferences = emptyList(),
                     imageError = null,
+                    toolStatus = null,
                 )
             }
             publishGenerationState()
@@ -801,6 +1098,8 @@ class ChatViewModel @JvmOverloads constructor(
     private fun resetActiveChat() {
         runningJobs.values.forEach { it.job.cancel() }
         runningJobs.clear()
+        toolStatusByConversation.clear()
+        pendingImageConfirmations.clear()
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
@@ -820,6 +1119,8 @@ class ChatViewModel @JvmOverloads constructor(
                 imageDraft = "",
                 imageReferences = emptyList(),
                 imageError = null,
+                toolStatus = null,
+                pendingImageToolConfirmation = null,
             )
         }
     }
@@ -957,7 +1258,7 @@ class ChatViewModel @JvmOverloads constructor(
             return
         }
         val imageModel = choice.imageModel ?: return
-        val adapter = registry.find(choice.providerId) as? ImageGenerationAdapter ?: run {
+        val adapter = imageAdapters.firstOrNull { it.providerId == choice.providerId } ?: run {
             _state.update { it.copy(imageError = app.getString(R.string.image_model_required)) }
             return
         }
@@ -1210,8 +1511,12 @@ class ChatViewModel @JvmOverloads constructor(
         conversationId: String,
         assistantId: String,
         text: String,
+        attachments: List<UiAttachment> = emptyList(),
     ) {
-        if (text.isNotBlank() && !appVisibility.isInForeground) {
+        val notificationText = text.ifBlank {
+            if (attachments.isNotEmpty()) app.getString(R.string.image_ready) else ""
+        }
+        if (notificationText.isNotBlank() && !appVisibility.isInForeground) {
             val title = _state.value.history
                 .firstOrNull { it.id == conversationId }
                 ?.title
@@ -1219,15 +1524,16 @@ class ChatViewModel @JvmOverloads constructor(
             container.responseNotifier.notifyReady(
                 conversationId = conversationId,
                 conversationTitle = title,
-                responseText = text,
+                responseText = notificationText,
                 enabled = settingsValue.responseNotificationsEnabled,
                 mode = settingsValue.notificationContentMode,
             )
         }
         runCatching {
-            conversationRepository.updateMessage(
+            conversationRepository.completeMessageWithAttachments(
                 conversationId = conversationId,
                 messageId = assistantId,
+                attachments = attachments.map { it.toStoredInput() },
                 text = text,
                 status = StoredMessageStatus.COMPLETE,
                 errorText = null,
@@ -1236,8 +1542,15 @@ class ChatViewModel @JvmOverloads constructor(
         if (activeConversationId == conversationId) {
             activeAssistantId = null
         }
+        setToolStatus(conversationId, null)
         updateMessageUi(conversationId, assistantId) { message ->
-            message.copy(text = text, isStreaming = false)
+            message.copy(
+                text = text,
+                attachments = if (attachments.isNotEmpty()) attachments else message.attachments,
+                isStreaming = false,
+                errorText = null,
+                canRetry = false,
+            )
         }
         unregisterRunning(conversationId)
     }
@@ -1248,11 +1561,13 @@ class ChatViewModel @JvmOverloads constructor(
         text: String,
         failureText: String,
         retryable: Boolean = false,
+        attachments: List<UiAttachment> = emptyList(),
     ) {
         runCatching {
-            conversationRepository.updateMessage(
+            conversationRepository.completeMessageWithAttachments(
                 conversationId = conversationId,
                 messageId = assistantId,
+                attachments = attachments.map { it.toStoredInput() },
                 text = text,
                 status = StoredMessageStatus.ERROR,
                 errorText = failureText,
@@ -1261,9 +1576,11 @@ class ChatViewModel @JvmOverloads constructor(
         if (activeConversationId == conversationId) {
             activeAssistantId = null
         }
+        setToolStatus(conversationId, null)
         updateMessageUi(conversationId, assistantId) { message ->
             message.copy(
                 text = text,
+                attachments = if (attachments.isNotEmpty()) attachments else message.attachments,
                 isStreaming = false,
                 isStopped = false,
                 errorText = failureText,

@@ -3,6 +3,7 @@ package bartku.promptly.mobile.provider.gemini
 import bartku.promptly.mobile.core.domain.AccountIdentity
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatRequest
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentModality
@@ -23,8 +24,10 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.core.domain.WebSource
+import bartku.promptly.mobile.core.domain.toJsonSchema
 import java.io.IOException
 import java.util.Base64
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -149,30 +152,30 @@ class GeminiAdapter(
                 .filterIsInstance<ContentPart.Text>()
                 .joinToString("\n") { it.text }
                 .takeIf { it.isNotBlank() }
-            val contents = request.messages.mapNotNull { message ->
-                if (message.role == DomainChatRole.SYSTEM) return@mapNotNull null
-                val text = message.parts
-                    .filterIsInstance<ContentPart.Text>()
-                    .joinToString("\n") { it.text }
-                val images = if (message.role == DomainChatRole.USER) {
-                    message.parts.filterIsInstance<ContentPart.Image>()
-                } else {
-                    emptyList()
-                }
-                if (text.isBlank() && images.isEmpty()) {
-                    null
-                } else {
-                    GeminiContent(
-                        role = if (message.role == DomainChatRole.ASSISTANT) "model" else "user",
-                        parts = partsFor(text, images),
-                    )
-                }
-            }
+            val contents = geminiContents(request.messages)
             if (contents.isEmpty()) {
                 emit(ChatStreamEvent.Failed(ProviderFailure.InvalidRequest()))
                 return@flow
             }
 
+            val tools = buildList {
+                if (request.webSearch) {
+                    add(GeminiTool(googleSearch = GeminiGoogleSearch()))
+                }
+                if (request.tools.isNotEmpty()) {
+                    add(
+                        GeminiTool(
+                            functionDeclarations = request.tools.map { tool ->
+                                buildJsonObject {
+                                    put("name", tool.name)
+                                    put("description", tool.description)
+                                    put("parameters", tool.toJsonSchema())
+                                }
+                            },
+                        ),
+                    )
+                }
+            }
             val body = GeminiRequest(
                 contents = contents,
                 systemInstruction = system?.let {
@@ -187,7 +190,7 @@ class GeminiAdapter(
                         ),
                     )
                 },
-                tools = if (request.webSearch) listOf(GeminiTool()) else null,
+                tools = tools.takeIf { it.isNotEmpty() },
             )
             val url = baseUrl.newBuilder()
                 .addPathSegment("models")
@@ -238,6 +241,18 @@ class GeminiAdapter(
 
                         chunk.candidates?.forEach { candidate ->
                             candidate.content?.parts?.forEach { part ->
+                                part.functionCall?.let { call ->
+                                    emit(
+                                        ChatStreamEvent.ToolCall(
+                                            id = "gemini_${UUID.randomUUID()}",
+                                            name = call.name,
+                                            arguments = call.args
+                                                ?.toString()
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?: "{}",
+                                        ),
+                                    )
+                                }
                                 val text = part.text
                                 if (!text.isNullOrEmpty()) {
                                     if (part.thought == true) {
@@ -448,6 +463,74 @@ class GeminiAdapter(
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
 
+    private fun geminiContents(messages: List<ChatMessage>): List<GeminiContent> {
+        val result = mutableListOf<GeminiContent>()
+        messages.forEach { message ->
+            if (message.role == DomainChatRole.SYSTEM) return@forEach
+            val text = message.parts
+                .filterIsInstance<ContentPart.Text>()
+                .joinToString("\n") { it.text }
+            val images = if (message.role == DomainChatRole.USER) {
+                message.parts.filterIsInstance<ContentPart.Image>()
+            } else {
+                emptyList()
+            }
+            val toolCalls = message.parts.filterIsInstance<ContentPart.ToolCall>()
+            val toolResults = message.parts.filterIsInstance<ContentPart.ToolResult>()
+            when {
+                toolResults.isNotEmpty() -> {
+                    result += GeminiContent(
+                        role = "user",
+                        parts = toolResults.map { toolResult ->
+                            GeminiPart(
+                                functionResponse = GeminiFunctionResponse(
+                                    name = toolResult.name,
+                                    response = buildJsonObject {
+                                        if (toolResult.isError) {
+                                            put("error", toolResult.content)
+                                        } else {
+                                            put("result", toolResult.content)
+                                        }
+                                    },
+                                ),
+                            )
+                        },
+                    )
+                }
+                message.role == DomainChatRole.ASSISTANT && toolCalls.isNotEmpty() -> {
+                    result += GeminiContent(
+                        role = "model",
+                        parts = buildList {
+                            if (text.isNotBlank()) add(GeminiPart(text = text))
+                            toolCalls.forEach { call ->
+                                add(
+                                    GeminiPart(
+                                        functionCall = GeminiFunctionCall(
+                                            name = call.name,
+                                            args = parseToolArgs(call.arguments),
+                                        ),
+                                    ),
+                                )
+                            }
+                        },
+                    )
+                }
+                text.isBlank() && images.isEmpty() -> Unit
+                else -> {
+                    result += GeminiContent(
+                        role = if (message.role == DomainChatRole.ASSISTANT) "model" else "user",
+                        parts = partsFor(text, images),
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    private fun parseToolArgs(raw: String) =
+        runCatching { json.parseToJsonElement(raw) }.getOrNull()
+            ?: buildJsonObject { }
+
     private fun partsFor(
         text: String,
         images: List<ContentPart.Image>,
@@ -558,7 +641,7 @@ class GeminiAdapter(
                 Capability.FILES to Support.SUPPORTED,
                 Capability.PDF to Support.SUPPORTED,
                 Capability.REASONING to if (thinking) Support.SUPPORTED else Support.UNSUPPORTED,
-                Capability.TOOLS to Support.UNKNOWN,
+                Capability.TOOLS to Support.SUPPORTED,
                 Capability.WEB_SEARCH to Support.SUPPORTED,
             ),
             effortValues = effortValues,

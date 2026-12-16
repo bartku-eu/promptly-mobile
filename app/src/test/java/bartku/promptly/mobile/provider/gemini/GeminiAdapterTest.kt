@@ -12,6 +12,8 @@ import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import bartku.promptly.mobile.core.domain.ToolDefinition
+import bartku.promptly.mobile.core.domain.ToolParameter
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
@@ -61,6 +63,83 @@ class GeminiAdapterTest {
         providerEffort = providerEffort,
         webSearch = webSearch,
     )
+
+    private val imageTool = ToolDefinition(
+        name = "generate_image",
+        description = "Generate an image",
+        parameters = listOf(
+            ToolParameter("prompt", "Image prompt", required = true),
+        ),
+    )
+
+    @Test
+    fun functionCallStreamIsParsedAndToolsAreSent() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"generate_image\",\"args\":{\"prompt\":\"cat\"}}}]},\"finishReason\":\"STOP\"}]}\n\n",
+                ),
+        )
+
+        val events = adapter.stream(
+            request().copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        val call = events.filterIsInstance<ChatStreamEvent.ToolCall>().single()
+        assertEquals("generate_image", call.name)
+        assertTrue(call.arguments.contains("\"prompt\":\"cat\""))
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"functionDeclarations\""))
+        assertTrue(body.contains("\"generate_image\""))
+    }
+
+    @Test
+    fun functionCallAndResponseAreSerialized() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        adapter.stream(
+            request(
+                messages = listOf(
+                    ChatMessage.text(DomainChatRole.USER, "Draw a cat"),
+                    ChatMessage(
+                        DomainChatRole.ASSISTANT,
+                        listOf(
+                            ContentPart.ToolCall(
+                                id = "gemini_1",
+                                name = "generate_image",
+                                arguments = """{"prompt":"cat"}""",
+                            ),
+                        ),
+                    ),
+                    ChatMessage(
+                        DomainChatRole.USER,
+                        listOf(
+                            ContentPart.ToolResult(
+                                callId = "gemini_1",
+                                name = "generate_image",
+                                content = "Image generated",
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            credentials,
+        ).toList()
+
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"functionCall\""))
+        assertTrue(body.contains("\"functionResponse\""))
+        assertTrue(body.contains("Image generated"))
+    }
 
     @Test
     fun generatesImageFromInlineData() = runTest {
