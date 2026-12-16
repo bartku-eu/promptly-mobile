@@ -1544,6 +1544,42 @@ $richCode
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    fun notificationContentDetailsExpandAndCollapse() {
+        var mode by mutableStateOf(NotificationContentMode.PREVIEW)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(
+                        notificationContentMode = mode,
+                    ),
+                    onNotificationContentChange = { mode = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.notification_content_preview))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.notification_content_full))
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("notification_content_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.notification_content_full))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(NotificationContentMode.FULL, mode)
+        composeRule
+            .onNodeWithText(context.getString(R.string.notification_content_full))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.notification_content_generic))
+            .assertDoesNotExist()
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun settingsAuthorLight() {
         capture("settings-author-light", ThemeMode.LIGHT) {

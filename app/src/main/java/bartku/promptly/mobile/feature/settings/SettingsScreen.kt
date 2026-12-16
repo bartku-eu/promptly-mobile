@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
@@ -239,9 +240,10 @@ fun SettingsScreen(
                         }
 
                         Spacer(Modifier.height(12.dp))
-                        FlowRow(
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Button(
                                 onClick = {
@@ -250,35 +252,54 @@ fun SettingsScreen(
                                 },
                                 enabled = state.providers.isNotEmpty() && !state.busy,
                                 shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = 10.dp,
+                                    vertical = 10.dp,
+                                ),
+                                modifier = Modifier.weight(1f),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Add,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                Text(text = stringResource(R.string.add_account))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.add_account),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             OutlinedButton(
                                 onClick = onRefreshModels,
                                 enabled = !state.busy && state.accounts.isNotEmpty(),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.testTag("refresh_models_button"),
+                                contentPadding = PaddingValues(
+                                    horizontal = 10.dp,
+                                    vertical = 10.dp,
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("refresh_models_button"),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Refresh,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(text = stringResource(R.string.refresh_models))
                                 if (state.busy) {
-                                    Spacer(Modifier.width(8.dp))
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(16.dp),
                                         strokeWidth = 2.dp,
                                     )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
                                 }
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.refresh_models),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
 
@@ -1319,6 +1340,7 @@ private fun NotificationsCard(
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    var contentExpanded by rememberSaveable { mutableStateOf(false) }
     SettingsCard {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1358,17 +1380,62 @@ private fun NotificationsCard(
             }
             if (state.notificationsEnabled) {
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.notification_content),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                NotificationContentMode.entries.forEach { mode ->
-                    SettingsRadioRow(
-                        label = stringResource(mode.labelRes()),
-                        selected = state.notificationContentMode == mode,
-                        onClick = { onContentChange(mode) },
-                    )
+                Surface(
+                    onClick = { contentExpanded = !contentExpanded },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notification_content_toggle"),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.notification_content),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(state.notificationContentMode.labelRes()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = if (contentExpanded) {
+                                Icons.Outlined.ExpandLess
+                            } else {
+                                Icons.Outlined.ExpandMore
+                            },
+                            contentDescription = stringResource(
+                                if (contentExpanded) {
+                                    R.string.notification_content_hide
+                                } else {
+                                    R.string.notification_content_show
+                                },
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (contentExpanded) {
+                    Spacer(Modifier.height(8.dp))
+                    NotificationContentMode.entries.forEach { mode ->
+                        SettingsRadioRow(
+                            label = stringResource(mode.labelRes()),
+                            selected = state.notificationContentMode == mode,
+                            onClick = {
+                                onContentChange(mode)
+                                contentExpanded = false
+                            },
+                        )
+                    }
                 }
             }
         }

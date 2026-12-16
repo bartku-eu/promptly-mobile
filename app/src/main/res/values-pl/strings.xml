@@ -146,6 +146,8 @@
     <string name="notification_permission_allow">Zezwól</string>
     <string name="notification_permission_open">Ustawienia systemowe</string>
     <string name="notification_content">Treść powiadomienia</string>
+    <string name="notification_content_show">Pokaż opcje treści powiadomienia</string>
+    <string name="notification_content_hide">Ukryj opcje treści powiadomienia</string>
     <string name="notification_content_generic">Bez treści AI</string>
     <string name="notification_content_conversation">Nazwa rozmowy</string>
     <string name="notification_content_preview">Krótki podgląd</string>

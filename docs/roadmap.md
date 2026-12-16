@@ -52,10 +52,11 @@ Implemented and checkpointed:
 - Stage 54 — conversation image references for chat image tool calls
 - Stage 55 — simplified About section with bottom build footer
 - Stage 56 — simplified Settings models area with refresh popup
+- Stage 57 — collapsible notification details and aligned Settings buttons
 
-Phase: **RC**. Candidate Build `261216010` (`versionCode` 132) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216010/`
-and `rc-261216010` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216012` (`versionCode` 134) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216012/`
+and `rc-261216012` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -509,6 +510,21 @@ Status: **implemented** in Build `261216001`.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
 
+## Stage 57 — Collapsible notification details and aligned Settings buttons
+
+Status: **implemented** in Build `261216012`.
+
+- Notification content choices are collapsed behind an expandable row that
+  shows the currently selected mode (e.g. `Treść powiadomienia: Krótki podgląd`)
+  with a chevron; tapping expands the four radio options and choosing one
+  collapses it again.
+- Notification details stay hidden while notifications are disabled.
+- **Add account** and **Refresh models** buttons now stay side by side in one
+  row with equal width, compact padding and single-line labels instead of
+  wrapping onto separate lines.
+- Added interaction test for expanding/selecting/collapsing notification
+  details and refreshed screenshots.
+
 ## Stage 56 — Simplified Settings models area with refresh popup
 
 Status: **implemented** in Build `261216010`.
@@ -849,15 +865,6 @@ Status: **implemented** in Build `261216001`.
 - Performance and long-conversation checks.
 - Owner device test and acceptance.
 - RC/RTM packaging decisions and release keystore.
-
-## Pending UI refinements
-
-- **Collapsible notification details in Settings:** keep the response
-  notifications on/off toggle always visible; collapse the notification-content
-  radio choices behind an expandable row that shows the currently selected mode
-  when closed (e.g. `Treść powiadomienia: Krótki podgląd` with chevron), and
-  expands to show the four content modes. Hide/collapse the details when
-  notifications are off, with a short explainer.
 
 ## Post-MVP
 

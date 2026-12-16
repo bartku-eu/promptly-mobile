@@ -146,6 +146,8 @@
     <string name="notification_permission_allow">Allow</string>
     <string name="notification_permission_open">System settings</string>
     <string name="notification_content">Notification content</string>
+    <string name="notification_content_show">Show notification content options</string>
+    <string name="notification_content_hide">Hide notification content options</string>
     <string name="notification_content_generic">No AI content</string>
     <string name="notification_content_conversation">Conversation name</string>
     <string name="notification_content_preview">Short preview</string>
