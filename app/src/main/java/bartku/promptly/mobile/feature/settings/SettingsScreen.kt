@@ -140,6 +140,8 @@ fun SettingsScreen(
     var showChatImagePicker by rememberSaveable { mutableStateOf(false) }
     var showImageRouterPicker by rememberSaveable { mutableStateOf(false) }
     var effortExpanded by rememberSaveable { mutableStateOf(false) }
+    var themeExpanded by rememberSaveable { mutableStateOf(false) }
+    var languageExpanded by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -704,17 +706,30 @@ fun SettingsScreen(
             item {
                 SettingsCard {
                     Column {
-                        ThemeMode.entries.forEachIndexed { index, mode ->
-                            SettingsRadioRow(
-                                label = stringResource(mode.labelRes()),
-                                selected = state.themeMode == mode,
-                                onClick = { onThemeModeChange(mode) },
-                            )
-                            if (index < ThemeMode.entries.lastIndex) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant,
+                        ExpandableChoiceRow(
+                            selectedLabel = stringResource(state.themeMode.labelRes()),
+                            subtitle = stringResource(R.string.section_appearance),
+                            expanded = themeExpanded,
+                            onToggle = { themeExpanded = !themeExpanded },
+                            modifier = Modifier.testTag("theme_selector_toggle"),
+                        )
+                        if (themeExpanded) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            ThemeMode.entries.forEachIndexed { index, mode ->
+                                SettingsRadioRow(
+                                    label = stringResource(mode.labelRes()),
+                                    selected = state.themeMode == mode,
+                                    onClick = {
+                                        onThemeModeChange(mode)
+                                        themeExpanded = false
+                                    },
                                 )
+                                if (index < ThemeMode.entries.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -723,31 +738,58 @@ fun SettingsScreen(
 
             item { SectionHeader(stringResource(R.string.section_language)) }
             item {
+                val languageSummary = when {
+                    state.languageTag.isBlank() -> stringResource(R.string.language_system)
+                    state.languageTag.startsWith("en", ignoreCase = true) ->
+                        stringResource(R.string.language_english)
+                    state.languageTag.startsWith("pl", ignoreCase = true) ->
+                        stringResource(R.string.language_polish)
+                    else -> state.languageTag
+                }
                 SettingsCard {
                     Column {
-                        LanguageRow(
-                            label = stringResource(R.string.language_system),
-                            selected = state.languageTag.isBlank(),
-                            onClick = { onLanguageChange("") },
+                        ExpandableChoiceRow(
+                            selectedLabel = languageSummary,
+                            subtitle = stringResource(R.string.section_language),
+                            expanded = languageExpanded,
+                            onToggle = { languageExpanded = !languageExpanded },
+                            modifier = Modifier.testTag("language_selector_toggle"),
                         )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        LanguageRow(
-                            label = stringResource(R.string.language_english),
-                            selected = state.languageTag.startsWith("en", ignoreCase = true),
-                            onClick = { onLanguageChange("en") },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        LanguageRow(
-                            label = stringResource(R.string.language_polish),
-                            selected = state.languageTag.startsWith("pl", ignoreCase = true),
-                            onClick = { onLanguageChange("pl") },
-                        )
+                        if (languageExpanded) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            LanguageRow(
+                                label = stringResource(R.string.language_system),
+                                selected = state.languageTag.isBlank(),
+                                onClick = {
+                                    onLanguageChange("")
+                                    languageExpanded = false
+                                },
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            LanguageRow(
+                                label = stringResource(R.string.language_english),
+                                selected = state.languageTag.startsWith("en", ignoreCase = true),
+                                onClick = {
+                                    onLanguageChange("en")
+                                    languageExpanded = false
+                                },
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            LanguageRow(
+                                label = stringResource(R.string.language_polish),
+                                selected = state.languageTag.startsWith("pl", ignoreCase = true),
+                                onClick = {
+                                    onLanguageChange("pl")
+                                    languageExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
             }

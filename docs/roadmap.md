@@ -55,10 +55,11 @@ Implemented and checkpointed:
 - Stage 57 — collapsible notification details and aligned Settings buttons
 - Stage 58 — Settings polish: collapsible effort, inline rows, privacy styling and short refresh label
 - Stage 59 — remove internal `[Generated image]` marker leakage
+- Stage 60 — collapsible theme and language selectors
 
-Phase: **RC**. Candidate Build `261216014` (`versionCode` 136) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216014/`
-and `rc-261216014` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216015` (`versionCode` 137) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216015/`
+and `rc-261216015` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -511,6 +512,18 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 60 — Collapsible theme and language selectors
+
+Status: **implemented** in Build `261216015`.
+
+- Appearance/theme and Language sections now use the same expandable choice
+  row as notifications and reasoning effort: collapsed row shows the currently
+  selected value with subtitle and chevron; expanding shows radio options and
+  choosing collapses the card.
+- Collapsed state is independent and saved with `rememberSaveable`.
+- Added interaction test for expand/select/collapse of both selectors and
+  refreshed settings screenshots.
 
 ## Stage 59 — Remove internal `[Generated image]` marker leakage
 

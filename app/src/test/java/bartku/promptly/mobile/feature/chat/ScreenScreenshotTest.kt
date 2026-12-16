@@ -1615,6 +1615,65 @@ $richCode
 
     @Test
     @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
+    fun themeAndLanguageCollapseSelectAndCollapse() {
+        var theme by mutableStateOf(ThemeMode.LIGHT)
+        var language by mutableStateOf("en")
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(
+                        themeMode = theme,
+                        languageTag = language,
+                    ),
+                    onThemeModeChange = { theme = it },
+                    onLanguageChange = { language = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.theme_light))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.theme_dark))
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("theme_selector_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.theme_dark))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(ThemeMode.DARK, theme)
+        composeRule
+            .onNodeWithText(context.getString(R.string.theme_dark))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.theme_system))
+            .assertDoesNotExist()
+
+        composeRule
+            .onNodeWithText(context.getString(R.string.language_english))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.language_polish))
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("language_selector_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.language_polish))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("pl", language)
+        composeRule
+            .onNodeWithText(context.getString(R.string.language_polish))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.language_system))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun settingsAuthorLight() {
         capture("settings-author-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT))
