@@ -1727,7 +1727,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun textModelAfterGraphicsConversationGetsPlaceholderInsteadOfGeneratedImage() = runBlocking {
+    fun textModelAfterGraphicsConversationDoesNotGetInternalImageMarker() = runBlocking {
         val service = CapturingChatService("OK")
         val container = (application as PromptlyApplication).container
         val conversationId = container.conversationRepository.createConversation(
@@ -1799,16 +1799,34 @@ class ChatViewModelTest {
 
         val sent = service.requests.single()
         assertTrue(sent.flatMap { it.parts }.none { it is ContentPart.Image })
-        val assistantMessage = sent.first { it.role == DomainChatRole.ASSISTANT }
-        assertEquals(
-            listOf(ContentPart.Text("[Generated image]")),
-            assistantMessage.parts,
+        assertTrue(sent.none { it.role == DomainChatRole.ASSISTANT })
+        assertTrue(
+            sent.flatMap { it.parts }
+                .filterIsInstance<ContentPart.Text>()
+                .none { it.text.contains("[Generated image]") },
         )
         assertEquals(
             listOf("Narysuj kota", "Co dalej?"),
             sent.filter { it.role == DomainChatRole.USER }
                 .map { message -> message.parts.filterIsInstance<ContentPart.Text>().single().text },
         )
+    }
+
+    @Test
+    fun internalGeneratedImageMarkerIsRemovedFromAssistantReply() = runBlocking {
+        val service = CapturingChatService("Gotowe.\n\n[Generated image]")
+        val viewModel = ChatViewModel(application, service)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Opisz obraz")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+
+        assertEquals("Gotowe.", viewModel.state.value.messages.last().text)
+        val conversationId = viewModel.state.value.selectedConversationId!!
+        val stored = (application as PromptlyApplication).container
+            .conversationRepository.messages(conversationId)
+        assertEquals("Gotowe.", stored.last().text)
     }
 
     @Test

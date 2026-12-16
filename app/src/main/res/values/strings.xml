@@ -210,6 +210,7 @@
     <string name="status_expired">Expired</string>
     <string name="status_unverified">Unverified</string>
     <string name="refresh_models">Refresh models</string>
+    <string name="refresh_models_short">Refresh</string>
     <string name="active_model_label">Active model</string>
     <string name="models_empty_title">No models cached</string>
     <string name="models_empty_body">Connect an account and refresh the catalogue.</string>

@@ -1581,6 +1581,40 @@ $richCode
 
     @Test
     @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
+    fun reasoningEffortDetailsExpandSelectAndCollapse() {
+        var effort by mutableStateOf(EffortLevel.MEDIUM)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(defaultEffort = effort),
+                    onDefaultEffortChange = { effort = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_medium))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_high))
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("effort_default_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_high))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(EffortLevel.HIGH, effort)
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_high))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_low))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
     fun settingsAuthorLight() {
         capture("settings-author-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT))

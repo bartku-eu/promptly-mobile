@@ -534,7 +534,9 @@ class ChatViewModel @JvmOverloads constructor(
                             ChatStreamEvent.Started -> Unit
                             is ChatStreamEvent.TextDelta -> {
                                 roundText += event.text
-                                val combined = combineText(accumulated, roundText)
+                                val combined = ChatHistoryMapper.sanitizeAssistantText(
+                                    combineText(accumulated, roundText),
+                                )
                                 updateAssistantUi(
                                     conversationId,
                                     assistantId,
@@ -574,7 +576,9 @@ class ChatViewModel @JvmOverloads constructor(
                     finishWithFailure(
                         conversationId = conversationId,
                         assistantId = assistantId,
-                        text = combineText(accumulated, roundText),
+                        text = ChatHistoryMapper.sanitizeAssistantText(
+                            combineText(accumulated, roundText),
+                        ),
                         failureText = failureFormatter.text(providerFailure),
                         retryable = providerFailure.isTransient(),
                         attachments = attachments,
@@ -582,7 +586,9 @@ class ChatViewModel @JvmOverloads constructor(
                     return
                 }
 
-                accumulated = combineText(accumulated, roundText)
+                accumulated = ChatHistoryMapper.sanitizeAssistantText(
+                    combineText(accumulated, roundText),
+                )
                 if (toolCalls.isEmpty()) {
                     finishStreaming(
                         conversationId = conversationId,
@@ -594,7 +600,10 @@ class ChatViewModel @JvmOverloads constructor(
                 }
 
                 val assistantParts = buildList {
-                    if (roundText.isNotBlank()) add(ContentPart.Text(roundText))
+                    val cleanedRoundText = ChatHistoryMapper.sanitizeAssistantText(roundText)
+                    if (cleanedRoundText.isNotBlank()) {
+                        add(ContentPart.Text(cleanedRoundText))
+                    }
                     toolCalls.forEach { call ->
                         add(ContentPart.ToolCall(call.id, call.name, call.arguments))
                     }
@@ -2315,7 +2324,11 @@ class ChatViewModel @JvmOverloads constructor(
     private fun StoredMessage.toUiMessage(): UiMessage = UiMessage(
         id = id,
         role = if (role == StoredMessageRole.USER) ChatRole.USER else ChatRole.ASSISTANT,
-        text = text,
+        text = if (role == StoredMessageRole.ASSISTANT) {
+            ChatHistoryMapper.sanitizeAssistantText(text)
+        } else {
+            text
+        },
         attachments = attachments.map { attachment ->
             UiAttachment(
                 id = attachment.id,

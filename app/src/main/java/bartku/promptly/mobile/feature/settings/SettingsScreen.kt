@@ -139,6 +139,7 @@ fun SettingsScreen(
     var showDefaultImagePicker by rememberSaveable { mutableStateOf(false) }
     var showChatImagePicker by rememberSaveable { mutableStateOf(false) }
     var showImageRouterPicker by rememberSaveable { mutableStateOf(false) }
+    var effortExpanded by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -296,7 +297,7 @@ fun SettingsScreen(
                                 }
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = stringResource(R.string.refresh_models),
+                                    text = stringResource(R.string.refresh_models_short),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -637,28 +638,31 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.section_effort)) }
             item {
                 SettingsCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.effort_default_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Column {
+                        ExpandableChoiceRow(
+                            selectedLabel = stringResource(state.defaultEffort.labelRes()),
+                            subtitle = stringResource(R.string.effort_default_body),
+                            expanded = effortExpanded,
+                            onToggle = { effortExpanded = !effortExpanded },
+                            modifier = Modifier.testTag("effort_default_toggle"),
                         )
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            EffortLevel.entries.forEach { level ->
-                                FilterChip(
+                        if (effortExpanded) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            EffortLevel.entries.forEachIndexed { index, level ->
+                                SettingsRadioRow(
+                                    label = stringResource(level.labelRes()),
                                     selected = state.defaultEffort == level,
-                                    onClick = { onDefaultEffortChange(level) },
-                                    label = {
-                                        Text(
-                                            text = stringResource(level.labelRes()),
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
+                                    onClick = {
+                                        onDefaultEffortChange(level)
+                                        effortExpanded = false
                                     },
                                 )
+                                if (index < EffortLevel.entries.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -748,26 +752,6 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.section_privacy)) }
-            item {
-                SettingsCard {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.privacy_local_body),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        TextButton(
-                            onClick = { showClearDataDialog = true },
-                            enabled = !state.busy,
-                        ) {
-                            Text(text = stringResource(R.string.clear_local_data))
-                        }
-                    }
-                }
-            }
-
             item { SectionHeader(stringResource(R.string.section_notifications)) }
             item {
                 NotificationsCard(
@@ -783,6 +767,38 @@ fun SettingsScreen(
                     onRequestPermission = ::requestNotificationPermission,
                     onOpenSettings = ::openNotificationSettings,
                 )
+            }
+
+            item { SectionHeader(stringResource(R.string.section_privacy)) }
+            item {
+                SettingsCard {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.privacy_local_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { showClearDataDialog = true },
+                            enabled = !state.busy,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                                disabledContentColor = MaterialTheme.colorScheme.error.copy(
+                                    alpha = 0.38f,
+                                ),
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(text = stringResource(R.string.clear_local_data))
+                        }
+                    }
+                }
             }
 
             item { SectionHeader(stringResource(R.string.section_author)) }
@@ -1342,91 +1358,56 @@ private fun NotificationsCard(
 ) {
     var contentExpanded by rememberSaveable { mutableStateOf(false) }
     SettingsCard {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.response_notifications),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.response_notifications_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.response_notifications),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = stringResource(R.string.response_notifications_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = state.notificationsEnabled,
+                        onCheckedChange = onCheckedChange,
                     )
                 }
-                Spacer(Modifier.width(12.dp))
-                Switch(
-                    checked = state.notificationsEnabled,
-                    onCheckedChange = onCheckedChange,
-                )
-            }
-            if (!state.notificationPermissionGranted) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.notification_permission_missing),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Row {
-                    TextButton(onClick = onRequestPermission) {
-                        Text(text = stringResource(R.string.notification_permission_allow))
-                    }
-                    TextButton(onClick = onOpenSettings) {
-                        Text(text = stringResource(R.string.notification_permission_open))
+                if (!state.notificationPermissionGranted) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.notification_permission_missing),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Row {
+                        TextButton(onClick = onRequestPermission) {
+                            Text(text = stringResource(R.string.notification_permission_allow))
+                        }
+                        TextButton(onClick = onOpenSettings) {
+                            Text(text = stringResource(R.string.notification_permission_open))
+                        }
                     }
                 }
             }
             if (state.notificationsEnabled) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    onClick = { contentExpanded = !contentExpanded },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("notification_content_toggle"),
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.notification_content),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = stringResource(state.notificationContentMode.labelRes()),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            imageVector = if (contentExpanded) {
-                                Icons.Outlined.ExpandLess
-                            } else {
-                                Icons.Outlined.ExpandMore
-                            },
-                            contentDescription = stringResource(
-                                if (contentExpanded) {
-                                    R.string.notification_content_hide
-                                } else {
-                                    R.string.notification_content_show
-                                },
-                            ),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ExpandableChoiceRow(
+                    selectedLabel = stringResource(state.notificationContentMode.labelRes()),
+                    subtitle = stringResource(R.string.notification_content),
+                    expanded = contentExpanded,
+                    onToggle = { contentExpanded = !contentExpanded },
+                    modifier = Modifier.testTag("notification_content_toggle"),
+                )
                 if (contentExpanded) {
-                    Spacer(Modifier.height(8.dp))
-                    NotificationContentMode.entries.forEach { mode ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    NotificationContentMode.entries.forEachIndexed { index, mode ->
                         SettingsRadioRow(
                             label = stringResource(mode.labelRes()),
                             selected = state.notificationContentMode == mode,
@@ -1435,10 +1416,53 @@ private fun NotificationsCard(
                                 contentExpanded = false
                             },
                         )
+                        if (index < NotificationContentMode.entries.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ExpandableChoiceRow(
+    selectedLabel: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = selectedLabel,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Icon(
+            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -210,6 +210,7 @@
     <string name="status_expired">Wygasło</string>
     <string name="status_unverified">Niezweryfikowane</string>
     <string name="refresh_models">Odśwież modele</string>
+    <string name="refresh_models_short">Odśwież</string>
     <string name="active_model_label">Aktywny model</string>
     <string name="models_empty_title">Brak modeli w pamięci</string>
     <string name="models_empty_body">Połącz konto i odśwież katalog.</string>

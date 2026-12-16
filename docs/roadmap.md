@@ -53,10 +53,12 @@ Implemented and checkpointed:
 - Stage 55 — simplified About section with bottom build footer
 - Stage 56 — simplified Settings models area with refresh popup
 - Stage 57 — collapsible notification details and aligned Settings buttons
+- Stage 58 — Settings polish: collapsible effort, inline rows, privacy styling and short refresh label
+- Stage 59 — remove internal `[Generated image]` marker leakage
 
-Phase: **RC**. Candidate Build `261216012` (`versionCode` 134) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216012/`
-and `rc-261216012` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216014` (`versionCode` 136) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216014/`
+and `rc-261216014` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -509,6 +511,36 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 59 — Remove internal `[Generated image]` marker leakage
+
+Status: **implemented** in Build `261216014`.
+
+- Removed the internal `[Generated image]` placeholder from conversation history
+  sent to text models; generated assistant images are represented only by the
+  synthetic user image context, so models no longer imitate the marker.
+- Assistant replies are sanitized on stream, on load from storage and in model
+  history: internal `[Generated image]` / `[Image attachment]` markers are
+  stripped while real response text remains, including for already saved
+  messages.
+- Updated history mapper and ViewModel tests; added a regression test for a
+  model reply ending with `[Generated image]`.
+
+## Stage 58 — Settings polish: collapsible effort, inline rows, privacy styling and short refresh label
+
+Status: **implemented** in Build `261216014`.
+
+- Notification content row now uses the same full-width divider + selected
+  value / subtitle + chevron pattern as the default model cards, without an
+  inner bordered box; selecting an option collapses the list.
+- Reasoning effort uses the same expandable choice pattern: collapsed row shows
+  the selected level and helper text, expansion lists radio options and choosing
+  collapses.
+- Refresh button label is shortened to `Refresh` / `Odśwież` (kept beside Add
+  account).
+- Privacy and data section moved to the bottom just above the Author card; the
+  Clear local data action is red with a trash icon.
+- Updated UI tests and screenshots.
 
 ## Stage 57 — Collapsible notification details and aligned Settings buttons
 

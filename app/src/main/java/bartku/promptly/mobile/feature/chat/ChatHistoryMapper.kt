@@ -6,10 +6,16 @@ import bartku.promptly.mobile.core.domain.ContentPart
 import bartku.promptly.mobile.core.domain.DomainChatRole
 
 internal object ChatHistoryMapper {
-    const val GENERATED_IMAGE_HISTORY_NOTE = "[Generated image]"
     const val ATTACHED_IMAGE_HISTORY_NOTE = "[Image attachment]"
     const val GENERATED_IMAGE_CONTEXT_NOTE =
         "Generated image from the previous assistant response:"
+
+    private val INTERNAL_IMAGE_MARKERS = Regex(
+        """(?i)\[\s*(?:Generated image|Image attachment)\s*\]""",
+    )
+
+    fun sanitizeAssistantText(text: String): String =
+        text.replace(INTERNAL_IMAGE_MARKERS, "").trimEnd()
 
     fun map(
         messages: List<UiMessage>,
@@ -30,8 +36,9 @@ internal object ChatHistoryMapper {
                         it.kind == AttachmentKind.IMAGE
                     }
                     val assistantParts = buildList {
-                        if (message.text.isNotBlank()) {
-                            add(ContentPart.Text(message.text))
+                        val cleanedText = sanitizeAssistantText(message.text)
+                        if (cleanedText.isNotBlank()) {
+                            add(ContentPart.Text(cleanedText))
                         }
                         message.attachments
                             .filter { it.kind == AttachmentKind.DOCUMENT }
@@ -44,9 +51,6 @@ internal object ChatHistoryMapper {
                                     )
                                 }
                             }
-                        if (generatedImages.isNotEmpty()) {
-                            add(ContentPart.Text(GENERATED_IMAGE_HISTORY_NOTE))
-                        }
                     }
                     if (assistantParts.isNotEmpty()) {
                         add(ChatMessage(DomainChatRole.ASSISTANT, assistantParts))

@@ -47,25 +47,20 @@ class ChatHistoryMapperTest {
 
         val mapped = ChatHistoryMapper.map(messages, supportsVision = true, ::imagePart)
 
-        assertEquals(3, mapped.size)
+        assertEquals(2, mapped.size)
         assertEquals(DomainChatRole.USER, mapped[0].role)
-        assertEquals(DomainChatRole.ASSISTANT, mapped[1].role)
-        assertEquals(
-            listOf(ContentPart.Text(ChatHistoryMapper.GENERATED_IMAGE_HISTORY_NOTE)),
-            mapped[1].parts,
-        )
-        assertEquals(DomainChatRole.USER, mapped[2].role)
+        assertEquals(DomainChatRole.USER, mapped[1].role)
         assertEquals(
             ChatHistoryMapper.GENERATED_IMAGE_CONTEXT_NOTE,
-            (mapped[2].parts.first() as ContentPart.Text).text,
+            (mapped[1].parts.first() as ContentPart.Text).text,
         )
-        val image = mapped[2].parts.filterIsInstance<ContentPart.Image>().single()
+        val image = mapped[1].parts.filterIsInstance<ContentPart.Image>().single()
         assertArrayEquals(byteArrayOf(1, 2, 3), image.bytes)
         assertEquals("image/png", image.mimeType)
     }
 
     @Test
-    fun nonVisionModelGetsOnlyPlaceholderForGeneratedImage() {
+    fun nonVisionModelDoesNotGetInternalGeneratedImagePlaceholder() {
         val messages = listOf(
             UiMessage(id = "1", role = ChatRole.USER, text = "Narysuj kota"),
             UiMessage(
@@ -78,15 +73,41 @@ class ChatHistoryMapperTest {
 
         val mapped = ChatHistoryMapper.map(messages, supportsVision = false, ::imagePart)
 
-        assertEquals(3, mapped.size)
+        assertEquals(2, mapped.size)
         assertTrue(mapped.flatMap { it.parts }.none { it is ContentPart.Image })
-        assertEquals(
-            listOf(ContentPart.Text(ChatHistoryMapper.GENERATED_IMAGE_HISTORY_NOTE)),
-            mapped[1].parts,
+        assertTrue(
+            mapped.flatMap { it.parts }
+                .filterIsInstance<ContentPart.Text>()
+                .none { it.text.contains("[Generated image]") },
         )
         assertEquals(
             listOf(ContentPart.Text("Co dalej?")),
-            mapped[2].parts,
+            mapped[1].parts,
+        )
+    }
+
+    @Test
+    fun removesInternalMarkerFromAssistantTextAndKeepsRealText() {
+        val messages = listOf(
+            UiMessage(
+                id = "1",
+                role = ChatRole.ASSISTANT,
+                text = "Gotowe.\n\n[Generated image]",
+                attachments = listOf(generatedImage),
+            ),
+        )
+
+        val mapped = ChatHistoryMapper.map(messages, supportsVision = true, ::imagePart)
+
+        assertEquals(2, mapped.size)
+        assertEquals(
+            listOf(ContentPart.Text("Gotowe.")),
+            mapped[0].parts,
+        )
+        assertTrue(
+            mapped.flatMap { it.parts }
+                .filterIsInstance<ContentPart.Text>()
+                .none { it.text.contains("[Generated image]") },
         )
     }
 
@@ -145,7 +166,7 @@ class ChatHistoryMapperTest {
 
         val mapped = ChatHistoryMapper.map(messages, supportsVision = true, ::imagePart)
 
-        assertEquals(2, mapped.size)
-        assertEquals(2, mapped[1].parts.filterIsInstance<ContentPart.Image>().size)
+        assertEquals(1, mapped.size)
+        assertEquals(2, mapped[0].parts.filterIsInstance<ContentPart.Image>().size)
     }
 }
