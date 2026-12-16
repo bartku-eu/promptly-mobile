@@ -45,10 +45,11 @@ Implemented and checkpointed:
 - Stage 47 — switching from graphics conversation to text chat
 - Stage 48 — image context across image and text models
 - Stage 49 — image generation tool calling from text chat
+- Stage 50 — PDF document generation from chat with conversation images
 
-Phase: **RC**. Candidate Build `261216004` (`versionCode` 126) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216004/`
-and `rc-261216004` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216005` (`versionCode` 127) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216005/`
+and `rc-261216005` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -501,6 +502,35 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 50 — PDF document generation from chat with conversation images
+
+Status: **implemented** in Build `261216005`.
+
+- Models can return a `.pdf` file block containing the full document as
+  Markdown; the app renders a real PDF locally on the device. Raw PDF bytes and
+  base64 are never requested from the model.
+- PDF rendering uses PDFBox with bundled DejaVu Sans/Bold/Mono fonts and the
+  DejaVu licence notice, so Polish and other Unicode characters render and
+  extract correctly without device-specific system fonts.
+- Supports headings, paragraphs, bold styling, inline code, lists, blockquotes,
+  fenced code blocks, basic tables, horizontal rules, automatic multi-page
+  pagination and page numbers.
+- Conversation images are numbered chronologically as `image:N`; the hidden
+  file instruction lists only their references, filenames and nearby message
+  context. The model selects relevant images and places
+  `![caption](image:N)` exactly where they belong in the document. Unreferenced
+  images are omitted; unsupported or missing references produce a readable
+  placeholder instead of breaking the PDF.
+- Images are embedded at proportional size, kept together with their caption
+  and moved to the next page when needed; very large images are downsampled and
+  converted to PDF-compatible formats for document embedding.
+- PDF file cards show the PDF icon/name, offer only the **Save PDF** action
+  through the system document picker with `application/pdf`, and do not render
+  raw Markdown source. `.md`/`.txt`/code cards keep their existing behaviour.
+- Added tests for Polish PDF text extraction, embedded images, multi-page
+  documents, missing image placeholders, image reference mapping, parser image
+  blocks, PDF instructions and PDF card screenshots.
 
 ## Stage 49 — Image generation tool calling from text chat
 

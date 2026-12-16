@@ -23,6 +23,10 @@ object MarkdownParser {
     private val ORDERED = Regex("^( {0,3})(\\d{1,9})([.)])(?:[ \\t]+(.*))?$")
     private val SETEXT = Regex("^ {0,3}(=+|-+)[ \\t]*$")
     private val DELIMITER_CELL = Regex("^:?-{1,}:?$")
+    private val IMAGE_LINE = Regex(
+        """^ {0,3}!\[([^\]]*)\]\((image\s*:\s*\d+)(?:\s+"[^"]*")?\)[ \t]*$""",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun parse(text: String): List<MarkdownBlock> {
         if (text.isEmpty()) return emptyList()
@@ -37,6 +41,16 @@ object MarkdownParser {
         while (index < lines.size) {
             val line = lines[index]
             if (line.isBlank()) {
+                index++
+                continue
+            }
+
+            val image = IMAGE_LINE.matchEntire(line)
+            if (image != null) {
+                blocks += MarkdownBlock.Image(
+                    description = image.groupValues[1].trim(),
+                    url = image.groupValues[2].trim(),
+                )
                 index++
                 continue
             }
@@ -242,6 +256,7 @@ object MarkdownParser {
     private fun startsBlock(lines: List<String>, index: Int): Boolean {
         val line = lines[index]
         return FENCE.matches(line) ||
+            IMAGE_LINE.matches(line) ||
             ATX_HEADING.matches(line) ||
             RULE.matches(line) ||
             QUOTE.matches(line) ||

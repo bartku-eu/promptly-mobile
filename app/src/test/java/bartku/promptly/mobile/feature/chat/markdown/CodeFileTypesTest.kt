@@ -19,6 +19,7 @@ class CodeFileTypesTest {
         assertEquals(CodeFileType("xml", "application/xml"), CodeFileTypes.forLanguage("xml"))
         assertEquals(CodeFileType("md", "text/markdown"), CodeFileTypes.forLanguage("markdown"))
         assertEquals(CodeFileType("sql", "text/plain"), CodeFileTypes.forLanguage("sql"))
+        assertEquals(CodeFileType("pdf", "application/pdf"), CodeFileTypes.forLanguage("pdf"))
     }
 
     @Test
@@ -50,7 +51,8 @@ class CodeFileTypesTest {
         assertEquals("a_b.md", CodeFileTypes.sanitizeFileName("a:b.md", "md"))
         assertEquals("promptly-snippet.md", CodeFileTypes.sanitizeFileName("...", "md"))
         assertEquals("promptly-snippet.md", CodeFileTypes.sanitizeFileName(null, "md"))
-        assertEquals("report.md", CodeFileTypes.sanitizeFileName("report.pdf", "pdf"))
+        assertEquals("report.pdf", CodeFileTypes.sanitizeFileName("report.pdf", "pdf"))
+        assertEquals(CodeFileType("pdf", "application/pdf"), CodeFileTypes.forFileName("report.pdf"))
     }
 
     @Test

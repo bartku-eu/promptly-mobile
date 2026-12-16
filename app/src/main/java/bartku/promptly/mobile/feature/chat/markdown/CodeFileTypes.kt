@@ -24,6 +24,7 @@ object CodeFileTypes {
             "yaml", "yml" -> CodeFileType("yaml", "application/yaml")
             "xml", "xaml", "svg" -> CodeFileType("xml", "application/xml")
             "md", "markdown", "mdx" -> CodeFileType("md", "text/markdown")
+            "pdf" -> CodeFileType("pdf", "application/pdf")
             "txt", "text", "plain", "plaintext", "log", "csv" ->
                 CodeFileType("txt", "text/plain")
             "sql", "postgresql", "mysql", "sqlite" -> CodeFileType("sql", "text/plain")
@@ -64,13 +65,7 @@ object CodeFileTypes {
             ?.trim('.')
             ?.take(120)
             ?.trim()
-        val safe = candidate?.let { name ->
-            if (name.endsWith(".pdf", ignoreCase = true)) {
-                name.dropLast(4) + ".md"
-            } else {
-                name
-            }
-        }
+        val safe = candidate
         return safe
             ?.takeIf { it.isNotBlank() && it != "." && it != ".." }
             ?: suggestedFileName(language)

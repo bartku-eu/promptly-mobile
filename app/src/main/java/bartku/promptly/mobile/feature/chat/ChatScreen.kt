@@ -111,6 +111,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -295,6 +296,9 @@ fun ChatScreen(
     val drawerState = rememberDrawerState(
         initialValue = if (drawerInitiallyOpen) DrawerValue.Open else DrawerValue.Closed,
     )
+    val conversationImages = remember(state.messages) {
+        ConversationImageReferences.imageMap(state.messages)
+    }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
@@ -489,17 +493,21 @@ fun ChatScreen(
                     if (state.messages.isEmpty()) {
                         WelcomeState()
                     } else {
-                        MessageList(
-                            messages = state.messages,
-                            onRetry = onRetryMessage,
-                            onSaveImage = { attachment ->
-                                pendingImageSave = attachment
-                                saveImageLauncher.launch(attachment.displayName)
-                            },
-                            onEditImage = onUseImageAsReference,
-                            onOpenImage = { image -> fullScreenImageId = image.id },
-                            onScroll = { focusManager.clearFocus() },
-                        )
+                        CompositionLocalProvider(
+                            LocalConversationImages provides conversationImages,
+                        ) {
+                            MessageList(
+                                messages = state.messages,
+                                onRetry = onRetryMessage,
+                                onSaveImage = { attachment ->
+                                    pendingImageSave = attachment
+                                    saveImageLauncher.launch(attachment.displayName)
+                                },
+                                onEditImage = onUseImageAsReference,
+                                onOpenImage = { image -> fullScreenImageId = image.id },
+                                onScroll = { focusManager.clearFocus() },
+                            )
+                        }
                     }
                 }
 

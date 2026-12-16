@@ -2255,6 +2255,88 @@ $richCode
     }
 
     @Test
+    fun pdfFileCardLight() {
+        capture("file-card-pdf-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    messages = listOf(
+                        UiMessage(
+                            id = "file-1",
+                            role = ChatRole.ASSISTANT,
+                            text = "Gotowe.\n\n" +
+                                "```markdown filename=\"przepis-na-pizze.pdf\"\n" +
+                                "# Przepis na pizzę\n\n" +
+                                "![Pizza z mozzarellą](image:1)\n\n" +
+                                "## Składniki\n\n- Mąka\n- Pomidory\n" +
+                                "```",
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun pdfFileCardDark() {
+        capture("file-card-pdf-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = ChatUiState(
+                    history = sampleHistory(),
+                    modelLabel = "Mock Fast",
+                    messages = listOf(
+                        UiMessage(
+                            id = "file-1",
+                            role = ChatRole.ASSISTANT,
+                            text = "Gotowe.\n\n" +
+                                "```markdown filename=\"instrukcja.pdf\"\n" +
+                                "# Instrukcja\n\nTreść dokumentu.\n" +
+                                "```",
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun pdfFileCardOffersSaveOnly() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        messages = listOf(
+                            UiMessage(
+                                id = "file-1",
+                                role = ChatRole.ASSISTANT,
+                                text = "Gotowe.\n\n" +
+                                    "```markdown filename=\"przepis.pdf\"\n" +
+                                    "# Przepis\n\nTreść.\n" +
+                                    "```",
+                            ),
+                        ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.file_card_save_pdf))
+            .assertExists()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.file_card_preview))
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.code_block_copy))
+            .assertDoesNotExist()
+    }
+
+    @Test
     fun fileCardExpandsToPreview() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {

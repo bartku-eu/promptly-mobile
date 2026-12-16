@@ -78,6 +78,8 @@
     <string name="code_block_copied">Skopiowano</string>
     <string name="code_block_download">Pobierz kod</string>
     <string name="file_card_save">Zapisz plik</string>
+    <string name="file_card_save_pdf">Zapisz PDF</string>
+    <string name="file_card_pdf_label">PDF</string>
     <string name="file_card_preview">Pokaż plik</string>
     <string name="file_card_hide">Ukryj plik</string>
     <string name="code_block_saved">Zapisano</string>

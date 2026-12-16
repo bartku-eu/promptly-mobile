@@ -78,6 +78,8 @@
     <string name="code_block_copied">Copied</string>
     <string name="code_block_download">Download code</string>
     <string name="file_card_save">Save file</string>
+    <string name="file_card_save_pdf">Save PDF</string>
+    <string name="file_card_pdf_label">PDF</string>
     <string name="file_card_preview">Show file</string>
     <string name="file_card_hide">Hide file</string>
     <string name="code_block_saved">Saved</string>

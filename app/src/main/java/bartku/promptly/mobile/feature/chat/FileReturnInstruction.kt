@@ -30,13 +30,20 @@ object FileReturnInstruction {
         "zwroc plik",
         "return file",
     )
+    private val PDF_WORD = Regex("""\bpdf\b""", RegexOption.IGNORE_CASE)
 
-    fun forRequest(text: String, attachments: List<UiAttachment>): String? {
+    fun forRequest(
+        text: String,
+        attachments: List<UiAttachment>,
+        conversationImages: List<IndexedConversationImage> = emptyList(),
+    ): String? {
         val documents = attachments.filter { attachment ->
             attachment.kind == AttachmentKind.DOCUMENT && !attachment.text.isNullOrBlank()
         }
         val lower = text.lowercase()
-        val mentionsFile = FILE_WORD.containsMatchIn(text) ||
+        val mentionsPdf = PDF_WORD.containsMatchIn(text)
+        val mentionsFile = mentionsPdf ||
+            FILE_WORD.containsMatchIn(text) ||
             FILE_SIGNAL.any { lower.contains(it) } ||
             FILE_EXTENSION.containsMatchIn(text)
         if (documents.isEmpty() && !mentionsFile) return null
@@ -56,6 +63,39 @@ object FileReturnInstruction {
                 "Return each complete file in a separate block with its own filename. " +
                     "Do not truncate the file, do not return a diff and do not add commentary inside the block.",
             )
+            if (mentionsPdf) {
+                appendLine(
+                    "For a PDF request, the app renders the PDF locally from Markdown. " +
+                        "Return the complete document as Markdown in a fenced block whose filename ends in .pdf. " +
+                        "Never return raw PDF bytes or base64.",
+                )
+                appendLine("Example PDF block:")
+                appendLine("````markdown filename=\"przepis.pdf\"")
+                appendLine("# Przepis\n\nTreść dokumentu...")
+                appendLine("````")
+                if (conversationImages.isNotEmpty()) {
+                    appendLine(
+                        "To embed an image from this conversation, put a Markdown image on its own line " +
+                            "exactly where it should appear in the document: ![Opis](image:N). " +
+                            "Select only images that are relevant to the document and omit unrelated images. " +
+                            "Do not invent image references that are not listed below.",
+                    )
+                    appendLine("Available conversation images:")
+                    conversationImages.forEach { reference ->
+                        val context = reference.context
+                            ?.takeIf { it.isNotBlank() }
+                            ?.let { " (context: \"$it\")" }
+                            .orEmpty()
+                        appendLine(
+                            "- image:${reference.index} = ${reference.attachment.displayName}$context",
+                        )
+                    }
+                } else {
+                    appendLine(
+                        "No images are available in this conversation; do not include image references.",
+                    )
+                }
+            }
             if (documents.isNotEmpty()) {
                 appendLine(
                     "Attached files: " +
@@ -64,8 +104,9 @@ object FileReturnInstruction {
                 )
                 if (documents.any { it.displayName.endsWith(".pdf", ignoreCase = true) }) {
                     appendLine(
-                        "The attached PDF was extracted as text. Return edited PDF content " +
-                            "as a Markdown .md file, not as a PDF.",
+                        "The attached PDF was extracted as text. If the user asks for a new or updated PDF, " +
+                            "return the complete content as Markdown in a .pdf file block; otherwise return " +
+                            "edited content as a Markdown .md file.",
                     )
                 }
             }

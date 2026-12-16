@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +71,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.feature.chat.LocalConversationImages
+import bartku.promptly.mobile.feature.chat.pdf.PdfDocumentRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -179,6 +182,12 @@ private fun MarkdownBlockView(
         )
 
         is MarkdownBlock.Table -> TableBlock(block, color, isUser)
+
+        is MarkdownBlock.Image -> Text(
+            text = block.description.ifBlank { block.url },
+            style = MaterialTheme.typography.bodyLarge,
+            color = color,
+        )
 
         MarkdownBlock.Rule -> HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant,
@@ -399,10 +408,14 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val conversationImages = LocalConversationImages.current
     val fileName = remember(block.fileName) {
         block.fileName?.let { CodeFileTypes.sanitizeFileName(it, block.language) }
     }
     val isFile = fileName != null
+    val isPdfFile = remember(fileName) {
+        fileName?.endsWith(".pdf", ignoreCase = true) == true
+    }
     val fileType = remember(fileName, block.language) {
         if (fileName != null) {
             CodeFileTypes.forFileName(fileName)
@@ -414,20 +427,36 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
     val previewScroll = rememberScrollState()
     var copied by remember(block.code) { mutableStateOf(false) }
     var saveState by remember(block.code) { mutableStateOf<SaveState?>(null) }
+    var pendingPdfBytes by remember(block.code, fileName) { mutableStateOf<ByteArray?>(null) }
+    var preparingPdf by remember(block.code, fileName) { mutableStateOf(false) }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(fileType.mimeType),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            pendingPdfBytes = null
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    val stream = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
-                    stream.use { output ->
-                        output.write(block.code.toByteArray(Charsets.UTF_8))
-                    }
-                    true
-                }.getOrDefault(false)
+            val bytes = if (isPdfFile) {
+                pendingPdfBytes
+            } else {
+                block.code.toByteArray(Charsets.UTF_8)
+            }
+            pendingPdfBytes = null
+            val saved = if (bytes == null) {
+                false
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: return@runCatching false
+                        stream.use { output ->
+                            output.write(bytes)
+                        }
+                        true
+                    }.getOrDefault(false)
+                }
             }
             saveState = if (saved) SaveState.SAVED else SaveState.FAILED
         }
@@ -484,7 +513,11 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
             ) {
                 if (isFile) {
                     Icon(
-                        imageVector = Icons.Outlined.Description,
+                        imageVector = if (isPdfFile) {
+                            Icons.Outlined.PictureAsPdf
+                        } else {
+                            Icons.Outlined.Description
+                        },
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = colors.onSurfaceVariant,
@@ -499,7 +532,11 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = languageLabel,
+                            text = if (isPdfFile) {
+                                stringResource(R.string.file_card_pdf_label)
+                            } else {
+                                languageLabel
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
@@ -541,7 +578,7 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                     null -> Unit
                 }
                 if (block.closed) {
-                    if (isFile) {
+                    if (isFile && !isPdfFile) {
                         IconButton(
                             onClick = { expanded = !expanded },
                             modifier = Modifier.size(36.dp),
@@ -560,38 +597,71 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            copyToClipboard(context, block.code)
-                            copied = true
-                        },
-                        modifier = if (isFile) Modifier.size(36.dp) else Modifier,
-                    ) {
-                        Icon(
-                            imageVector = if (copied) {
-                                Icons.Outlined.Check
-                            } else {
-                                Icons.Outlined.ContentCopy
+                    if (!isPdfFile) {
+                        IconButton(
+                            onClick = {
+                                copyToClipboard(context, block.code)
+                                copied = true
                             },
-                            contentDescription = stringResource(
-                                if (copied) R.string.code_block_copied else R.string.code_block_copy,
-                            ),
-                            modifier = Modifier.size(18.dp),
-                            tint = colors.onSurfaceVariant,
-                        )
+                            modifier = if (isFile) Modifier.size(36.dp) else Modifier,
+                        ) {
+                            Icon(
+                                imageVector = if (copied) {
+                                    Icons.Outlined.Check
+                                } else {
+                                    Icons.Outlined.ContentCopy
+                                },
+                                contentDescription = stringResource(
+                                    if (copied) R.string.code_block_copied else R.string.code_block_copy,
+                                ),
+                                modifier = Modifier.size(18.dp),
+                                tint = colors.onSurfaceVariant,
+                            )
+                        }
                     }
                     IconButton(
                         onClick = {
-                            launcher.launch(
-                                fileName ?: CodeFileTypes.suggestedFileName(block.language),
-                            )
+                            if (isPdfFile) {
+                                if (!preparingPdf) {
+                                    preparingPdf = true
+                                    scope.launch {
+                                        val bytes = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                PdfDocumentRenderer.render(
+                                                    context = context,
+                                                    markdown = block.code,
+                                                    images = conversationImages,
+                                                )
+                                            }.getOrNull()
+                                        }
+                                        preparingPdf = false
+                                        if (bytes == null) {
+                                            saveState = SaveState.FAILED
+                                        } else {
+                                            pendingPdfBytes = bytes
+                                            launcher.launch(
+                                                fileName
+                                                    ?: CodeFileTypes.suggestedFileName(block.language),
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                launcher.launch(
+                                    fileName ?: CodeFileTypes.suggestedFileName(block.language),
+                                )
+                            }
                         },
                         modifier = if (isFile) Modifier.size(36.dp) else Modifier,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,
                             contentDescription = stringResource(
-                                if (isFile) R.string.file_card_save else R.string.code_block_download,
+                                when {
+                                    isPdfFile -> R.string.file_card_save_pdf
+                                    isFile -> R.string.file_card_save
+                                    else -> R.string.code_block_download
+                                },
                             ),
                             modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariant,

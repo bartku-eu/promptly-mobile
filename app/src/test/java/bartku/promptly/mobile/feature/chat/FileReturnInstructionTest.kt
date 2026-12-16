@@ -62,4 +62,62 @@ class FileReturnInstructionTest {
         assertEquals(true, instruction?.contains("a.md"))
         assertEquals(true, instruction?.contains("b.md"))
     }
+
+    @Test
+    fun pdfRequestAddsMarkdownPdfAndImageReferences() {
+        val images = listOf(
+            IndexedConversationImage(
+                index = 1,
+                attachment = UiAttachment(
+                    id = "img-1",
+                    kind = AttachmentKind.IMAGE,
+                    displayName = "pizza.png",
+                    mimeType = "image/png",
+                    sizeBytes = 10,
+                    imageBytes = byteArrayOf(1, 2, 3),
+                ),
+                context = "Zdjęcie pizzy",
+            ),
+            IndexedConversationImage(
+                index = 2,
+                attachment = UiAttachment(
+                    id = "img-2",
+                    kind = AttachmentKind.IMAGE,
+                    displayName = "dog.jpg",
+                    mimeType = "image/jpeg",
+                    sizeBytes = 10,
+                    imageBytes = byteArrayOf(4, 5, 6),
+                ),
+                context = "Pies",
+            ),
+        )
+
+        val instruction = FileReturnInstruction.forRequest(
+            text = "Przygotuj przepis na pizzę jako PDF",
+            attachments = emptyList(),
+            conversationImages = images,
+        )
+
+        assertTrue(instruction != null)
+        val text = instruction!!
+        assertTrue(text.contains(".pdf"))
+        assertTrue(text.contains("Markdown"))
+        assertTrue(text.contains("image:1"))
+        assertTrue(text.contains("pizza.png"))
+        assertTrue(text.contains("Zdjęcie pizzy"))
+        assertTrue(text.contains("image:2"))
+        assertTrue(text.contains("dog.jpg"))
+        assertTrue(text.contains("relevant"))
+        assertTrue(text.contains("base64"))
+    }
+
+    @Test
+    fun pdfRequestWithoutImagesForbidsImageReferences() {
+        val instruction = FileReturnInstruction.forRequest(
+            text = "Zrób instrukcję PDF",
+            attachments = emptyList(),
+        )
+        assertTrue(instruction != null)
+        assertTrue(instruction!!.contains("No images are available"))
+    }
 }

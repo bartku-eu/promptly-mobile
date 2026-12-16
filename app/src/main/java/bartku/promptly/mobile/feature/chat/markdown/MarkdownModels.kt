@@ -33,6 +33,11 @@ sealed interface MarkdownBlock {
         val rows: List<List<List<MarkdownInline>>>,
     ) : MarkdownBlock
 
+    data class Image(
+        val description: String,
+        val url: String,
+    ) : MarkdownBlock
+
     data object Rule : MarkdownBlock
 }
 

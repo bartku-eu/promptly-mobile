@@ -313,7 +313,18 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-        val fileInstruction = FileReturnInstruction.forRequest(text, pending)
+        val fileInstruction = FileReturnInstruction.forRequest(
+            text = text,
+            attachments = pending,
+            conversationImages = ConversationImageReferences.collect(
+                current.messages + UiMessage(
+                    id = userMessageId,
+                    role = ChatRole.USER,
+                    text = text,
+                    attachments = pending,
+                ),
+            ),
+        )
 
         activeConversationId = conversationId
         activeAssistantId = assistantId
@@ -791,7 +802,15 @@ class ChatViewModel @JvmOverloads constructor(
             .take(index)
             .lastOrNull { it.role == ChatRole.USER }
         val fileInstruction = retryUserMessage
-            ?.let { FileReturnInstruction.forRequest(it.text, it.attachments) }
+            ?.let {
+                FileReturnInstruction.forRequest(
+                    text = it.text,
+                    attachments = it.attachments,
+                    conversationImages = ConversationImageReferences.collect(
+                        current.messages.take(index),
+                    ),
+                )
+            }
 
         activeAssistantId = messageId
         _state.update { state ->

@@ -111,6 +111,17 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun parsesStandaloneImageBlock() {
+        val blocks = MarkdownParser.parse(
+            "Opis pizzy:\n\n![Pizza z mozzarellą](image:2)\n\nSkładniki",
+        )
+        assertEquals(3, blocks.size)
+        val image = blocks[1] as MarkdownBlock.Image
+        assertEquals("Pizza z mozzarellą", image.description)
+        assertEquals("image:2", image.url)
+    }
+
+    @Test
     fun parsesBareFileNameInFenceInfo() {
         val code = MarkdownParser.parse(
             "```kotlin Main.kt\nfun main() = Unit\n```",
