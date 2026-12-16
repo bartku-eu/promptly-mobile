@@ -79,6 +79,23 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migratesVersionSixToVersionSevenAddingAttachmentSourceLabel() {
+        val databaseName = "promptly-migration-6-7.db"
+        helper.createDatabase(databaseName, 6).close()
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            7,
+            true,
+            PromptlyDatabase.MIGRATION_6_7,
+        ).use { database ->
+            database.query("SELECT sourceLabel FROM attachments").use { cursor ->
+                assertTrue(!cursor.moveToFirst())
+            }
+        }
+    }
+
+    @Test
     fun migratesVersionOneToVersionTwo() {        val databaseName = "promptly-migration-test.db"
         helper.createDatabase(databaseName, 1).apply {
             execSQL(

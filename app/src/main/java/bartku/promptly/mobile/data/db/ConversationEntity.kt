@@ -66,4 +66,5 @@ data class AttachmentEntity(
     val sizeBytes: Long,
     val localPath: String?,
     val textContent: String?,
+    val sourceLabel: String? = null,
 )

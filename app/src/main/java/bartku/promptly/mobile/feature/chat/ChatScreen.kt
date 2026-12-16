@@ -1065,6 +1065,9 @@ private fun MessageBubble(
     val imageAttachments = message.attachments.filter {
         it.kind == AttachmentKind.IMAGE && it.imageBytes != null
     }
+    val imageSourceLabels = imageAttachments
+        .mapNotNull { it.sourceLabel?.takeIf { label -> label.isNotBlank() } }
+        .distinct()
     val imageIds = imageAttachments.mapTo(mutableSetOf()) { it.id }
     val documentAttachments = message.attachments.filter { it.id !in imageIds }
     val hasBody = documentAttachments.isNotEmpty() ||
@@ -1103,6 +1106,20 @@ private fun MessageBubble(
                             onEditImage = onEditImage,
                             onOpenImage = onOpenImage,
                         )
+                        if (imageSourceLabels.isNotEmpty()) {
+                            Text(
+                                text = imageSourceLabels.joinToString(", "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isUser) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .testTag("generated_image_source"),
+                            )
+                        }
                     }
                     if (hasBody) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {

@@ -82,7 +82,7 @@
     <string name="image_cost_confirm_body">Szacowany koszt: ~$%1$s. Provider może rozliczyć rzeczywiste zużycie.</string>
     <string name="image_tool_cost_confirm_title">Wygenerować obraz?</string>
     <string name="image_tool_cost_confirm_body">Model %1$s chce wygenerować obraz dla: „%2$s”.\nSzacowany koszt: ~$%3$s. Provider może rozliczyć rzeczywiste zużycie.</string>
-    <string name="tool_generating_image">Generowanie obrazu z %1$s...</string>
+    <string name="tool_generating_image">Generowanie obrazu z %1$s (%2$s)...</string>
     <string name="image_cost_unknown">Brak szacunku kosztu</string>
     <string name="code_block_copy">Kopiuj kod</string>
     <string name="code_block_copied">Skopiowano</string>

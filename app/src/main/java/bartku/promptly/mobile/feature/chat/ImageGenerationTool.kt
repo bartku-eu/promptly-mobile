@@ -29,6 +29,7 @@ internal sealed interface ImageToolResolution {
 internal data class ImageToolModelOption(
     val key: String,
     val displayName: String,
+    val providerName: String,
     val model: ImageModelInfo,
 )
 
@@ -63,15 +64,24 @@ internal object ImageGenerationTool {
             )
             if (availableModels.isNotEmpty()) {
                 val availableText = availableModels.joinToString(", ") { option ->
-                    "${option.key} = ${option.displayName}"
+                    "${option.key} = ${option.displayName} — ${option.providerName}"
                 }
+                val modelValues = buildList {
+                    availableModels.forEach { option ->
+                        add(option.key)
+                        add(option.displayName)
+                    }
+                }.distinct()
                 add(
                     ToolParameter(
                         name = "model",
                         description = "Optional graphics model to use. Omit to use the default graphics model" +
                             (defaultModelKey?.let { " ($it)" } ?: "") +
-                            ". Available models: $availableText",
-                        enumValues = availableModels.map { it.key },
+                            ". If the user names a provider, pass its provider-qualified key; if the user names " +
+                            "only a model without a provider, pass just the model name and the app will prefer " +
+                            "the native provider (OpenAI or Google Gemini), then OpenRouter, then OpenCode. " +
+                            "Available models: $availableText",
+                        enumValues = modelValues,
                     ),
                 )
             }
@@ -96,7 +106,10 @@ internal object ImageGenerationTool {
                 "Use when the user asks to create, draw, generate or edit an image. " +
                 "If the user attached an image in the current message, it is passed as a reference. " +
                 "If the user asks for a specific graphics model, pass its model key from the available list; " +
-                "otherwise omit the model argument to use the default graphics model. " +
+                "if the user names a provider like OpenRouter or Google Gemini, choose the key from that provider; " +
+                "if the user names only a model with no provider, pass just the model name so the app prefers " +
+                "the native provider before OpenRouter or OpenCode. " +
+                "Otherwise omit the model argument to use the default graphics model. " +
                 "Omit aspect_ratio and resolution when the user did not request specific values.",
             parameters = parameters,
         )

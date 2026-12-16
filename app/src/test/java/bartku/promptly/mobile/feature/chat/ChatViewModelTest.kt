@@ -763,11 +763,13 @@ class ChatViewModelTest {
             val message = state.messages.last()
             assertEquals("Generuję obraz.\n\nGotowe.", message.text)
             assertEquals(1, message.attachments.size)
+            assertEquals("Fake Image Model · fake-image", message.attachments.single().sourceLabel)
             assertNull(message.errorText)
             val conversationId = state.selectedConversationId!!
             val stored = (application as PromptlyApplication).container
                 .conversationRepository.messages(conversationId)
             assertEquals(1, stored.last().attachments.size)
+            assertEquals("Fake Image Model · fake-image", stored.last().attachments.single().sourceLabel)
             assertTrue(stored.last().text.contains("Gotowe."))
         } finally {
             clearFakeImageTool(application)
@@ -796,7 +798,8 @@ class ChatViewModelTest {
             }
             val pending = viewModel.state.value.pendingImageToolConfirmation!!
             assertEquals("kot", pending.prompt)
-            assertEquals("Fake Image Model", pending.modelLabel)
+            assertTrue(pending.modelLabel.contains("Fake Image Model"))
+            assertTrue(pending.modelLabel.contains("fake-image"))
             assertTrue(imageAdapter.requests.isEmpty())
 
             viewModel.onConfirmImageTool()
@@ -1052,6 +1055,124 @@ class ChatViewModelTest {
             settings.setImageRouterModelEnabled(false)
             settings.setImageRouterModel(ModelSelection())
             settings.setImageIntentLlmRouterEnabled(false)
+            clearFakeGraphics(application)
+        }
+    }
+
+    private fun nanoBananaModel(providerId: String, modelId: String) =
+        fakeImageModel().copy(
+            providerId = providerId,
+            modelId = modelId,
+            displayName = "Nano Banana 2.1",
+        )
+
+    @Test
+    fun chatToolWithoutProviderPrefersNativeProviderForDuplicateModelName() = runBlocking {
+        val geminiAdapter = FakeImageAdapter(
+            models = listOf(nanoBananaModel("gemini", "gemini-nano-banana-2.1")),
+            providerId = "gemini",
+        )
+        val openRouterAdapter = FakeImageAdapter(
+            models = listOf(nanoBananaModel("openrouter", "google/gemini-nano-banana-2.1")),
+            providerId = "openrouter",
+        )
+        val openCodeAdapter = FakeImageAdapter(
+            models = listOf(nanoBananaModel("opencode", "gemini-nano-banana-2.1")),
+            providerId = "opencode",
+        )
+        val service = ImageToolChatService("""{"prompt":"kot","model":"Nano Banana 2.1"}""")
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(geminiAdapter, openRouterAdapter, openCodeAdapter),
+                accountsOverride = listOf(
+                    fakeAccount("gemini-account", "gemini", "Google Gemini"),
+                    fakeAccount("openrouter-account", "openrouter", "OpenRouter"),
+                    fakeAccount("opencode-account", "opencode", "OpenCode"),
+                ),
+            )
+            awaitModel(viewModel)
+            viewModel.onDraftChange("Narysuj kota Nano Banana 2.1")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            assertEquals(1, geminiAdapter.requests.size)
+            assertTrue(openRouterAdapter.requests.isEmpty())
+            assertTrue(openCodeAdapter.requests.isEmpty())
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun chatToolProviderPreferenceAndExplicitProviderSelection() = runBlocking {
+        val geminiAdapter = FakeImageAdapter(
+            models = listOf(nanoBananaModel("gemini", "gemini-nano-banana-2.1")),
+            providerId = "gemini",
+        )
+        val openRouterAdapter = FakeImageAdapter(
+            models = listOf(nanoBananaModel("openrouter", "google/gemini-nano-banana-2.1")),
+            providerId = "openrouter",
+        )
+        val openCodeAdapter = FakeImageAdapter(
+            models = listOf(nanoBananaModel("opencode", "gemini-nano-banana-2.1")),
+            providerId = "opencode",
+        )
+        configureFakeGraphics(application)
+        try {
+            val withoutNativeService =
+                ImageToolChatService("""{"prompt":"kot","model":"Nano Banana 2.1"}""")
+            val withoutNative = ChatViewModel(
+                application,
+                withoutNativeService,
+                imageAdaptersOverride = listOf(openRouterAdapter, openCodeAdapter),
+                accountsOverride = listOf(
+                    fakeAccount("openrouter-account", "openrouter", "OpenRouter"),
+                    fakeAccount("opencode-account", "opencode", "OpenCode"),
+                ),
+            )
+            awaitModel(withoutNative)
+            withoutNative.onDraftChange("Narysuj kota")
+            withoutNative.onSend()
+            awaitIdle(withoutNative)
+            assertEquals(1, openRouterAdapter.requests.size)
+            assertTrue(openCodeAdapter.requests.isEmpty())
+
+            val explicitGemini = FakeImageAdapter(
+                models = listOf(nanoBananaModel("gemini", "gemini-nano-banana-2.1")),
+                providerId = "gemini",
+            )
+            val explicitOpenRouter = FakeImageAdapter(
+                models = listOf(nanoBananaModel("openrouter", "google/gemini-nano-banana-2.1")),
+                providerId = "openrouter",
+            )
+            val explicitOpenCode = FakeImageAdapter(
+                models = listOf(nanoBananaModel("opencode", "gemini-nano-banana-2.1")),
+                providerId = "opencode",
+            )
+            val explicitService = ImageToolChatService(
+                """{"prompt":"kot","model":"openrouter::google/gemini-nano-banana-2.1"}""",
+            )
+            val explicit = ChatViewModel(
+                application,
+                explicitService,
+                imageAdaptersOverride = listOf(explicitGemini, explicitOpenRouter, explicitOpenCode),
+                accountsOverride = listOf(
+                    fakeAccount("gemini-account", "gemini", "Google Gemini"),
+                    fakeAccount("openrouter-account", "openrouter", "OpenRouter"),
+                    fakeAccount("opencode-account", "opencode", "OpenCode"),
+                ),
+            )
+            awaitModel(explicit)
+            explicit.onDraftChange("Narysuj kota przez OpenRouter")
+            explicit.onSend()
+            awaitIdle(explicit)
+            assertEquals(1, explicitOpenRouter.requests.size)
+            assertTrue(explicitGemini.requests.isEmpty())
+            assertTrue(explicitOpenCode.requests.isEmpty())
+        } finally {
             clearFakeGraphics(application)
         }
     }

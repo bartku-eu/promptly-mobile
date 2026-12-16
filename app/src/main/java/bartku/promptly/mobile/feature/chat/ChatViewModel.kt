@@ -595,6 +595,7 @@ class ChatViewModel @JvmOverloads constructor(
             ImageToolModelOption(
                 key = tool.key,
                 displayName = tool.model.displayName,
+                providerName = providerDisplayName(tool.selection.providerId),
                 model = tool.model,
             )
         }
@@ -706,21 +707,41 @@ class ChatViewModel @JvmOverloads constructor(
         val available = (availableImageTools() + listOfNotNull(defaultTool))
             .distinctBy { it.key }
         val requestedModel = ImageGenerationTool.requestedModel(call.arguments)
+        val availableText = available.joinToString { tool ->
+            "${tool.key} (${tool.model.displayName} — ${providerDisplayName(tool.selection.providerId)})"
+        }
         val tool = if (requestedModel != null) {
-            available.firstOrNull { candidate ->
-                candidate.key.equals(requestedModel, ignoreCase = true) ||
-                    candidate.model.modelId.equals(requestedModel, ignoreCase = true) ||
+            val exact = available.firstOrNull { candidate ->
+                candidate.key.equals(requestedModel, ignoreCase = true)
+            }
+            if (exact != null) {
+                exact
+            } else {
+                val modelIdMatches = available.filter { candidate ->
+                    candidate.model.modelId.equals(requestedModel, ignoreCase = true)
+                }
+                val displayMatches = available.filter { candidate ->
                     candidate.model.displayName.equals(requestedModel, ignoreCase = true)
-            } ?: return ToolExecutionResult(
-                "Error: Graphics model '$requestedModel' is not available. Available models: " +
-                    available.joinToString { "${it.key} (${it.model.displayName})" } + ".",
-                isError = true,
-            )
+                }
+                val matches = when {
+                    modelIdMatches.isNotEmpty() -> modelIdMatches
+                    displayMatches.isNotEmpty() -> displayMatches
+                    else -> emptyList()
+                }
+                matches.minWithOrNull(
+                    compareBy<ResolvedImageTool>(
+                        { imageProviderPriority(it.selection.providerId) },
+                        { it.key },
+                    ),
+                ) ?: return ToolExecutionResult(
+                    "Error: Graphics model '$requestedModel' is not available. Available models: $availableText.",
+                    isError = true,
+                )
+            }
         } else {
             defaultTool ?: return ToolExecutionResult(
                 "No default graphics model is configured. Specify a model argument or select a default graphics model in Settings. " +
-                    "Available models: " +
-                    available.joinToString { "${it.key} (${it.model.displayName})" } + ".",
+                    "Available models: $availableText.",
                 isError = true,
             )
         }
@@ -740,9 +761,14 @@ class ChatViewModel @JvmOverloads constructor(
                 "Image generation was cancelled by the user. Do not retry unless the user asks again.",
             )
         }
+        val providerName = providerDisplayName(tool.selection.providerId)
         setToolStatus(
             conversationId,
-            app.getString(R.string.tool_generating_image, tool.model.displayName),
+            app.getString(
+                R.string.tool_generating_image,
+                tool.model.displayName,
+                providerName,
+            ),
         )
         return try {
             val result = tool.adapter.generateImage(
@@ -766,8 +792,9 @@ class ChatViewModel @JvmOverloads constructor(
             currentCoroutineContext().ensureActive()
             when (result) {
                 is ProviderResult.Success -> {
+                    val sourceLabel = "${tool.model.displayName} · $providerName"
                     val generatedAttachments = result.value.images.mapIndexed { index, image ->
-                        image.toUiAttachment(attachmentOffset + index)
+                        image.toUiAttachment(attachmentOffset + index, sourceLabel)
                     }
                     ToolExecutionResult(
                         content = buildString {
@@ -812,7 +839,7 @@ class ChatViewModel @JvmOverloads constructor(
             conversationId = conversationId,
             confirmation = ImageToolConfirmation(
                 prompt = request.prompt,
-                modelLabel = model.displayName,
+                modelLabel = "${model.displayName} · ${providerDisplayName(model.providerId)}",
                 estimatedCostUsd = cost,
                 aspectRatio = request.aspectRatio,
                 resolution = request.resolution,
@@ -1800,8 +1827,10 @@ class ChatViewModel @JvmOverloads constructor(
                 when (result) {
                     is ProviderResult.Success -> {
                         val generated = result.value.images
+                        val sourceLabel = "${imageModel.displayName} · " +
+                            providerDisplayName(choice.providerId)
                         val attachments = generated.mapIndexed { index, image ->
-                            image.toUiAttachment(index)
+                            image.toUiAttachment(index, sourceLabel)
                         }
                         currentCoroutineContext().ensureActive()
                         updateMessageUi(conversationId, assistantId) { message ->
@@ -1968,7 +1997,10 @@ class ChatViewModel @JvmOverloads constructor(
         return copy(imageCostUsd = cost)
     }
 
-    private fun GeneratedImage.toUiAttachment(index: Int): UiAttachment {
+    private fun GeneratedImage.toUiAttachment(
+        index: Int,
+        sourceLabel: String? = null,
+    ): UiAttachment {
         val extension = when {
             mimeType.contains("jpeg") -> "jpg"
             mimeType.contains("webp") -> "webp"
@@ -1981,6 +2013,7 @@ class ChatViewModel @JvmOverloads constructor(
             mimeType = mimeType,
             sizeBytes = bytes.size.toLong(),
             imageBytes = bytes,
+            sourceLabel = sourceLabel,
         )
     }
 
@@ -2107,6 +2140,7 @@ class ChatViewModel @JvmOverloads constructor(
         sizeBytes = sizeBytes,
         imageBytes = imageBytes,
         text = text,
+        sourceLabel = sourceLabel,
     )
 
     private fun StoredMessage.toUiMessage(): UiMessage = UiMessage(
@@ -2122,6 +2156,7 @@ class ChatViewModel @JvmOverloads constructor(
                 sizeBytes = attachment.sizeBytes,
                 imageBytes = attachment.imageBytes,
                 text = attachment.text,
+                sourceLabel = attachment.sourceLabel,
             )
         },
         isStreaming = status == StoredMessageStatus.STREAMING,
@@ -2416,6 +2451,18 @@ class ChatViewModel @JvmOverloads constructor(
         if (imageSettingsChanged) {
             persistActiveConversationImageSettings()
         }
+    }
+
+    private fun providerDisplayName(providerId: String?): String {
+        val id = providerId ?: return ""
+        return registry.descriptor(id)?.displayName ?: id
+    }
+
+    private fun imageProviderPriority(providerId: String?): Int = when (providerId?.lowercase()) {
+        "openai", "gemini" -> 0
+        "openrouter" -> 1
+        "opencode" -> 2
+        else -> 3
     }
 
     private fun displayNameFor(model: ModelInfo): String =

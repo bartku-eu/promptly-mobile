@@ -95,18 +95,28 @@ class ImageGenerationToolTest {
         val tool = ImageGenerationTool.definition(
             model = kModel,
             availableModels = listOf(
-                ImageToolModelOption("gemini::image-model", kModel.displayName, kModel),
-                ImageToolModelOption("openai::gpt-image-test", other.displayName, other),
+                ImageToolModelOption(
+                    key = "gemini::image-model",
+                    displayName = kModel.displayName,
+                    providerName = "Google Gemini",
+                    model = kModel,
+                ),
+                ImageToolModelOption(
+                    key = "openai::gpt-image-test",
+                    displayName = other.displayName,
+                    providerName = "OpenAI",
+                    model = other,
+                ),
             ),
             defaultModelKey = "gemini::image-model",
         )
         val modelParam = tool.parameters.single { it.name == "model" }
-        assertEquals(
-            listOf("gemini::image-model", "openai::gpt-image-test"),
-            modelParam.enumValues,
-        )
+        assertTrue("gemini::image-model" in modelParam.enumValues)
+        assertTrue("openai::gpt-image-test" in modelParam.enumValues)
+        assertTrue("GPT Image Test" in modelParam.enumValues)
         assertTrue(modelParam.description.contains("GPT Image Test"))
-        assertTrue(modelParam.description.contains("gemini::image-model"))
+        assertTrue(modelParam.description.contains("Google Gemini"))
+        assertTrue(modelParam.description.contains("native provider"))
         assertEquals(
             "openai::gpt-image-test",
             ImageGenerationTool.requestedModel(

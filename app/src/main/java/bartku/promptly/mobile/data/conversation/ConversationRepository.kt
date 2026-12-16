@@ -55,6 +55,7 @@ data class StoredAttachment(
     val sizeBytes: Long,
     val imageBytes: ByteArray? = null,
     val text: String? = null,
+    val sourceLabel: String? = null,
 )
 
 data class StoredAttachmentInput(
@@ -65,6 +66,7 @@ data class StoredAttachmentInput(
     val sizeBytes: Long,
     val imageBytes: ByteArray? = null,
     val text: String? = null,
+    val sourceLabel: String? = null,
 )
 
 data class StoredMessage(
@@ -221,6 +223,7 @@ class ConversationRepository(
                 sizeBytes = input.sizeBytes,
                 localPath = localPath,
                 textContent = input.text,
+                sourceLabel = input.sourceLabel,
             )
             storedAttachments += StoredAttachment(
                 id = attachmentId,
@@ -230,6 +233,7 @@ class ConversationRepository(
                 sizeBytes = input.sizeBytes,
                 imageBytes = input.imageBytes,
                 text = input.text,
+                sourceLabel = input.sourceLabel,
             )
         }
 
@@ -334,6 +338,7 @@ class ConversationRepository(
             sizeBytes = input.sizeBytes,
             localPath = localPath,
             textContent = input.text,
+            sourceLabel = input.sourceLabel,
         )
     }
 
@@ -351,6 +356,7 @@ class ConversationRepository(
                     sizeBytes = entity.sizeBytes,
                     imageBytes = entity.localPath?.let { attachmentStore.readImage(it) },
                     text = entity.textContent,
+                    sourceLabel = entity.sourceLabel,
                 )
             }
             StoredMessage(

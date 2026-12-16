@@ -82,7 +82,7 @@
     <string name="image_cost_confirm_body">Estimated cost: ~$%1$s. The provider may bill the actual usage.</string>
     <string name="image_tool_cost_confirm_title">Generate image?</string>
     <string name="image_tool_cost_confirm_body">Model %1$s wants to generate an image for: "%2$s".\nEstimated cost: ~$%3$s. The provider may bill the actual usage.</string>
-    <string name="tool_generating_image">Generating image with %1$s…</string>
+    <string name="tool_generating_image">Generating image with %1$s (%2$s)…</string>
     <string name="image_cost_unknown">Cost estimate unavailable</string>
     <string name="code_block_copy">Copy code</string>
     <string name="code_block_copied">Copied</string>

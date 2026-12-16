@@ -48,10 +48,11 @@ Implemented and checkpointed:
 - Stage 50 — PDF document generation from chat with conversation images
 - Stage 51 — contextual graphics chat with intent routing and per-chat image settings
 - Stage 52 — dedicated graphics task models and per-request model selection
+- Stage 53 — provider attribution and native-provider priority for generated images
 
-Phase: **RC**. Candidate Build `261216007` (`versionCode` 129) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216007/`
-and `rc-261216007` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216008` (`versionCode` 130) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216008/`
+and `rc-261216008` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -504,6 +505,26 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 53 — Provider attribution and native-provider priority for generated images
+
+Status: **implemented** in Build `261216008`.
+
+- Image tool model list now includes provider display names (Google Gemini,
+  OpenRouter, OpenAI, OpenCode) alongside provider-qualified keys, and the tool
+  description explicitly tells the text model to respect a named provider.
+- Model matching tries exact provider-qualified key first; when the user names
+  only a model without provider and the name exists for multiple providers, the
+  app picks native providers first (OpenAI/Google Gemini), then OpenRouter,
+  then OpenCode. If the named provider is not connected it falls back to the
+  next available provider; unknown providers/models produce a clear tool error
+  with the available provider-qualified list.
+- Generation status and cost confirmation include both model and provider.
+- Generated images store a persisted `sourceLabel` ("Model · Provider") on the
+  attachment (Room migration 6 → 7); assistant bubbles show it as a discreet
+  caption under the image. Uploaded user images have no source caption.
+- Added provider-priority, provider-qualified selection, persistence/migration,
+  attribution UI and screenshot tests.
 
 ## Stage 52 — Dedicated graphics task models and per-request model selection
 

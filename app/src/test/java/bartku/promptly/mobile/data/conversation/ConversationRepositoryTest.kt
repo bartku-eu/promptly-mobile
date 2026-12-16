@@ -74,6 +74,7 @@ class ConversationRepositoryTest {
                     mimeType = "image/png",
                     sizeBytes = imageBytes.size.toLong(),
                     imageBytes = imageBytes,
+                    sourceLabel = "Nano Banana 3 · Google Gemini",
                 ),
                 StoredAttachmentInput(
                     id = "attachment-2",
@@ -99,6 +100,7 @@ class ConversationRepositoryTest {
         assertEquals("Describe this", messages[0].text)
         assertEquals(2, messages[0].attachments.size)
         assertArrayEquals(imageBytes, messages[0].attachments[0].imageBytes)
+        assertEquals("Nano Banana 3 · Google Gemini", messages[0].attachments[0].sourceLabel)
         assertEquals("# Notes", messages[0].attachments[1].text)
         assertEquals("Answer", messages[1].text)
 

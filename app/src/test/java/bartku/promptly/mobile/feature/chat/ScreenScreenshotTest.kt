@@ -2511,6 +2511,78 @@ $richCode
     }
 
     @Test
+    fun generatedImageSourceLight() {
+        capture("generated-image-source-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = imageConversationState().copy(
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Zielony słoń na deskorolce",
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            text = "Wygenerowałem obraz.",
+                            attachments = listOf(
+                                UiAttachment(
+                                    id = "image-1",
+                                    kind = AttachmentKind.IMAGE,
+                                    displayName = "generated-1.png",
+                                    mimeType = "image/png",
+                                    sizeBytes = 512,
+                                    imageBytes = samplePng(),
+                                    sourceLabel = "Nano Banana 3 · Google Gemini",
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun generatedImageShowsProviderAttribution() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = imageConversationState().copy(
+                        messages = listOf(
+                            UiMessage(
+                                id = "1",
+                                role = ChatRole.USER,
+                                text = "Zielony słoń na deskorolce",
+                            ),
+                            UiMessage(
+                                id = "2",
+                                role = ChatRole.ASSISTANT,
+                                attachments = listOf(
+                                    UiAttachment(
+                                        id = "image-1",
+                                        kind = AttachmentKind.IMAGE,
+                                        displayName = "generated-1.png",
+                                        mimeType = "image/png",
+                                        sizeBytes = 512,
+                                        imageBytes = samplePng(),
+                                        sourceLabel = "Nano Banana 3 · Google Gemini",
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nano Banana 3 · Google Gemini").assertExists()
+        composeRule.onNodeWithTag("generated_image_source").assertExists()
+    }
+
+    @Test
     fun imageIntentEditStatusLight() {
         capture("image-intent-edit-light", ThemeMode.LIGHT) {
             ChatScreen(

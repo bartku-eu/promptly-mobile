@@ -21,6 +21,7 @@ data class UiAttachment(
     val sizeBytes: Long,
     val imageBytes: ByteArray? = null,
     val text: String? = null,
+    val sourceLabel: String? = null,
 )
 
 data class ModelChoice(
