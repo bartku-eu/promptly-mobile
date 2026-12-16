@@ -44,6 +44,17 @@ interface ConversationDao {
     @Query("UPDATE conversations SET webSearchEnabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateWebSearch(id: String, enabled: Boolean, updatedAt: Long)
 
+    @Query(
+        "UPDATE conversations SET imageAspect = :aspect, imageResolution = :resolution, " +
+            "imageQuality = :quality WHERE id = :id",
+    )
+    suspend fun updateImageSettings(
+        id: String,
+        aspect: String?,
+        resolution: String?,
+        quality: String?,
+    )
+
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun delete(id: String)
 

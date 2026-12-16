@@ -46,10 +46,11 @@ Implemented and checkpointed:
 - Stage 48 — image context across image and text models
 - Stage 49 — image generation tool calling from text chat
 - Stage 50 — PDF document generation from chat with conversation images
+- Stage 51 — contextual graphics chat with intent routing and per-chat image settings
 
-Phase: **RC**. Candidate Build `261216005` (`versionCode` 127) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216005/`
-and `rc-261216005` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261216006` (`versionCode` 128) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216006/`
+and `rc-261216006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -502,6 +503,36 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 51 — Contextual graphics chat with intent routing and per-chat image settings
+
+Status: **implemented** in Build `261216006`.
+
+- Follow-up prompts in Graphics mode now automatically chain from the latest
+  conversation image. Local rule-based intent classification runs immediately
+  by default, distinguishing edit prompts (e.g. "zmień hulajnogę na rower",
+  "dodaj czapkę", "popraw tło") from new image prompts ("nowy obraz",
+  "wygeneruj od zera"). Ambiguous prompts show a subtle choice: edit the last
+  image or create a new one.
+- The subtle composer status shows the predicted mode (editing last image,
+  editing selected image, new image, ambiguous choice) and pending/running
+  routing state.
+- Optional Settings toggle **Smart image intent routing** (default off) uses
+  the active text model through structured tool calling to decide edit/new and
+  which conversation image reference (`image:N`) to edit. If the text model is
+  missing, unsupported, fails or returns invalid data, routing falls back to
+  local rules. Manually clicking the edit icon on an image always overrides
+  routing.
+- The generated image becomes the new working image for subsequent edits;
+  explicit edit references still allow selecting an older image.
+- Image aspect ratio, resolution and quality are now stored per conversation
+  in the database (migration 5 -> 6), restored when reopening/switching chats,
+  persisted across app restarts, used by subsequent generations/edits, and
+  normalized with persistence when changing to a model that does not support
+  the current values. New graphics conversations start from default values.
+- Covered by classifier/router tests, ViewModel edit/new/ambiguous/LLM/fallback
+  and settings persistence tests, repository/migration tests, settings toggle
+  test and light/dark screenshots.
 
 ## Stage 50 — PDF document generation from chat with conversation images
 

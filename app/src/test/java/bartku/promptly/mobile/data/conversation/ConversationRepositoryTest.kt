@@ -187,6 +187,39 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun persistsConversationImageSettings() = runBlocking {
+        val conversationId = repository.createConversation(
+            title = "Image settings",
+            providerId = "openai",
+            accountId = null,
+            modelId = "gpt-image-test",
+        )
+
+        repository.updateConversationImageSettings(
+            conversationId = conversationId,
+            aspect = "16:9",
+            resolution = "2K",
+            quality = "high",
+        )
+
+        val summary = repository.observeConversations().first().single()
+        assertEquals("16:9", summary.imageAspect)
+        assertEquals("2K", summary.imageResolution)
+        assertEquals("high", summary.imageQuality)
+
+        repository.updateConversationImageSettings(
+            conversationId = conversationId,
+            aspect = "1:1",
+            resolution = "1K",
+            quality = "medium",
+        )
+        val updated = repository.observeConversations().first().single()
+        assertEquals("1:1", updated.imageAspect)
+        assertEquals("1K", updated.imageResolution)
+        assertEquals("medium", updated.imageQuality)
+    }
+
+    @Test
     fun completesImageMessageWithAttachments() = runBlocking {
         val conversationId = repository.createConversation(
             title = "Image",

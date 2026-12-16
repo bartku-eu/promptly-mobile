@@ -72,6 +72,7 @@ data class AppSettings(
     val defaultImageModelEnabled: Boolean = false,
     val defaultImageModel: ModelSelection = ModelSelection(),
     val chatImageToolsEnabled: Boolean = true,
+    val imageIntentLlmRouterEnabled: Boolean = false,
     val activeModel: ModelSelection = ModelSelection(),
     val activeImageModel: ModelSelection = ModelSelection(),
     val favoriteModelKeys: Set<String> = emptySet(),
@@ -110,6 +111,7 @@ class SettingsRepository(context: Context) {
                     accountId = preferences[DEFAULT_IMAGE_ACCOUNT_KEY],
                 ),
                 chatImageToolsEnabled = preferences[CHAT_IMAGE_TOOLS_KEY] ?: true,
+                imageIntentLlmRouterEnabled = preferences[IMAGE_INTENT_LLM_KEY] ?: false,
                 activeModel = ModelSelection(
                     providerId = preferences[ACTIVE_PROVIDER_KEY],
                     modelId = preferences[ACTIVE_MODEL_KEY],
@@ -174,6 +176,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setChatImageToolsEnabled(enabled: Boolean) {
         dataStore.edit { it[CHAT_IMAGE_TOOLS_KEY] = enabled }
+    }
+
+    suspend fun setImageIntentLlmRouterEnabled(enabled: Boolean) {
+        dataStore.edit { it[IMAGE_INTENT_LLM_KEY] = enabled }
     }
 
     suspend fun setResponseNotificationsEnabled(enabled: Boolean) {
@@ -259,6 +265,7 @@ class SettingsRepository(context: Context) {
         val DEFAULT_IMAGE_MODEL_KEY = stringPreferencesKey("default_image_model")
         val DEFAULT_IMAGE_ACCOUNT_KEY = stringPreferencesKey("default_image_account")
         val CHAT_IMAGE_TOOLS_KEY = booleanPreferencesKey("chat_image_tools_enabled")
+        val IMAGE_INTENT_LLM_KEY = booleanPreferencesKey("image_intent_llm_router_enabled")
         val ACTIVE_PROVIDER_KEY = stringPreferencesKey("active_provider")
         val ACTIVE_MODEL_KEY = stringPreferencesKey("active_model")
         val ACTIVE_ACCOUNT_KEY = stringPreferencesKey("active_account")

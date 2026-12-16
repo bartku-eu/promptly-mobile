@@ -37,6 +37,7 @@ class AppContainer(context: Context) {
             PromptlyDatabase.MIGRATION_2_3,
             PromptlyDatabase.MIGRATION_3_4,
             PromptlyDatabase.MIGRATION_4_5,
+            PromptlyDatabase.MIGRATION_5_6,
         )
         .build()
 

@@ -46,6 +46,39 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migratesVersionFiveToVersionSixAddingImageSettings() {
+        val databaseName = "promptly-migration-5-6.db"
+        helper.createDatabase(databaseName, 5).apply {
+            execSQL(
+                """
+                INSERT INTO conversations
+                (id, title, providerId, accountId, modelId, createdAt, updatedAt,
+                 hasChatTurns, hasImageTurns, webSearchEnabled)
+                VALUES ('conversation-1', 'Image chat', 'openai', NULL, 'gpt-image-test',
+                        1, 1, 0, 1, NULL)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            6,
+            true,
+            PromptlyDatabase.MIGRATION_5_6,
+        ).use { database ->
+            database.query(
+                "SELECT imageAspect, imageResolution, imageQuality FROM conversations WHERE id = 'conversation-1'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertNull(cursor.getString(0))
+                assertNull(cursor.getString(1))
+                assertNull(cursor.getString(2))
+            }
+        }
+    }
+
+    @Test
     fun migratesVersionOneToVersionTwo() {        val databaseName = "promptly-migration-test.db"
         helper.createDatabase(databaseName, 1).apply {
             execSQL(

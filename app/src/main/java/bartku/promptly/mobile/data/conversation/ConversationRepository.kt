@@ -30,6 +30,9 @@ data class ConversationSummary(
     val hasImageTurns: Boolean = false,
     val kind: ConversationKind = ConversationKind.CHAT,
     val webSearchEnabled: Boolean? = null,
+    val imageAspect: String? = null,
+    val imageResolution: String? = null,
+    val imageQuality: String? = null,
 )
 
 enum class StoredMessageRole {
@@ -94,6 +97,9 @@ class ConversationRepository(
                     hasChatTurns = it.hasChatTurns,
                     hasImageTurns = it.hasImageTurns,
                     webSearchEnabled = it.webSearchEnabled,
+                    imageAspect = it.imageAspect,
+                    imageResolution = it.imageResolution,
+                    imageQuality = it.imageQuality,
                 )
             }
         }
@@ -159,6 +165,20 @@ class ConversationRepository(
 
     suspend fun updateConversationWebSearch(conversationId: String, enabled: Boolean) {
         database.conversationDao().updateWebSearch(conversationId, enabled, clock())
+    }
+
+    suspend fun updateConversationImageSettings(
+        conversationId: String,
+        aspect: String?,
+        resolution: String?,
+        quality: String?,
+    ) {
+        database.conversationDao().updateImageSettings(
+            id = conversationId,
+            aspect = aspect,
+            resolution = resolution,
+            quality = quality,
+        )
     }
 
     suspend fun markChatTurn(conversationId: String) {

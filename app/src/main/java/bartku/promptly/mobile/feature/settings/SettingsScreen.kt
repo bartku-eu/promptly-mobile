@@ -123,6 +123,7 @@ fun SettingsScreen(
     onDefaultImageModelEnabledChange: (Boolean) -> Unit = {},
     onDefaultImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
     onChatImageToolsEnabledChange: (Boolean) -> Unit = {},
+    onImageIntentLlmRouterEnabledChange: (Boolean) -> Unit = {},
 ) {
     var showAddAccount by rememberSaveable { mutableStateOf(false) }
     var pendingDisconnectId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -490,6 +491,33 @@ fun SettingsScreen(
                                 checked = state.chatImageToolsEnabled,
                                 onCheckedChange = onChatImageToolsEnabledChange,
                                 modifier = Modifier.testTag("chat_image_tools_switch"),
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.image_intent_llm),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = stringResource(R.string.image_intent_llm_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(
+                                checked = state.imageIntentLlmRouterEnabled,
+                                onCheckedChange = onImageIntentLlmRouterEnabledChange,
+                                modifier = Modifier.testTag("image_intent_llm_switch"),
                             )
                         }
                     }

@@ -25,5 +25,6 @@ class SettingsMappingTest {
         assertEquals(ThemeMode.SYSTEM, settings.themeMode)
         assertEquals(EffortLevel.MEDIUM, settings.defaultEffort)
         assertEquals(true, settings.chatImageToolsEnabled)
+        assertEquals(false, settings.imageIntentLlmRouterEnabled)
     }
 }

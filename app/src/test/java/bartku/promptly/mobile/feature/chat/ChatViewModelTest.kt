@@ -6,6 +6,9 @@ import bartku.promptly.mobile.PromptlyApplication
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.ChatService
 import bartku.promptly.mobile.application.attachment.AttachmentKind
+import bartku.promptly.mobile.core.domain.Account
+import bartku.promptly.mobile.core.domain.AccountStatus
+import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.ChatMessage
 import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.ContentPart
@@ -30,12 +33,14 @@ import bartku.promptly.mobile.data.settings.ModelSelection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -512,6 +517,7 @@ class ChatViewModelTest {
     private class FakeImageAdapter(
         private val models: List<ImageModelInfo>,
         private val bytes: ByteArray = byteArrayOf(1, 2, 3),
+        private val bytesForRequest: ((ImageGenerationRequest) -> ByteArray)? = null,
     ) : ImageGenerationAdapter {
         override val providerId: String = "fake-image"
         val requests = mutableListOf<ImageGenerationRequest>()
@@ -523,11 +529,93 @@ class ChatViewModelTest {
             credentials: ProviderCredentials?,
         ): ProviderResult<GeneratedImages> {
             requests += request
+            val payload = bytesForRequest?.invoke(request) ?: bytes
             return ProviderResult.Success(
                 GeneratedImages(
-                    images = listOf(GeneratedImage(bytes, "image/png")),
+                    images = listOf(GeneratedImage(payload, "image/png")),
                 ),
             )
+        }
+    }
+
+    private class RouterChatService(
+        private val arguments: String? = null,
+        private val fail: Boolean = false,
+    ) : ChatService(ProviderRegistry(emptyList()), { null }) {
+        val calls = mutableListOf<Pair<List<ChatMessage>, List<ToolDefinition>>>()
+
+        override fun stream(
+            selection: ModelSelection,
+            model: ModelInfo,
+            messages: List<ChatMessage>,
+            effort: EffortLevel,
+            webSearch: Boolean,
+            tools: List<ToolDefinition>,
+        ): Flow<ChatStreamEvent> = flow {
+            calls += messages to tools
+            emit(ChatStreamEvent.Started)
+            if (fail) {
+                emit(ChatStreamEvent.Failed(ProviderFailure.NoNetwork))
+            } else if (arguments != null) {
+                emit(
+                    ChatStreamEvent.ToolCall(
+                        id = "route-1",
+                        name = ImageIntentRouter.TOOL_NAME,
+                        arguments = arguments,
+                    ),
+                )
+            }
+            emit(ChatStreamEvent.Completed)
+        }
+    }
+
+    private fun fakeAccount() = Account(
+        id = "fake-account",
+        providerId = "fake-image",
+        providerName = "Fake Image",
+        label = "Fake",
+        authMethod = AuthMethod.API_KEY,
+        status = AccountStatus.CONNECTED,
+        createdAt = 1L,
+        lastValidatedAt = 1L,
+    )
+
+    private fun fakeImageSelection() = ModelSelection(
+        providerId = "fake-image",
+        modelId = "fake-image-model",
+        accountId = "fake-account",
+    )
+
+    private suspend fun configureFakeGraphics(application: Application) {
+        val settings = (application as PromptlyApplication).container.settingsRepository
+        settings.setDefaultImageModelEnabled(false)
+        settings.setDefaultImageModel(ModelSelection())
+        settings.setActiveImageModel(fakeImageSelection())
+        settings.setImageIntentLlmRouterEnabled(false)
+    }
+
+    private suspend fun clearFakeGraphics(application: Application) {
+        val settings = (application as PromptlyApplication).container.settingsRepository
+        settings.setDefaultImageModelEnabled(false)
+        settings.setDefaultImageModel(ModelSelection())
+        settings.setActiveImageModel(ModelSelection())
+        settings.setImageIntentLlmRouterEnabled(false)
+    }
+
+    private suspend fun awaitActiveImageModel(viewModel: ChatViewModel) {
+        withTimeout(10_000) {
+            while (viewModel.state.value.activeImageSelection != fakeImageSelection()) {
+                delay(10)
+            }
+        }
+    }
+
+    private suspend fun awaitCondition(
+        timeoutMs: Long = 10_000,
+        condition: () -> Boolean,
+    ) {
+        withTimeout(timeoutMs) {
+            while (!condition()) delay(10)
         }
     }
 
@@ -569,8 +657,8 @@ class ChatViewModelTest {
         supportsReferenceImages = true,
         aspectRatios = listOf("1:1", "16:9"),
         resolutions = listOf("1K", "2K"),
-        qualities = listOf("medium"),
-        costs = mapOf("medium" to costUsd),
+        qualities = listOf("medium", "high"),
+        costs = mapOf("medium" to costUsd, "high" to costUsd),
     )
 
     private suspend fun configureFakeImageTool(application: Application) {
@@ -737,6 +825,326 @@ class ChatViewModelTest {
             assertTrue(imageAdapter.requests.isEmpty())
         } finally {
             clearFakeImageTool(application)
+        }
+    }
+
+    @Test
+    fun graphicsFollowUpEditAutomaticallyUsesLastGeneratedImage() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val service = CapturingChatService("OK")
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            assertEquals(1, adapter.requests.size)
+            assertTrue(adapter.requests[0].referenceImages.isEmpty())
+
+            viewModel.onImageDraftChange("zmień hulajnogę na rower")
+            assertEquals(ImagePromptIntent.EDIT, viewModel.state.value.imageIntentPreview)
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+
+            assertEquals(2, adapter.requests.size)
+            assertEquals(1, adapter.requests[1].referenceImages.size)
+            assertArrayEquals(
+                byteArrayOf(1, 2, 3),
+                adapter.requests[1].referenceImages.single().bytes,
+            )
+            assertEquals(1, viewModel.state.value.messages.last().attachments.size)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun graphicsNewImagePromptDoesNotUseReference() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                CapturingChatService("OK"),
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+
+            viewModel.onImageDraftChange("wygeneruj nowy obraz psa na łące")
+            assertEquals(ImagePromptIntent.NEW, viewModel.state.value.imageIntentPreview)
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+
+            assertEquals(2, adapter.requests.size)
+            assertTrue(adapter.requests[1].referenceImages.isEmpty())
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun graphicsAmbiguousPromptWaitsForEditOrNewChoice() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                CapturingChatService("OK"),
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+
+            viewModel.onImageDraftChange("a teraz pies na łące")
+            assertEquals(ImagePromptIntent.AMBIGUOUS, viewModel.state.value.imageIntentPreview)
+            viewModel.onGenerateImage()
+            assertTrue(viewModel.state.value.imageIntentNeedsChoice)
+            assertEquals("a teraz pies na łące", viewModel.state.value.imageDraft)
+            assertEquals(1, adapter.requests.size)
+            assertTrue(viewModel.state.value.imageError != null)
+
+            viewModel.onChooseEditImageIntent()
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            assertEquals(2, adapter.requests.size)
+            assertEquals(1, adapter.requests[1].referenceImages.size)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun graphicsLlmRouterChoosesReferencedImage() = runBlocking {
+        val adapter = FakeImageAdapter(
+            models = listOf(fakeImageModel()),
+            bytesForRequest = { request ->
+                if (request.prompt.contains("pizza", ignoreCase = true)) {
+                    byteArrayOf(10)
+                } else {
+                    byteArrayOf(20)
+                }
+            },
+        )
+        val router = RouterChatService(
+            arguments = """{"action":"edit","reference":"image:1"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                router,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("pizza")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            viewModel.onImageDraftChange("wygeneruj nowy obraz burgera")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            assertEquals(2, adapter.requests.size)
+
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setImageIntentLlmRouterEnabled(true)
+            awaitCondition { viewModel.state.value.imageIntentLlmEnabled }
+
+            viewModel.onImageDraftChange("zmień kolor na czerwony")
+            viewModel.onGenerateImage()
+            awaitCondition {
+                adapter.requests.size == 3 &&
+                    !viewModel.state.value.isGeneratingImage &&
+                    !viewModel.state.value.isAnalyzingImageIntent
+            }
+
+            assertEquals(1, router.calls.size)
+            assertEquals(
+                ImageIntentRouter.TOOL_NAME,
+                router.calls.single().second.single().name,
+            )
+            val sent = adapter.requests[2]
+            assertEquals("zmień kolor na czerwony", sent.prompt)
+            assertEquals(1, sent.referenceImages.size)
+            assertArrayEquals(byteArrayOf(10), sent.referenceImages.single().bytes)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun graphicsLlmRouterFailureFallsBackToLocalRules() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val router = RouterChatService(fail = true)
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                router,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setImageIntentLlmRouterEnabled(true)
+            awaitCondition { viewModel.state.value.imageIntentLlmEnabled }
+
+            viewModel.onImageDraftChange("zmień tło na plażę")
+            viewModel.onGenerateImage()
+            awaitCondition {
+                adapter.requests.size == 2 &&
+                    !viewModel.state.value.isGeneratingImage &&
+                    !viewModel.state.value.isAnalyzingImageIntent
+            }
+
+            assertEquals(1, router.calls.size)
+            assertEquals(1, adapter.requests[1].referenceImages.size)
+            assertNull(viewModel.state.value.imageError)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun graphicsExplicitEditReferenceOverridesIntentRouting() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        val router = RouterChatService("""{"action":"new"}""")
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                router,
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            val firstImage = viewModel.state.value.messages.last().attachments.single()
+
+            val settings = (application as PromptlyApplication).container.settingsRepository
+            settings.setImageIntentLlmRouterEnabled(true)
+            awaitCondition { viewModel.state.value.imageIntentLlmEnabled }
+
+            viewModel.onUseImageAsReference(firstImage)
+            viewModel.onImageDraftChange("wygeneruj nowy obraz psa")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+
+            assertTrue(router.calls.isEmpty())
+            assertEquals(2, adapter.requests.size)
+            assertEquals(1, adapter.requests[1].referenceImages.size)
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun imageSettingsAreRememberedPerConversation() = runBlocking {
+        val adapter = FakeImageAdapter(listOf(fakeImageModel()))
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                CapturingChatService("OK"),
+                imageAdaptersOverride = listOf(adapter),
+                accountsOverride = listOf(fakeAccount()),
+            )
+            awaitModel(viewModel)
+            awaitActiveImageModel(viewModel)
+            viewModel.onNewGraphicsChat()
+
+            viewModel.onImageDraftChange("Zielony słoń na deskorolce")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            val conversationId = viewModel.state.value.selectedConversationId!!
+            assertEquals("1:1", adapter.requests[0].aspectRatio)
+            assertEquals("1K", adapter.requests[0].resolution)
+            assertEquals("medium", adapter.requests[0].quality)
+
+            viewModel.onImageAspectChange("16:9")
+            viewModel.onImageResolutionChange("2K")
+            viewModel.onImageQualityChange("high")
+            val changed = viewModel.state.value
+            assertEquals("16:9", changed.imageAspect)
+            assertEquals("2K", changed.imageResolution)
+            assertEquals("high", changed.imageQuality)
+
+            val repository = (application as PromptlyApplication).container.conversationRepository
+            awaitCondition {
+                val summary = viewModel.state.value.history.firstOrNull { it.id == conversationId }
+                summary?.imageAspect == "16:9" &&
+                    summary.imageResolution == "2K" &&
+                    summary.imageQuality == "high"
+            }
+            val stored = repository.observeConversations().first()
+                .first { it.id == conversationId }
+            assertEquals("16:9", stored.imageAspect)
+            assertEquals("2K", stored.imageResolution)
+            assertEquals("high", stored.imageQuality)
+
+            viewModel.onImageDraftChange("wygeneruj nowy obraz w 16:9")
+            viewModel.onGenerateImage()
+            awaitIdle(viewModel)
+            assertEquals("16:9", adapter.requests[1].aspectRatio)
+            assertEquals("2K", adapter.requests[1].resolution)
+            assertEquals("high", adapter.requests[1].quality)
+
+            viewModel.onNewGraphicsChat()
+            val newChat = viewModel.state.value
+            assertEquals("1:1", newChat.imageAspect)
+            assertEquals("1K", newChat.imageResolution)
+            assertEquals("medium", newChat.imageQuality)
+
+            awaitCondition {
+                viewModel.state.value.history.any { it.id == conversationId }
+            }
+            viewModel.onSelectConversation(conversationId)
+            awaitCondition {
+                viewModel.state.value.selectedConversationId == conversationId &&
+                    viewModel.state.value.messages.isNotEmpty()
+            }
+            val restored = viewModel.state.value
+            assertEquals("16:9", restored.imageAspect)
+            assertEquals("2K", restored.imageResolution)
+            assertEquals("high", restored.imageQuality)
+        } finally {
+            clearFakeGraphics(application)
         }
     }
 

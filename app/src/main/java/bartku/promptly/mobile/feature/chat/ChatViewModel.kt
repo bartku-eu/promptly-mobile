@@ -69,6 +69,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val MAX_IMAGE_REFERENCES = 4
+private const val DEFAULT_IMAGE_ASPECT = "1:1"
+private const val DEFAULT_IMAGE_RESOLUTION = "1K"
+private const val DEFAULT_IMAGE_QUALITY = "medium"
 
 private enum class RunningKind {
     CHAT,
@@ -104,6 +107,7 @@ class ChatViewModel @JvmOverloads constructor(
     application: Application,
     chatServiceOverride: ChatService? = null,
     imageAdaptersOverride: List<ImageGenerationAdapter>? = null,
+    accountsOverride: List<Account>? = null,
 ) : AndroidViewModel(application) {
     private val app = application
     private val container = (application as PromptlyApplication).container
@@ -124,11 +128,12 @@ class ChatViewModel @JvmOverloads constructor(
 
     private var settingsValue = AppSettings()
     private var cachedModels: List<ModelInfo> = emptyList()
-    private var accounts: List<Account> = emptyList()
+    private var accounts: List<Account> = accountsOverride.orEmpty()
     private val runningJobs = mutableMapOf<String, RunningGeneration>()
     private val toolStatusByConversation = mutableMapOf<String, String>()
     private val pendingImageConfirmations = ArrayDeque<PendingImageConfirmation>()
     private val historyImageCache = ConcurrentHashMap<String, ContentPart.Image>()
+    private var imageIntentJob: Job? = null
     private var loadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var webSearchTouched = false
@@ -155,6 +160,7 @@ class ChatViewModel @JvmOverloads constructor(
                     applyDefaultModelsForNewConversation(ComposerMode.CHAT, includeChat = true)
                 }
                 deriveModelState()
+                refreshImageIntentPreview()
                 if (!settingsLoaded) {
                     settingsLoaded = true
                     _state.update { it.copy(isReady = true) }
@@ -167,10 +173,12 @@ class ChatViewModel @JvmOverloads constructor(
                 deriveModelState()
             }
         }
-        viewModelScope.launch {
-            accountRepository.observeAccounts().collect { observed ->
-                accounts = observed
-                deriveModelState()
+        if (accountsOverride == null) {
+            viewModelScope.launch {
+                accountRepository.observeAccounts().collect { observed ->
+                    accounts = observed
+                    deriveModelState()
+                }
             }
         }
         viewModelScope.launch {
@@ -924,6 +932,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     private fun startNewConversation(mode: ComposerMode) {
+        imageIntentJob?.cancel()
+        imageIntentJob = null
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
@@ -945,6 +955,13 @@ class ChatViewModel @JvmOverloads constructor(
                 imageDraft = "",
                 imageReferences = emptyList(),
                 imageError = null,
+                imageAspect = DEFAULT_IMAGE_ASPECT,
+                imageResolution = DEFAULT_IMAGE_RESOLUTION,
+                imageQuality = DEFAULT_IMAGE_QUALITY,
+                imageIntentPreview = ImagePromptIntent.NEW,
+                imageIntentOverride = null,
+                imageIntentNeedsChoice = false,
+                isAnalyzingImageIntent = false,
                 modelNotice = null,
                 effortNotice = null,
                 toolStatus = null,
@@ -953,6 +970,7 @@ class ChatViewModel @JvmOverloads constructor(
         webSearchTouched = false
         applyDefaultModelsForNewConversation(mode)
         deriveModelState()
+        refreshImageIntentPreview()
     }
 
     private fun applyDefaultModelsForNewConversation(
@@ -998,6 +1016,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onSelectConversation(conversationId: String) {
+        imageIntentJob?.cancel()
+        imageIntentJob = null
         loadJob?.cancel()
         container.responseNotifier.cancel(conversationId)
         activeConversationId = conversationId
@@ -1045,9 +1065,17 @@ class ChatViewModel @JvmOverloads constructor(
                 imageDraft = "",
                 imageReferences = emptyList(),
                 imageError = null,
+                imageAspect = summary?.imageAspect ?: DEFAULT_IMAGE_ASPECT,
+                imageResolution = summary?.imageResolution ?: DEFAULT_IMAGE_RESOLUTION,
+                imageQuality = summary?.imageQuality ?: DEFAULT_IMAGE_QUALITY,
+                imageIntentPreview = ImagePromptIntent.NEW,
+                imageIntentOverride = null,
+                imageIntentNeedsChoice = false,
+                isAnalyzingImageIntent = false,
                 modelNotice = null,
-            )
+            ).withImageCost()
         }
+        refreshImageIntentPreview()
         loadJob = viewModelScope.launch {
             val stored = runCatching {
                 conversationRepository.messages(conversationId)
@@ -1059,6 +1087,7 @@ class ChatViewModel @JvmOverloads constructor(
                     state.copy(messages = stored.map { it.toUiMessage() })
                 }
             }
+            refreshImageIntentPreview()
         }
     }
 
@@ -1083,6 +1112,8 @@ class ChatViewModel @JvmOverloads constructor(
         publishPendingImageConfirmation()
         toolStatusByConversation.remove(conversationId)
         if (activeConversationId == conversationId) {
+            imageIntentJob?.cancel()
+            imageIntentJob = null
             loadJob?.cancel()
             loadJob = null
             activeConversationId = null
@@ -1098,8 +1129,15 @@ class ChatViewModel @JvmOverloads constructor(
                     imageDraft = "",
                     imageReferences = emptyList(),
                     imageError = null,
+                    imageAspect = DEFAULT_IMAGE_ASPECT,
+                    imageResolution = DEFAULT_IMAGE_RESOLUTION,
+                    imageQuality = DEFAULT_IMAGE_QUALITY,
+                    imageIntentPreview = ImagePromptIntent.NEW,
+                    imageIntentOverride = null,
+                    imageIntentNeedsChoice = false,
+                    isAnalyzingImageIntent = false,
                     toolStatus = null,
-                )
+                ).withImageCost()
             }
             publishGenerationState()
         }
@@ -1115,6 +1153,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     private fun resetActiveChat() {
+        imageIntentJob?.cancel()
+        imageIntentJob = null
         runningJobs.values.forEach { it.job.cancel() }
         runningJobs.clear()
         toolStatusByConversation.clear()
@@ -1138,9 +1178,16 @@ class ChatViewModel @JvmOverloads constructor(
                 imageDraft = "",
                 imageReferences = emptyList(),
                 imageError = null,
+                imageAspect = DEFAULT_IMAGE_ASPECT,
+                imageResolution = DEFAULT_IMAGE_RESOLUTION,
+                imageQuality = DEFAULT_IMAGE_QUALITY,
+                imageIntentPreview = ImagePromptIntent.NEW,
+                imageIntentOverride = null,
+                imageIntentNeedsChoice = false,
+                isAnalyzingImageIntent = false,
                 toolStatus = null,
                 pendingImageToolConfirmation = null,
-            )
+            ).withImageCost()
         }
     }
 
@@ -1168,7 +1215,14 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onImageDraftChange(value: String) {
-        _state.update { it.copy(imageDraft = value, imageError = null) }
+        _state.update {
+            it.copy(
+                imageDraft = value,
+                imageError = null,
+                imageIntentNeedsChoice = false,
+            )
+        }
+        refreshImageIntentPreview()
     }
 
     fun onImageAspectChange(value: String) {
@@ -1185,6 +1239,7 @@ class ChatViewModel @JvmOverloads constructor(
             }
             state.copy(imageAspect = value, imageResolution = resolution).withImageCost()
         }
+        persistActiveConversationImageSettings()
     }
 
     fun onImageResolutionChange(value: String) {
@@ -1197,10 +1252,12 @@ class ChatViewModel @JvmOverloads constructor(
             }
             state.copy(imageResolution = value, imageAspect = aspect).withImageCost()
         }
+        persistActiveConversationImageSettings()
     }
 
     fun onImageQualityChange(value: String) {
         _state.update { it.copy(imageQuality = value).withImageCost() }
+        persistActiveConversationImageSettings()
     }
 
     fun onImageReferencesPicked(uris: List<Uri>) {
@@ -1244,13 +1301,20 @@ class ChatViewModel @JvmOverloads constructor(
                     imageError = error ?: it.imageError,
                 )
             }
+            refreshImageIntentPreview()
         }
     }
 
     fun onRemoveImageReference(id: String) {
         _state.update {
-            it.copy(imageReferences = it.imageReferences.filterNot { attachment -> attachment.id == id })
+            it.copy(
+                imageReferences = it.imageReferences.filterNot { attachment ->
+                    attachment.id == id
+                },
+                imageIntentNeedsChoice = false,
+            )
         }
+        refreshImageIntentPreview()
     }
 
     fun onUseImageAsReference(attachment: UiAttachment) {
@@ -1260,13 +1324,43 @@ class ChatViewModel @JvmOverloads constructor(
                 mode = ComposerMode.IMAGE,
                 imageReferences = listOf(attachment),
                 imageError = null,
+                imageIntentOverride = null,
+                imageIntentNeedsChoice = false,
+                isAnalyzingImageIntent = false,
+            ).withImageCost()
+        }
+        refreshImageIntentPreview()
+    }
+
+    fun onChooseEditImageIntent() {
+        chooseImageIntent(ImageIntentOverride.EDIT_LAST)
+    }
+
+    fun onChooseNewImageIntent() {
+        chooseImageIntent(ImageIntentOverride.NEW)
+    }
+
+    private fun chooseImageIntent(override: ImageIntentOverride) {
+        val current = _state.value
+        if (current.isGeneratingImage || current.isAnalyzingImageIntent) return
+        if (current.imageDraft.isBlank()) return
+        _state.update {
+            it.copy(
+                imageIntentOverride = override,
+                imageIntentNeedsChoice = false,
+                imageError = null,
+                imageIntentPreview = if (override == ImageIntentOverride.EDIT_LAST) {
+                    ImagePromptIntent.EDIT
+                } else {
+                    ImagePromptIntent.NEW
+                },
             )
         }
     }
 
     fun onGenerateImage() {
         val current = _state.value
-        if (current.isGeneratingImage || current.isGenerating) return
+        if (current.isGeneratingImage || current.isGenerating || current.isAnalyzingImageIntent) return
         val prompt = current.imageDraft.trim()
         if (prompt.isEmpty()) {
             _state.update { it.copy(imageError = app.getString(R.string.image_prompt_required)) }
@@ -1281,11 +1375,201 @@ class ChatViewModel @JvmOverloads constructor(
             _state.update { it.copy(imageError = app.getString(R.string.image_model_required)) }
             return
         }
+        val explicitReferences = current.imageReferences
+        if (explicitReferences.isNotEmpty()) {
+            launchImageGeneration(prompt, explicitReferences, choice, imageModel, adapter)
+            return
+        }
+        val lastImage = lastConversationImage(current.messages)
+        if (lastImage == null) {
+            launchImageGeneration(prompt, emptyList(), choice, imageModel, adapter)
+            return
+        }
+        when (current.imageIntentOverride) {
+            ImageIntentOverride.EDIT_LAST -> {
+                launchImageGeneration(prompt, listOf(lastImage), choice, imageModel, adapter)
+                return
+            }
+
+            ImageIntentOverride.NEW -> {
+                launchImageGeneration(prompt, emptyList(), choice, imageModel, adapter)
+                return
+            }
+
+            null -> Unit
+        }
+        if (settingsValue.imageIntentLlmRouterEnabled) {
+            startLlmImageIntentRouting(prompt, choice, imageModel, adapter)
+            return
+        }
+        when (ImagePromptIntentClassifier.classify(prompt)) {
+            ImagePromptIntent.EDIT ->
+                launchImageGeneration(prompt, listOf(lastImage), choice, imageModel, adapter)
+            ImagePromptIntent.NEW ->
+                launchImageGeneration(prompt, emptyList(), choice, imageModel, adapter)
+            ImagePromptIntent.AMBIGUOUS -> requireImageIntentChoice()
+        }
+    }
+
+    private fun requireImageIntentChoice() {
+        _state.update {
+            it.copy(
+                imageIntentPreview = ImagePromptIntent.AMBIGUOUS,
+                imageIntentNeedsChoice = true,
+                imageError = app.getString(R.string.image_intent_choice_required),
+                imageIntentOverride = null,
+            )
+        }
+    }
+
+    private fun startLlmImageIntentRouting(
+        prompt: String,
+        choice: ModelChoice,
+        imageModel: ImageModelInfo,
+        adapter: ImageGenerationAdapter,
+    ) {
+        val current = _state.value
+        val images = ConversationImageReferences.collect(current.messages)
+        val recentUserMessages = current.messages
+            .filter { it.role == ChatRole.USER && it.text.isNotBlank() }
+            .map { it.text.trim().take(160) }
+            .takeLast(4)
+        _state.update {
+            it.copy(
+                isAnalyzingImageIntent = true,
+                imageIntentNeedsChoice = false,
+                imageError = null,
+            )
+        }
+        imageIntentJob?.cancel()
+        imageIntentJob = viewModelScope.launch {
+            var decision: ImageIntentRouter.Decision? = null
+            try {
+                decision = routeImageIntentWithLlm(prompt, images, recentUserMessages)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                decision = null
+            }
+            currentCoroutineContext().ensureActive()
+            imageIntentJob = null
+            val lastImage = lastConversationImage(_state.value.messages)
+            if (decision != null) {
+                if (decision.edit) {
+                    val selected = decision.referenceIndex
+                        ?.let { index -> images.firstOrNull { it.index == index }?.attachment }
+                        ?: lastImage
+                    if (selected != null) {
+                        _state.update {
+                            it.copy(
+                                isAnalyzingImageIntent = false,
+                                imageIntentOverride = null,
+                                imageIntentNeedsChoice = false,
+                                imageError = null,
+                            )
+                        }
+                        launchImageGeneration(prompt, listOf(selected), choice, imageModel, adapter)
+                        return@launch
+                    }
+                } else {
+                    _state.update {
+                        it.copy(
+                            isAnalyzingImageIntent = false,
+                            imageIntentOverride = null,
+                            imageIntentNeedsChoice = false,
+                            imageError = null,
+                        )
+                    }
+                    launchImageGeneration(prompt, emptyList(), choice, imageModel, adapter)
+                    return@launch
+                }
+            }
+            _state.update { it.copy(isAnalyzingImageIntent = false) }
+            if (lastImage == null) {
+                launchImageGeneration(prompt, emptyList(), choice, imageModel, adapter)
+                return@launch
+            }
+            when (ImagePromptIntentClassifier.classify(prompt)) {
+                ImagePromptIntent.EDIT ->
+                    launchImageGeneration(prompt, listOf(lastImage), choice, imageModel, adapter)
+                ImagePromptIntent.NEW ->
+                    launchImageGeneration(prompt, emptyList(), choice, imageModel, adapter)
+                ImagePromptIntent.AMBIGUOUS -> requireImageIntentChoice()
+            }
+        }
+    }
+
+    private suspend fun routeImageIntentWithLlm(
+        prompt: String,
+        images: List<IndexedConversationImage>,
+        recentUserMessages: List<String>,
+    ): ImageIntentRouter.Decision? {
+        if (!settingsValue.imageIntentLlmRouterEnabled) return null
+        val model = activeModel() ?: return null
+        val selection = normalizedSelection()
+        if (!selection.isSet) return null
+        if (model.support(Capability.TOOLS) == Support.UNSUPPORTED) return null
+        val preferredEffort = settingsValue.defaultEffort
+        val effort = if (model.support(Capability.REASONING) == Support.UNSUPPORTED) {
+            preferredEffort
+        } else if (model.supportsEffort(preferredEffort)) {
+            preferredEffort
+        } else {
+            model.supportedEfforts?.firstOrNull() ?: preferredEffort
+        }
+        var toolCall: ChatStreamEvent.ToolCall? = null
+        var failed = false
+        chatService.stream(
+            selection = selection,
+            model = model,
+            messages = ImageIntentRouter.messages(prompt, images, recentUserMessages),
+            effort = effort,
+            webSearch = false,
+            tools = listOf(ImageIntentRouter.tool),
+        ).catch { error ->
+            if (error is CancellationException) throw error
+            failed = true
+        }.collect { event ->
+            when (event) {
+                is ChatStreamEvent.ToolCall -> if (
+                    toolCall == null &&
+                    event.name == ImageIntentRouter.TOOL_NAME
+                ) {
+                    toolCall = event
+                }
+
+                is ChatStreamEvent.Failed -> failed = true
+                else -> Unit
+            }
+        }
+        if (failed) return null
+        return toolCall?.let { ImageIntentRouter.parse(it.arguments) }
+    }
+
+    private fun launchImageGeneration(
+        prompt: String,
+        references: List<UiAttachment>,
+        choice: ModelChoice,
+        imageModel: ImageModelInfo,
+        adapter: ImageGenerationAdapter,
+    ) {
+        val current = _state.value
+        if (current.isGeneratingImage || current.isGenerating) return
+        if (references.isNotEmpty() && !imageModel.supportsReferenceImages) {
+            _state.update {
+                it.copy(
+                    imageError = app.getString(R.string.image_reference_unsupported),
+                    isAnalyzingImageIntent = false,
+                    imageIntentOverride = null,
+                    imageIntentNeedsChoice = false,
+                )
+            }
+            return
+        }
         val conversationId = activeConversationId ?: UUID.randomUUID().toString()
         val userMessageId = UUID.randomUUID().toString()
         val assistantId = UUID.randomUUID().toString()
         val title = prompt.take(60).trim().ifBlank { app.getString(R.string.new_chat) }
-        val references = current.imageReferences
         val request = ImageGenerationRequest(
             requestId = UUID.randomUUID().toString(),
             modelId = imageModel.modelId,
@@ -1327,6 +1611,10 @@ class ChatViewModel @JvmOverloads constructor(
                 imageError = null,
                 isGeneratingImage = true,
                 attachmentError = null,
+                imageIntentPreview = ImagePromptIntent.NEW,
+                imageIntentOverride = null,
+                imageIntentNeedsChoice = false,
+                isAnalyzingImageIntent = false,
             )
         }
 
@@ -1345,6 +1633,12 @@ class ChatViewModel @JvmOverloads constructor(
                         providerId = choice.providerId,
                         accountId = choice.accountId,
                         modelId = imageModel.modelId,
+                    )
+                    conversationRepository.updateConversationImageSettings(
+                        conversationId = conversationId,
+                        aspect = current.imageAspect,
+                        resolution = current.imageResolution,
+                        quality = current.imageQuality,
                     )
                     conversationRepository.markImageTurn(conversationId)
                     conversationRepository.appendMessage(
@@ -1418,7 +1712,56 @@ class ChatViewModel @JvmOverloads constructor(
         job.start()
     }
 
+    private fun lastConversationImage(messages: List<UiMessage>): UiAttachment? =
+        ConversationImageReferences.collect(messages).lastOrNull()?.attachment
+
+    private fun refreshImageIntentPreview() {
+        val current = _state.value
+        val hasImage = lastConversationImage(current.messages) != null
+        val preview = when {
+            current.isAnalyzingImageIntent -> current.imageIntentPreview
+            current.imageReferences.isNotEmpty() -> ImagePromptIntent.EDIT
+            !hasImage -> ImagePromptIntent.NEW
+            current.imageIntentOverride == ImageIntentOverride.EDIT_LAST -> ImagePromptIntent.EDIT
+            current.imageIntentOverride == ImageIntentOverride.NEW -> ImagePromptIntent.NEW
+            else -> ImagePromptIntentClassifier.classify(current.imageDraft)
+        }
+        _state.update {
+            it.copy(
+                imageIntentPreview = preview,
+                imageIntentLlmEnabled = settingsValue.imageIntentLlmRouterEnabled,
+            )
+        }
+    }
+
+    private fun persistActiveConversationImageSettings() {
+        val conversationId = activeConversationId ?: return
+        val state = _state.value
+        viewModelScope.launch {
+            runCatching {
+                conversationRepository.updateConversationImageSettings(
+                    conversationId = conversationId,
+                    aspect = state.imageAspect,
+                    resolution = state.imageResolution,
+                    quality = state.imageQuality,
+                )
+            }
+        }
+    }
+
     fun onStopImage() {
+        val current = _state.value
+        if (current.isAnalyzingImageIntent) {
+            imageIntentJob?.cancel()
+            imageIntentJob = null
+            _state.update {
+                it.copy(
+                    isAnalyzingImageIntent = false,
+                    imageIntentNeedsChoice = false,
+                )
+            }
+            return
+        }
         val conversationId = activeConversationId ?: return
         if (runningJobs[conversationId]?.kind != RunningKind.IMAGE) return
         val streaming = _state.value.messages.lastOrNull { it.isStreaming }
@@ -1914,6 +2257,9 @@ class ChatViewModel @JvmOverloads constructor(
             resolution = resolution.takeIf { it in imageModel.resolutions },
             count = 1,
         )
+        val imageSettingsChanged = normalizedAspect != current.imageAspect ||
+            resolution != current.imageResolution ||
+            quality != current.imageQuality
 
         _state.update {
             it.copy(
@@ -1941,6 +2287,9 @@ class ChatViewModel @JvmOverloads constructor(
                 effort = adjustedEffort ?: it.effort,
                 effortNotice = notice ?: it.effortNotice,
             )
+        }
+        if (imageSettingsChanged) {
+            persistActiveConversationImageSettings()
         }
     }
 

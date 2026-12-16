@@ -49,6 +49,16 @@
     <string name="image_prompt_required">Najpierw opisz obraz.</string>
     <string name="image_model_required">Wybierz model obrazowy w liście modeli.</string>
     <string name="image_reference_only">Jako referencję można dodać tylko obraz.</string>
+    <string name="image_reference_unsupported">Wybrany model graficzny nie obsługuje obrazów referencyjnych.</string>
+    <string name="image_intent_edit_last">Edytuję ostatni obraz</string>
+    <string name="image_intent_edit_selected">Edytuję wskazany obraz</string>
+    <string name="image_intent_new">Nowy obraz</string>
+    <string name="image_intent_ambiguous">Edytować ostatni obraz czy utworzyć nowy?</string>
+    <string name="image_intent_choose_edit">Edytuj ostatni</string>
+    <string name="image_intent_choose_new">Nowy obraz</string>
+    <string name="image_intent_choice_required">Wybierz, czy edytować ostatni obraz, czy utworzyć nowy.</string>
+    <string name="image_intent_analyzing">Rozpoznaję intencję obrazu…</string>
+    <string name="image_intent_llm_waiting">Inteligentne rozpoznanie po wysłaniu</string>
     <string name="image_ready">Obraz jest gotowy</string>
     <string name="image_models_empty">Brak modeli obrazowych.</string>
     <string name="image_model_tab">Grafika</string>
@@ -256,6 +266,8 @@
     <string name="default_image_model_body">Używaj tego modelu domyślnie w nowych rozmowach graficznych.</string>
     <string name="chat_image_tools">Generowanie obrazów z czatu</string>
     <string name="chat_image_tools_body">Pozwala modelom tekstowym generować obrazy wybranym modelem graficznym przez wywoływanie narzędzi.</string>
+    <string name="image_intent_llm">Inteligentne rozpoznawanie intencji obrazów</string>
+    <string name="image_intent_llm_body">Używa aktywnego modelu tekstowego do decydowania, czy prompt graficzny edytuje istniejący obraz, czy tworzy nowy. Wyłączone: szybkie reguły lokalne.</string>
     <string name="default_model_not_selected">Nie wybrano modelu</string>
     <string name="default_model_select">Wybierz domyślny model</string>
     <string name="default_model_empty">Brak modeli. Najpierw połącz providera i odśwież modele.</string>

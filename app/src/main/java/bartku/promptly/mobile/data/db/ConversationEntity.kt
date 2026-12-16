@@ -17,6 +17,9 @@ data class ConversationEntity(
     val hasChatTurns: Boolean = false,
     val hasImageTurns: Boolean = false,
     val webSearchEnabled: Boolean? = null,
+    val imageAspect: String? = null,
+    val imageResolution: String? = null,
+    val imageQuality: String? = null,
 )
 
 @Entity(

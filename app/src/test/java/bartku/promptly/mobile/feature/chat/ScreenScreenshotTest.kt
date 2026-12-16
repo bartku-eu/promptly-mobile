@@ -1487,7 +1487,7 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
     fun settingsAuthorLight() {
         capture("settings-author-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT))
@@ -1495,7 +1495,7 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
     fun settingsAuthorDark() {
         capture("settings-author-dark", ThemeMode.DARK) {
             SettingsScreen(state = settingsState(ThemeMode.DARK))
@@ -1503,7 +1503,7 @@ $richCode
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
     fun authorComingSoonShowsSnackbar() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
@@ -2461,6 +2461,74 @@ $richCode
         assertEquals(false, enabled)
         composeRule
             .onNodeWithText(context.getString(R.string.chat_image_tools))
+            .assertExists()
+    }
+
+    @Test
+    fun imageIntentLlmToggleCallsCallback() {
+        var enabled: Boolean? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(
+                        imageIntentLlmRouterEnabled = false,
+                    ),
+                    onImageIntentLlmRouterEnabledChange = { enabled = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("image_intent_llm_switch").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, enabled)
+        composeRule
+            .onNodeWithText(context.getString(R.string.image_intent_llm))
+            .assertExists()
+    }
+
+    @Test
+    fun imageIntentEditStatusLight() {
+        capture("image-intent-edit-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = imageConversationState().copy(
+                    mode = ComposerMode.IMAGE,
+                    imageDraft = "zmień hulajnogę na rower",
+                    imageIntentPreview = ImagePromptIntent.EDIT,
+                ),
+                initiallyExpandedImageComposer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun imageIntentAmbiguousChoiceCallsCallbacks() {
+        var choseEdit = false
+        var choseNew = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = imageConversationState().copy(
+                        mode = ComposerMode.IMAGE,
+                        imageDraft = "a teraz pies na łące",
+                        imageIntentPreview = ImagePromptIntent.AMBIGUOUS,
+                    ),
+                    onChooseEditImageIntent = { choseEdit = true },
+                    onChooseNewImageIntent = { choseNew = true },
+                    initiallyExpandedImageComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("image_intent_choose_edit").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, choseEdit)
+        composeRule.onNodeWithTag("image_intent_choose_new").performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, choseNew)
+        composeRule
+            .onNodeWithText(context.getString(R.string.image_intent_ambiguous))
             .assertExists()
     }
 

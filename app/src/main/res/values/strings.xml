@@ -49,6 +49,16 @@
     <string name="image_prompt_required">Describe the image first.</string>
     <string name="image_model_required">Select an image model in the model picker.</string>
     <string name="image_reference_only">Only images can be used as references.</string>
+    <string name="image_reference_unsupported">The selected graphics model does not support reference images.</string>
+    <string name="image_intent_edit_last">Editing the last image</string>
+    <string name="image_intent_edit_selected">Editing the selected image</string>
+    <string name="image_intent_new">New image</string>
+    <string name="image_intent_ambiguous">Edit the last image or create a new one?</string>
+    <string name="image_intent_choose_edit">Edit last</string>
+    <string name="image_intent_choose_new">New image</string>
+    <string name="image_intent_choice_required">Choose whether to edit the last image or create a new image.</string>
+    <string name="image_intent_analyzing">Recognizing image intent…</string>
+    <string name="image_intent_llm_waiting">Smart intent routing on send</string>
     <string name="image_ready">Image ready</string>
     <string name="image_models_empty">No image models available.</string>
     <string name="image_model_tab">Graphics</string>
@@ -256,6 +266,8 @@
     <string name="default_image_model_body">Use this model by default in new graphics chats.</string>
     <string name="chat_image_tools">Image generation from chat</string>
     <string name="chat_image_tools_body">Allow text models to generate images with the selected graphics model through tool calling.</string>
+    <string name="image_intent_llm">Smart image intent routing</string>
+    <string name="image_intent_llm_body">Use the active text model to decide whether a graphics prompt edits an existing image or creates a new one. Off: fast local rules.</string>
     <string name="default_model_not_selected">No model selected</string>
     <string name="default_model_select">Select default model</string>
     <string name="default_model_empty">No models available. Connect a provider and refresh models first.</string>

@@ -243,6 +243,8 @@ fun ChatRoute(
         onUseImageAsReference = viewModel::onUseImageAsReference,
         onGenerateImage = viewModel::onGenerateImage,
         onStopImage = viewModel::onStopImage,
+        onChooseEditImageIntent = viewModel::onChooseEditImageIntent,
+        onChooseNewImageIntent = viewModel::onChooseNewImageIntent,
         onConfirmImageTool = viewModel::onConfirmImageTool,
         onCancelImageTool = viewModel::onCancelImageTool,
         onAttachmentsPicked = viewModel::onAttachmentsPicked,
@@ -281,6 +283,8 @@ fun ChatScreen(
     onUseImageAsReference: (UiAttachment) -> Unit = {},
     onGenerateImage: () -> Unit = {},
     onStopImage: () -> Unit = {},
+    onChooseEditImageIntent: () -> Unit = {},
+    onChooseNewImageIntent: () -> Unit = {},
     onConfirmImageTool: () -> Unit = {},
     onCancelImageTool: () -> Unit = {},
     onAttachmentsPicked: (List<Uri>) -> Unit = {},
@@ -520,13 +524,86 @@ fun ChatScreen(
                             add(state.imageQuality)
                         }
                     }.joinToString(" · ")
+                    val imageIntentStatus = when {
+                        state.isAnalyzingImageIntent ->
+                            stringResource(R.string.image_intent_analyzing)
+
+                        state.imageReferences.isNotEmpty() ->
+                            stringResource(R.string.image_intent_edit_selected)
+
+                        state.imageIntentOverride == ImageIntentOverride.EDIT_LAST ->
+                            stringResource(R.string.image_intent_edit_last)
+
+                        state.imageIntentOverride == ImageIntentOverride.NEW ->
+                            stringResource(R.string.image_intent_new)
+
+                        state.imageIntentNeedsChoice ->
+                            stringResource(R.string.image_intent_ambiguous)
+
+                        !state.hasConversationImages -> if (state.imageDraft.isNotBlank()) {
+                            stringResource(R.string.image_intent_new)
+                        } else {
+                            null
+                        }
+
+                        state.imageIntentLlmEnabled && state.imageDraft.isNotBlank() ->
+                            stringResource(R.string.image_intent_llm_waiting)
+
+                        state.imageDraft.isNotBlank() &&
+                            state.imageIntentPreview == ImagePromptIntent.EDIT ->
+                            stringResource(R.string.image_intent_edit_last)
+
+                        state.imageDraft.isNotBlank() &&
+                            state.imageIntentPreview == ImagePromptIntent.NEW ->
+                            stringResource(R.string.image_intent_new)
+
+                        state.imageDraft.isNotBlank() &&
+                            state.imageIntentPreview == ImagePromptIntent.AMBIGUOUS ->
+                            stringResource(R.string.image_intent_ambiguous)
+
+                        else -> null
+                    }
+                    val showImageIntentChoice = state.hasConversationImages &&
+                        state.imageReferences.isEmpty() &&
+                        state.imageIntentOverride == null &&
+                        !state.isAnalyzingImageIntent &&
+                        state.imageDraft.isNotBlank() &&
+                        (
+                            state.imageIntentNeedsChoice ||
+                                (!state.imageIntentLlmEnabled &&
+                                    state.imageIntentPreview == ImagePromptIntent.AMBIGUOUS)
+                            )
                     ImageComposer(
                         draft = state.imageDraft,
-                        isGenerating = state.isGeneratingImage,
+                        isGenerating = state.isGeneratingImage || state.isAnalyzingImageIntent,
                         settingsSummary = settingsSummary,
                         references = state.imageReferences,
                         isPreparing = state.isPreparingAttachments,
                         error = state.imageError,
+                        intentStatusText = imageIntentStatus,
+                        showIntentChoice = showImageIntentChoice,
+                        onChooseEditIntent = {
+                            onChooseEditImageIntent()
+                            val cost = state.imageCostUsd
+                            if (cost != null &&
+                                cost >= ImageGenerationTool.COST_CONFIRM_THRESHOLD_USD
+                            ) {
+                                showImageCostDialog = true
+                            } else {
+                                onGenerateImage()
+                            }
+                        },
+                        onChooseNewIntent = {
+                            onChooseNewImageIntent()
+                            val cost = state.imageCostUsd
+                            if (cost != null &&
+                                cost >= ImageGenerationTool.COST_CONFIRM_THRESHOLD_USD
+                            ) {
+                                showImageCostDialog = true
+                            } else {
+                                onGenerateImage()
+                            }
+                        },
                         forceExpanded = initiallyExpandedImageComposer,
                         onDraftChange = onImageDraftChange,
                         onOpenSettings = { showImageSettingsSheet = true },
@@ -1680,6 +1757,10 @@ private fun ImageComposer(
     references: List<UiAttachment>,
     isPreparing: Boolean,
     error: String?,
+    intentStatusText: String?,
+    showIntentChoice: Boolean,
+    onChooseEditIntent: () -> Unit,
+    onChooseNewIntent: () -> Unit,
     forceExpanded: Boolean = false,
     onDraftChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -1705,6 +1786,50 @@ private fun ImageComposer(
     }
 
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        if (intentStatusText != null || showIntentChoice) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .testTag("image_intent_status"),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                ),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    if (intentStatusText != null) {
+                        Text(
+                            text = intentStatusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (showIntentChoice) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = onChooseEditIntent,
+                                modifier = Modifier.testTag("image_intent_choose_edit"),
+                            ) {
+                                Text(text = stringResource(R.string.image_intent_choose_edit))
+                            }
+                            TextButton(
+                                onClick = onChooseNewIntent,
+                                modifier = Modifier.testTag("image_intent_choose_new"),
+                            ) {
+                                Text(text = stringResource(R.string.image_intent_choose_new))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
