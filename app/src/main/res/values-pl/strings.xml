@@ -118,7 +118,8 @@
     <string name="providers_empty_body">Połącz konto providera, aby wczytać jego modele.</string>
     <string name="section_models">Preferencje modeli</string>
     <string name="effort_sheet_title">Wybierz wysiłek</string>
-    <string name="section_effort">Wysiłek rozumowania</string>
+    <string name="section_chat">Czat</string>
+    <string name="section_graphics">Grafika</string>
     <string name="effort_default_body">Używany w nowych rozmowach.</string>
     <string name="effort_minimal">Minimalny</string>
     <string name="effort_max">Maksymalny</string>
@@ -254,7 +255,6 @@
     <string name="vision_model_notice">Wybrany model nie obsługuje obrazów. Obrazy z tego czatu nie są mu przekazywane.</string>
     <string name="effort_selected_description">Wysiłek: %1$s</string>
     <string name="effort_unavailable_description">Wysiłek: niedostępny</string>
-    <string name="section_web_search">Wyszukiwanie w internecie</string>
     <string name="web_search_default">Wyszukuj w internecie w nowych rozmowach</string>
     <string name="web_search_default_body">Nowe rozmowy zaczynają się z włączonym wyszukiwaniem. Istniejące rozmowy zachowują własne ustawienie Web.</string>
     <string name="scroll_to_latest">Przewiń do najnowszych</string>
@@ -266,7 +266,6 @@
     <string name="shortcut_attach_file_long">Przeanalizuj plik w czacie</string>
     <string name="shortcut_edit_graphics">Edytuj grafikę</string>
     <string name="shortcut_edit_graphics_long">Edytuj obraz w czacie graficznym</string>
-    <string name="section_default_models">Domyślne modele</string>
     <string name="default_chat_model">Domyślny model czatu</string>
     <string name="default_chat_model_body">Używaj tego modelu domyślnie w nowych rozmowach.</string>
     <string name="default_image_model">Domyślny model grafiki</string>

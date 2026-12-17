@@ -57,10 +57,11 @@ Implemented and checkpointed:
 - Stage 59 — remove internal `[Generated image]` marker leakage
 - Stage 60 — collapsible theme and language selectors
 - Stage 61 — Settings grouping: Notifications above combined Appearance and language
+- Stage 62 — Settings sections: Chat and Graphics with merged web search and effort
 
-Phase: **RC**. Candidate Build `261216016` (`versionCode` 138) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261216016/`
-and `rc-261216016` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261217002` (`versionCode` 140) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217002/`
+and `rc-261217002` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -513,6 +514,21 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 62 — Settings sections: Chat and Graphics with merged web search and effort
+
+Status: **implemented** in Build `261217002`.
+
+- Replaced the single Default models card with separate **Chat**
+  (`Czat`) and **Graphics** (`Grafika`) sections, ordered after Providers.
+- Chat card order: Default chat model, Image generation from chat, Chat graphics
+  model, Search the web in new chats, Reasoning effort.
+- Graphics card order: Default graphics model, Smart image intent routing,
+  Graphics intent router model.
+- Removed the standalone Web search and Reasoning effort section headers while
+  keeping the existing persisted settings and controls.
+- Added an ordering test for the Chat and Graphics settings and refreshed
+  screenshots.
 
 ## Stage 61 — Settings grouping: Notifications above combined Appearance and language
 

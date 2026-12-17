@@ -72,6 +72,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -2655,6 +2656,37 @@ $richCode
     fun settingsLight() {
         capture("settings-light", ThemeMode.LIGHT) {
             SettingsScreen(state = settingsState(ThemeMode.LIGHT))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
+    fun settingsGroupsChatAndGraphicsInOrder() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(state = settingsState(ThemeMode.LIGHT, connected = true))
+            }
+        }
+        composeRule.waitForIdle()
+
+        val orderedNodes = listOf(
+            composeRule.onNodeWithText(context.getString(R.string.section_chat)),
+            composeRule.onNodeWithText(context.getString(R.string.default_chat_model)),
+            composeRule.onNodeWithText(context.getString(R.string.chat_image_tools)),
+            composeRule.onNodeWithText(context.getString(R.string.chat_image_model)),
+            composeRule.onNodeWithText(context.getString(R.string.web_search_default)),
+            composeRule.onNodeWithTag("effort_default_toggle"),
+            composeRule.onNodeWithText(context.getString(R.string.section_graphics)),
+            composeRule.onNodeWithText(context.getString(R.string.default_image_model)),
+            composeRule.onNodeWithText(context.getString(R.string.image_intent_llm)),
+            composeRule.onNodeWithText(context.getString(R.string.image_router_model)),
+        )
+        val tops = orderedNodes.map { it.fetchSemanticsNode().boundsInRoot.top }
+        for (index in 0 until tops.lastIndex) {
+            assertTrue(
+                "Expected node $index above node ${index + 1}",
+                tops[index] < tops[index + 1],
+            )
         }
     }
 

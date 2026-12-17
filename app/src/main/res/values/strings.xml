@@ -118,7 +118,8 @@
     <string name="providers_empty_body">Connect a provider account to load its models.</string>
     <string name="section_models">Model preferences</string>
     <string name="effort_sheet_title">Choose effort</string>
-    <string name="section_effort">Reasoning effort</string>
+    <string name="section_chat">Chat</string>
+    <string name="section_graphics">Graphics</string>
     <string name="effort_default_body">Used for new conversations.</string>
     <string name="effort_minimal">Minimal</string>
     <string name="effort_max">Max</string>
@@ -254,7 +255,6 @@
     <string name="vision_model_notice">Selected model does not support images. Images in this chat are hidden from it.</string>
     <string name="effort_selected_description">Reasoning effort: %1$s</string>
     <string name="effort_unavailable_description">Reasoning effort: unavailable</string>
-    <string name="section_web_search">Web search</string>
     <string name="web_search_default">Search the web in new chats</string>
     <string name="web_search_default_body">New conversations start with internet search enabled. Existing chats keep their own Web setting.</string>
     <string name="scroll_to_latest">Scroll to latest</string>
@@ -266,7 +266,6 @@
     <string name="shortcut_attach_file_long">Analyze a file in chat</string>
     <string name="shortcut_edit_graphics">Edit graphics</string>
     <string name="shortcut_edit_graphics_long">Edit an image in graphics chat</string>
-    <string name="section_default_models">Default models</string>
     <string name="default_chat_model">Default chat model</string>
     <string name="default_chat_model_body">Use this model by default in new chats.</string>
     <string name="default_image_model">Default graphics model</string>
