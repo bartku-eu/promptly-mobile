@@ -186,6 +186,80 @@ class GeminiAdapterTest {
     }
 
     @Test
+    fun listImageModelsDiscoversImagenAndGeminiImageModels() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(IMAGE_MODELS_JSON))
+
+        val result = adapter.listImageModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val models = (result as ProviderResult.Success).value
+        assertEquals(3, models.size)
+        assertFalse(models.any { it.modelId == "gemini-3.8-flash" })
+        assertFalse(models.any { it.modelId == "text-embedding-004" })
+
+        val nano = models.first { it.modelId == "gemini-3.1-flash-image" }
+        assertTrue(nano.supportsReferenceImages)
+        assertTrue("0.5K" in nano.resolutions)
+        assertTrue("16:9" in nano.aspectRatios)
+
+        val imagen = models.first { it.modelId == "imagen-4.0-generate-001" }
+        assertEquals("Imagen 4", imagen.displayName)
+        assertFalse(imagen.supportsReferenceImages)
+        assertEquals(listOf("1:1", "3:4", "4:3", "9:16", "16:9"), imagen.aspectRatios)
+        assertEquals(listOf("1K", "2K"), imagen.resolutions)
+        assertEquals(4, imagen.maxImages)
+        assertEquals(0.04, imagen.estimateCost(null, "1K")!!, 0.0001)
+        assertEquals(0.04, imagen.estimateCost(null, "2K")!!, 0.0001)
+
+        val ultra = models.first { it.modelId == "imagen-4.0-ultra-generate-001" }
+        assertEquals(1, ultra.maxImages)
+        assertEquals(0.06, ultra.estimateCost(null, "1K")!!, 0.0001)
+
+        val recorded = server.takeRequest()
+        assertEquals("/v1beta/models?pageSize=1000", recorded.path)
+        assertEquals("gemini-test-key", recorded.getHeader("x-goog-api-key"))
+    }
+
+    @Test
+    fun generatesImagenThroughPredictEndpoint() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"predictions":[{"bytesBase64Encoded":"$encoded","mimeType":"image/jpeg"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-imagen",
+                modelId = "imagen-4.0-generate-001",
+                prompt = "A red bicycle",
+                count = 2,
+                aspectRatio = "16:9",
+                resolution = "2K",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val image = (result as ProviderResult.Success).value.images.single()
+        assertEquals("image/jpeg", image.mimeType)
+        assertEquals(3, image.bytes.size)
+        val recorded = server.takeRequest()
+        assertEquals(
+            "/v1beta/models/imagen-4.0-generate-001:predict",
+            recorded.path,
+        )
+        assertEquals("gemini-test-key", recorded.getHeader("x-goog-api-key"))
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"instances\""))
+        assertTrue(body.contains("A red bicycle"))
+        assertTrue(body.contains("\"sampleCount\":2"))
+        assertTrue(body.contains("\"aspectRatio\":\"16:9\""))
+        assertTrue(body.contains("\"sampleImageSize\":\"2k\""))
+    }
+
+    @Test
     fun listModelsFiltersChatModelsAndMapsThinking() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
 
@@ -196,6 +270,7 @@ class GeminiAdapterTest {
         assertEquals(3, models.size)
         assertFalse(models.any { it.modelId.startsWith("gemma") })
         assertFalse(models.any { it.modelId.contains("embedding") })
+        assertFalse(models.any { it.modelId == "gemini-3.1-flash-image" })
 
         val gemini3 = models.first { it.modelId == "gemini-3.8-flash" }
         assertEquals("Gemini 3.8 Flash", gemini3.displayName)
@@ -430,11 +505,57 @@ class GeminiAdapterTest {
               "thinking": false
             },
             {
+              "name": "models/gemini-3.1-flash-image",
+              "baseModelId": "gemini-3.1-flash-image",
+              "displayName": "Nano Banana 2",
+              "supportedGenerationMethods": ["generateContent"],
+              "thinking": false
+            },
+            {
               "name": "models/gemma-4-26b-a4b-it",
               "baseModelId": "gemma-4-26b-a4b-it",
               "displayName": "Gemma 4",
               "supportedGenerationMethods": ["generateContent"],
               "thinking": true
+            },
+            {
+              "name": "models/text-embedding-004",
+              "baseModelId": "text-embedding-004",
+              "displayName": "Embedding",
+              "supportedGenerationMethods": ["embedContent"]
+            }
+          ]
+        }
+        """
+
+        private const val IMAGE_MODELS_JSON = """
+        {
+          "models": [
+            {
+              "name": "models/gemini-3.8-flash",
+              "baseModelId": "gemini-3.8-flash",
+              "displayName": "Gemini 3.8 Flash",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/gemini-3.1-flash-image",
+              "baseModelId": "gemini-3.1-flash-image",
+              "displayName": "Nano Banana 2",
+              "description": "Gemini image model",
+              "supportedGenerationMethods": ["generateContent"]
+            },
+            {
+              "name": "models/imagen-4.0-generate-001",
+              "baseModelId": "imagen-4.0-generate-001",
+              "displayName": "Imagen 4",
+              "description": "Imagen image generation",
+              "supportedGenerationMethods": ["predict"]
+            },
+            {
+              "name": "models/imagen-4.0-ultra-generate-001",
+              "baseModelId": "imagen-4.0-ultra-generate-001",
+              "displayName": "Imagen 4 Ultra",
+              "supportedGenerationMethods": ["predict"]
             },
             {
               "name": "models/text-embedding-004",

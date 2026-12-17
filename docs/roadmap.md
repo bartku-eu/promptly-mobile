@@ -60,10 +60,13 @@ Implemented and checkpointed:
 - Stage 62 — Settings sections: Chat and Graphics with merged web search and effort
 - Stage 63 — Descriptive Reasoning effort row with trailing current value
 - Stage 64 — OpenRouter dynamic image model catalogue with capabilities and references
+- Stage 65 — Gemini/Imagen dynamic image catalogue and Imagen predict support
+- Stage 66 — OpenAI dynamic image model discovery and DALL-E profiles
+- Stage 67 — OpenCode dynamic image model discovery and family profiles
 
-Phase: **RC**. Candidate Build `261217006` (`versionCode` 144) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217006/`
-and `rc-261217006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261217008` (`versionCode` 146) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217008/`
+and `rc-261217008` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -516,6 +519,49 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 67 — OpenCode dynamic image model discovery and family profiles
+
+Status: **implemented** in Build `261217008`.
+
+- `OpenCodeAdapter.listImageModels` fetches `/v1/models` and selects models
+  whose output modalities include image.
+- Image-output models are excluded from the OpenCode chat catalogue.
+- Profiles cover `gpt-image-*`, Gemini/Nano Banana and Grok families with
+  model-appropriate aspect ratios, resolutions, qualities and max image count.
+- Reference-image support follows input image modalities; discovered models
+  are merged with curated OpenCode entries and appear in Graphics and chat
+  `generate_image`.
+
+## Stage 66 — OpenAI dynamic image model discovery and DALL-E profiles
+
+Status: **implemented** in Build `261217008`.
+
+- `OpenAiAdapter.listImageModels` discovers `gpt-image-*`,
+  `chatgpt-image-*` and `dall-e-*` models from `/v1/models`; they remain
+  excluded from chat.
+- Old and new GPT Image families receive appropriate aspect ratios,
+  resolutions and quality tiers (2.5/2.6 include xhigh/max and arbitrary
+  sizes; older models use standard sizes and up to high quality).
+- Added DALL-E 3 and DALL-E 2 profiles with sizes, qualities, reference
+  capability and cost estimates.
+- OpenAI image requests fall back to pixel `resolution` when `size` is unset.
+
+## Stage 65 — Gemini/Imagen dynamic image catalogue and Imagen predict support
+
+Status: **implemented** in Build `261217008`.
+
+- `GeminiAdapter.listImageModels` discovers `imagen-*` models supporting
+  `predict` and `gemini-*` image/Nano Banana models supporting `generateContent`.
+- Gemini image models are filtered out of the chat catalogue.
+- Imagen generation uses `POST models/{modelId}:predict` with `instances`,
+  `sampleCount`, `aspectRatio` and `sampleImageSize`; responses are decoded
+  from `predictions[].bytesBase64Encoded` with safety-filter details preserved.
+- Imagen profiles include five aspect ratios, 1K/2K sizing on supported models,
+  max image count and cost estimates; reference images remain disabled for
+  base Imagen predict.
+- New Gemini image models receive family-appropriate aspect ratios and
+  resolutions and are exposed to Graphics and the chat `generate_image` tool.
 
 ## Stage 64 — OpenRouter dynamic image model catalogue with capabilities and references
 

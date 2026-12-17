@@ -441,6 +441,75 @@ class OpenAiAdapterTest {
     }
 
     @Test
+    fun listImageModelsDiscoversGptImageAndDallE() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
+
+        val result = adapter.listImageModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val models = (result as ProviderResult.Success).value
+        assertEquals(3, models.size)
+        assertFalse(models.any { it.modelId == "gpt-6.2-astra" })
+
+        val gptImage = models.first { it.modelId == "gpt-image-2" }
+        assertTrue(gptImage.supportsReferenceImages)
+        assertTrue("16:9" in gptImage.aspectRatios)
+        assertTrue("1024x1024" in gptImage.resolutions)
+        assertTrue("high" in gptImage.qualities)
+        assertFalse("xhigh" in gptImage.qualities)
+
+        val chatgpt = models.first { it.modelId == "chatgpt-image-latest" }
+        assertTrue(chatgpt.supportsReferenceImages)
+        assertEquals(listOf("1024x1024", "1536x1024", "1024x1536"), chatgpt.resolutions)
+        assertEquals(listOf("low", "medium", "high"), chatgpt.qualities)
+
+        val legacy = models.first { it.modelId == "dall-e-3" }
+        assertEquals("DALL-E 3", legacy.displayName)
+        assertFalse(legacy.supportsReferenceImages)
+        assertEquals(listOf("1:1", "16:9", "9:16"), legacy.aspectRatios)
+        assertEquals(
+            listOf("1024x1024", "1792x1024", "1024x1792"),
+            legacy.resolutions,
+        )
+        assertEquals(listOf("standard", "hd"), legacy.qualities)
+        assertEquals(0.04, legacy.estimateCost("standard", "1024x1024")!!, 0.0001)
+        assertEquals(0.16, legacy.estimateCost("hd", "1792x1024")!!, 0.0001)
+
+        val recorded = server.takeRequest()
+        assertEquals("/v1/models", recorded.path)
+        assertEquals("Bearer sk-openai-test", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun dallE3GenerationSendsSelectedSizeAndQuality() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-dalle",
+                modelId = "dall-e-3",
+                prompt = "A landscape",
+                size = "1792x1024",
+                quality = "hd",
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val recorded = server.takeRequest()
+        assertEquals("/v1/images/generations", recorded.path)
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"model\":\"dall-e-3\""))
+        assertTrue(body.contains("\"size\":\"1792x1024\""))
+        assertTrue(body.contains("\"quality\":\"hd\""))
+    }
+
+    @Test
     fun listModelsKeepsChatModelsAndMapsReasoning() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
 
@@ -452,6 +521,8 @@ class OpenAiAdapterTest {
         assertFalse(models.any { it.modelId == "text-embedding-3-large" })
         assertFalse(models.any { it.modelId == "gpt-4o-audio-preview" })
         assertFalse(models.any { it.modelId == "whisper-1" })
+        assertFalse(models.any { it.modelId == "gpt-image-2" })
+        assertFalse(models.any { it.modelId == "dall-e-3" })
 
         val gpt6 = models.first { it.modelId == "gpt-6.2-astra" }
         assertEquals(Support.SUPPORTED, gpt6.support(Capability.REASONING))
@@ -585,7 +656,10 @@ class OpenAiAdapterTest {
             { "id": "o3-mini", "object": "model", "owned_by": "openai", "shutdown_date": null },
             { "id": "text-embedding-3-large", "object": "model", "owned_by": "openai", "shutdown_date": null },
             { "id": "gpt-4o-audio-preview", "object": "model", "owned_by": "openai", "shutdown_date": null },
-            { "id": "whisper-1", "object": "model", "owned_by": "openai", "shutdown_date": null }
+            { "id": "whisper-1", "object": "model", "owned_by": "openai", "shutdown_date": null },
+            { "id": "gpt-image-2", "object": "model", "owned_by": "openai", "shutdown_date": null },
+            { "id": "dall-e-3", "object": "model", "owned_by": "openai", "shutdown_date": null },
+            { "id": "chatgpt-image-latest", "object": "model", "owned_by": "openai", "shutdown_date": null }
           ]
         }
         """

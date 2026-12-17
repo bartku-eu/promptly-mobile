@@ -130,6 +130,42 @@ class OpenAiAdapter(
             }
         }
 
+    override suspend fun listImageModels(
+        credentials: ProviderCredentials?,
+    ): ProviderResult<List<ImageModelInfo>> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        try {
+            client.newCall(
+                requestBuilder("models")
+                    .header("Authorization", "Bearer $key")
+                    .get()
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext ProviderResult.Failure(errorFor(response))
+                }
+                val parsed = runCatching {
+                    json.decodeFromString<OpenAiModelsEnvelope>(response.body.string())
+                }.getOrNull()
+                    ?: return@withContext ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image model catalogue response"),
+                    )
+                ProviderResult.Success(
+                    parsed.data
+                        .asSequence()
+                        .map { it.id }
+                        .filter(::isImageModelId)
+                        .sorted()
+                        .map(::imageModelInfo)
+                        .toList(),
+                )
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     override fun stream(
         request: ChatRequest,
         credentials: ProviderCredentials?,
@@ -664,12 +700,14 @@ class OpenAiAdapter(
         key: String,
         minimal: Boolean,
     ): Request {
+        val resolvedSize = request.size
+            ?: request.resolution?.takeIf { 'x' in it.lowercase() }
         if (request.referenceImages.isEmpty()) {
             val body = buildJsonObject {
                 put("model", request.modelId)
                 put("prompt", request.prompt)
                 put("n", request.count.coerceIn(1, 4))
-                request.size?.let { put("size", it) }
+                resolvedSize?.let { put("size", it) }
                 request.quality?.let { put("quality", it) }
             }
             return requestBuilder("images", "generations")
@@ -685,7 +723,7 @@ class OpenAiAdapter(
             .apply {
                 if (!minimal) {
                     addFormDataPart("n", request.count.coerceIn(1, 4).toString())
-                    request.size?.let { addFormDataPart("size", it) }
+                    resolvedSize?.let { addFormDataPart("size", it) }
                     request.quality?.let { addFormDataPart("quality", it) }
                 }
                 val singleImage = request.referenceImages.size == 1
@@ -906,6 +944,82 @@ class OpenAiAdapter(
             normalized.startsWith("o4")
     }
 
+    private fun isImageModelId(id: String): Boolean {
+        val normalized = id.lowercase()
+        return normalized.startsWith("dall-e-") ||
+            normalized.startsWith("gpt-image-") ||
+            normalized.startsWith("chatgpt-image") ||
+            (normalized.startsWith("gpt-") && "image" in normalized)
+    }
+
+    private fun imageModelInfo(id: String): ImageModelInfo {
+        val normalized = id.lowercase()
+        return when {
+            normalized.startsWith("dall-e-3") -> ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = id,
+                displayName = "DALL-E 3",
+                description = "Legacy OpenAI text-to-image model.",
+                supportsReferenceImages = false,
+                aspectRatios = DALL_E_3_ASPECTS,
+                resolutions = DALL_E_3_RESOLUTIONS,
+                qualities = DALL_E_3_QUALITIES,
+                maxImages = 1,
+                sizeMultipliers = DALL_E_3_SIZE_MULTIPLIERS,
+                costs = mapOf("standard" to 0.04, "hd" to 0.08),
+            )
+            normalized.startsWith("dall-e-2") -> ImageModelInfo(
+                providerId = PROVIDER_ID,
+                modelId = id,
+                displayName = "DALL-E 2",
+                description = "Legacy OpenAI image generation and edits model.",
+                supportsReferenceImages = true,
+                aspectRatios = listOf("1:1"),
+                resolutions = listOf("256x256", "512x512", "1024x1024"),
+                qualities = emptyList(),
+                maxImages = 1,
+                costs = mapOf(
+                    "256x256" to 0.016,
+                    "512x512" to 0.018,
+                    "1024x1024" to 0.02,
+                ),
+            )
+            else -> {
+                val latestQuality = "2.5" in normalized || "2.6" in normalized
+                val arbitrarySizes = latestQuality || normalized.startsWith("gpt-image-2")
+                ImageModelInfo(
+                    providerId = PROVIDER_ID,
+                    modelId = id,
+                    displayName = id
+                        .removePrefix("gpt-image-")
+                        .removePrefix("chatgpt-image-")
+                        .replace('-', ' ')
+                        .replaceFirstChar { char -> char.uppercase() }
+                        .ifBlank { id },
+                    description = "OpenAI image generation and editing model.",
+                    supportsReferenceImages = true,
+                    aspectRatios = if (arbitrarySizes) {
+                        OPENAI_IMAGE_ASPECTS
+                    } else {
+                        listOf("1:1", "3:2", "2:3")
+                    },
+                    resolutions = if (arbitrarySizes) {
+                        OPENAI_IMAGE_RESOLUTIONS
+                    } else {
+                        listOf("1024x1024", "1536x1024", "1024x1536")
+                    },
+                    qualities = if (latestQuality) {
+                        OPENAI_IMAGE_QUALITIES
+                    } else {
+                        listOf("low", "medium", "high")
+                    },
+                    maxImages = 4,
+                    sizeMultipliers = if (arbitrarySizes) OPENAI_SIZE_MULTIPLIERS else emptyMap(),
+                )
+            }
+        }
+    }
+
     private fun supportsReasoning(normalizedId: String): Boolean =
         normalizedId.startsWith("gpt-5") ||
             normalizedId.startsWith("gpt-6") ||
@@ -959,6 +1073,17 @@ class OpenAiAdapter(
             "2048x3072" to 4.7,
             "3840x2160" to 2.0,
             "2160x3840" to 2.0,
+        )
+        private val DALL_E_3_ASPECTS = listOf("1:1", "16:9", "9:16")
+        private val DALL_E_3_RESOLUTIONS = listOf(
+            "1024x1024",
+            "1792x1024",
+            "1024x1792",
+        )
+        private val DALL_E_3_QUALITIES = listOf("standard", "hd")
+        private val DALL_E_3_SIZE_MULTIPLIERS = mapOf(
+            "1792x1024" to 2.0,
+            "1024x1792" to 2.0,
         )
         private val OPENAI_IMAGE_MODELS = listOf(
             ImageModelInfo(

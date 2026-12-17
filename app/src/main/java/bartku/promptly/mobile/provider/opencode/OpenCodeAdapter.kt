@@ -132,6 +132,40 @@ class OpenCodeAdapter(
             }
         }
 
+    override suspend fun listImageModels(
+        credentials: ProviderCredentials?,
+    ): ProviderResult<List<ImageModelInfo>> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        try {
+            client.newCall(
+                inferenceRequest("v1", "models")
+                    .header("Authorization", "Bearer $key")
+                    .get()
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext ProviderResult.Failure(errorFor(response))
+                }
+                val parsed = runCatching {
+                    json.decodeFromString<OpenCodeModelsEnvelope>(response.body.string())
+                }.getOrNull()
+                    ?: return@withContext ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image model catalogue response"),
+                    )
+                ProviderResult.Success(
+                    parsed.data
+                        .asSequence()
+                        .filter(::isImageModel)
+                        .map(::imageModelInfo)
+                        .toList(),
+                )
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     override fun stream(
         request: ChatRequest,
         credentials: ProviderCredentials?,
@@ -625,8 +659,69 @@ class OpenCodeAdapter(
     private fun isUsableChatModel(model: OpenCodeModel): Boolean {
         if (model.type?.lowercase() != "chat") return false
         val outputs = model.modalities?.output.orEmpty()
+        if (outputs.any(::isImageModality)) return false
         if (outputs.none { it == "text" }) return false
         return isPaidModel(model)
+    }
+
+    private fun isImageModel(model: OpenCodeModel): Boolean =
+        model.modalities?.output.orEmpty().any(::isImageModality)
+
+    private fun isImageModality(value: String): Boolean {
+        val normalized = value.lowercase()
+        return normalized == "image" || normalized.startsWith("image/")
+    }
+
+    private fun imageModelInfo(model: OpenCodeModel): ImageModelInfo {
+        val normalized = model.id.lowercase()
+        val inputs = model.modalities?.input.orEmpty()
+        val supportsReferences = inputs.any(::isImageModality)
+        val aspects: List<String>
+        val resolutions: List<String>
+        val qualities: List<String>
+        val maxImages: Int
+        when {
+            "gpt-image" in normalized -> {
+                aspects = listOf("1:1", "3:2", "2:3")
+                resolutions = listOf("1024x1024", "1536x1024", "1024x1536")
+                qualities = listOf("low", "medium", "high")
+                maxImages = 1
+            }
+            normalized.startsWith("gemini-") || "nano-banana" in normalized -> {
+                aspects = OPENCODE_GEMINI_ASPECTS
+                resolutions = listOf("1K", "2K", "4K")
+                qualities = emptyList()
+                maxImages = 1
+            }
+            normalized.startsWith("grok-") -> {
+                aspects = listOf("1:1", "16:9", "9:16")
+                resolutions = listOf("1K")
+                qualities = emptyList()
+                maxImages = 1
+            }
+            else -> {
+                aspects = listOf("1:1")
+                resolutions = listOf("1K")
+                qualities = emptyList()
+                maxImages = 1
+            }
+        }
+        return ImageModelInfo(
+            providerId = PROVIDER_ID,
+            modelId = model.id,
+            displayName = model.name?.takeIf { it.isNotBlank() } ?: model.id,
+            description = model.description?.let(::shortenImageDescription),
+            supportsReferenceImages = supportsReferences,
+            aspectRatios = aspects,
+            resolutions = resolutions,
+            qualities = qualities,
+            maxImages = maxImages,
+        )
+    }
+
+    private fun shortenImageDescription(value: String): String {
+        val normalized = value.replace(Regex("\\s+"), " ").trim()
+        return if (normalized.length <= 220) normalized else normalized.take(219).trimEnd() + "…"
     }
 
     private fun isPaidModel(model: OpenCodeModel): Boolean {
@@ -693,6 +788,10 @@ class OpenCodeAdapter(
 
     companion object {
         const val PROVIDER_ID = "opencode"
+        private val OPENCODE_GEMINI_ASPECTS = listOf(
+            "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1",
+            "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
+        )
         private val OPENCODE_IMAGE_MODELS = listOf(
             ImageModelInfo(
                 providerId = PROVIDER_ID,

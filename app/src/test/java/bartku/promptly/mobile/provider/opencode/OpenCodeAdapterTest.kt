@@ -315,6 +315,38 @@ class OpenCodeAdapterTest {
     }
 
     @Test
+    fun listImageModelsDiscoversOutputImageModelsAndMapsProfiles() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
+
+        val result = adapter.listImageModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val models = (result as ProviderResult.Success).value
+        assertEquals(2, models.size)
+        assertFalse(models.any { it.modelId == "paid-chat" })
+
+        val gpt = models.first { it.modelId == "gpt-image-2.5-sunburst" }
+        assertTrue(gpt.supportsReferenceImages)
+        assertEquals(listOf("1:1", "3:2", "2:3"), gpt.aspectRatios)
+        assertEquals(
+            listOf("1024x1024", "1536x1024", "1024x1536"),
+            gpt.resolutions,
+        )
+        assertEquals(listOf("low", "medium", "high"), gpt.qualities)
+        assertEquals(1, gpt.maxImages)
+
+        val gemini = models.first { it.modelId == "gemini-3.1-flash-image" }
+        assertTrue(gemini.supportsReferenceImages)
+        assertTrue("16:9" in gemini.aspectRatios)
+        assertEquals(listOf("1K", "2K", "4K"), gemini.resolutions)
+        assertTrue(gemini.costs.isEmpty())
+
+        val recorded = server.takeRequest()
+        assertEquals("/inference/v1/models", recorded.path)
+        assertEquals("Bearer oc_sk_test", recorded.getHeader("Authorization"))
+    }
+
+    @Test
     fun listModelsKeepsPaidChatModelsAndMapsCapabilities() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
 
@@ -325,6 +357,8 @@ class OpenCodeAdapterTest {
         assertEquals(2, models.size)
         assertFalse(models.any { it.modelId == "free-chat-free" })
         assertFalse(models.any { it.modelId == "decision-model" })
+        assertFalse(models.any { it.modelId == "gemini-3.1-flash-image" })
+        assertFalse(models.any { it.modelId == "gpt-image-2.5-sunburst" })
 
         val paid = models.first { it.modelId == "paid-chat" }
         assertEquals("Paid Chat", paid.displayName)
@@ -508,6 +542,36 @@ class OpenCodeAdapterTest {
                 "text": {
                   "input": { "price": 1.0 },
                   "output": { "price": 1.0 }
+                }
+              }
+            },
+            {
+              "id": "gpt-image-2.5-sunburst",
+              "name": "GPT Image 2.5 Sunburst",
+              "type": "image",
+              "modalities": {
+                "input": ["text", "image/png"],
+                "output": ["image/png"]
+              },
+              "cost": {
+                "text": {
+                  "input": { "price": 1.0 },
+                  "output": { "price": 1.0 }
+                }
+              }
+            },
+            {
+              "id": "gemini-3.1-flash-image",
+              "name": "Gemini 3.1 Flash Image",
+              "type": "chat",
+              "modalities": {
+                "input": ["text", "image/png"],
+                "output": ["text", "image/png"]
+              },
+              "cost": {
+                "text": {
+                  "input": { "price": 0.0 },
+                  "output": { "price": 0.0 }
                 }
               }
             }

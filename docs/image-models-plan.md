@@ -27,18 +27,18 @@ remaining provider work.
   price. Curated models keep their known estimates, and actual OpenRouter
   `usage.cost` is still parsed from each response.
 
-## Next — Gemini / Imagen (Stage 65)
+## Implemented — Gemini / Imagen (Stage 65)
 
 ### Imagen models
 
 - Discover `imagen-*` models from Gemini `GET /models` entries whose
   `supportedGenerationMethods` includes `predict`.
-- Add an Imagen branch in `GeminiAdapter.generateImage` using
+- Added an Imagen branch in `GeminiAdapter.generateImage` using
   `POST models/{modelId}:predict`:
   - requests: prompt, `sampleCount`, `aspectRatio` (and provider-supported
     options such as person generation when added);
   - response: decode `predictions[].bytesBase64Encoded` and `mimeType`.
-- Add `GeminiAdapter.listImageModels` so both Imagen and Gemini image models
+- Added `GeminiAdapter.listImageModels` so both Imagen and Gemini image models
   are cached per provider in `image_models` and merged with curated entries.
 - Capabilities:
   - aspect ratios from a curated family table until Gemini exposes them;
@@ -57,30 +57,32 @@ remaining provider work.
 - Reuse the API's image-capable generation path and keep curated cost/metadata
   for known Nano Banana entries.
 
-## Next — OpenAI image discovery (Stage 66)
+## Implemented — OpenAI image discovery (Stage 66)
 
-- Add `OpenAiAdapter.listImageModels` using `GET /models` to discover
-  `gpt-image-*` and `dall-e-*` models that are currently excluded from chat.
+- Added `OpenAiAdapter.listImageModels` using `GET /models` to discover
+  `gpt-image-*`, `chatgpt-image-*` and `dall-e-*` models that are currently
+  excluded from chat.
 - Keep curated capabilities/costs for known GPT Image models and add a
   capability profile for newly discovered IDs.
-- Add DALL-E 3 generation support (sizes/aspect ratios and quality) if it is
-  still present in the account's catalogue; DALL-E 2 edits only if needed.
+- Added DALL-E 3 and DALL-E 2 profiles; generation uses the existing OpenAI
+  images endpoint with selected size/quality. DALL-E models are retired by
+  OpenAI but remain discoverable if an account catalogue still lists them.
 - Ensure dynamic OpenAI image models stay out of chat and work through the
   chat `generate_image` tool.
 
-## Next — OpenCode dynamic image catalogue (Stage 67)
+## Implemented — OpenCode dynamic image catalogue (Stage 67)
 
-- Reuse the existing OpenCode `/v1/models` response to collect models whose
-  output modalities include `image` (they are currently filtered out by
-  `isUsableChatModel`).
+- `OpenCodeAdapter.listImageModels` reuses `/v1/models` to collect models
+  whose output modalities include `image`; image-output models are excluded
+  from chat.
 - Map family routing used by `OpenCodeAdapter.generateImage`:
   - `gpt-image-*` → OpenAI-compatible images endpoint;
   - `gemini-*` → Google-compatible `generateContent`;
   - `grok-*` → xAI-compatible images endpoints.
 - Store discovered models in `image_models`, merge with the curated OpenCode
   list and expose them to Graphics and chat tools.
-- Parse costs when the OpenCode model catalogue provides image pricing;
-  otherwise show the unknown-cost state.
+- Curated OpenCode cost estimates are preserved; newly discovered models show
+  the unknown-cost state until OpenCode exposes image pricing in its catalogue.
 
 ## Out of scope / separate decision
 

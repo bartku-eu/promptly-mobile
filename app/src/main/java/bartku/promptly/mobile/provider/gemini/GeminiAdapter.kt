@@ -99,30 +99,52 @@ class GeminiAdapter(
 
     override suspend fun listModels(credentials: ProviderCredentials?): ProviderResult<List<ModelInfo>> =
         withContext(Dispatchers.IO) {
-            val key = apiKey(credentials)
-                ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
-            try {
-                client.newCall(
-                    requestBuilder("models", limitPageSize = 1000)
-                        .header("x-goog-api-key", key)
-                        .get()
-                        .build(),
-                ).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@withContext ProviderResult.Failure(errorFor(response))
-                    }
-                    val parsed = runCatching {
-                        json.decodeFromString<GeminiModelsEnvelope>(response.body.string())
-                    }.getOrNull()
-                        ?: return@withContext ProviderResult.Failure(
-                            ProviderFailure.Unknown("Invalid model catalogue response"),
-                        )
-                    ProviderResult.Success(parsed.models.mapNotNull(::modelInfo))
-                }
-            } catch (error: IOException) {
-                ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+            when (val fetched = fetchGeminiModels(credentials)) {
+                is ProviderResult.Success -> ProviderResult.Success(
+                    fetched.value.mapNotNull(::modelInfo),
+                )
+                is ProviderResult.Failure -> fetched
             }
         }
+
+    override suspend fun listImageModels(
+        credentials: ProviderCredentials?,
+    ): ProviderResult<List<ImageModelInfo>> = withContext(Dispatchers.IO) {
+        when (val fetched = fetchGeminiModels(credentials)) {
+            is ProviderResult.Success -> ProviderResult.Success(
+                fetched.value.mapNotNull(::imageModelInfo),
+            )
+            is ProviderResult.Failure -> fetched
+        }
+    }
+
+    private suspend fun fetchGeminiModels(
+        credentials: ProviderCredentials?,
+    ): ProviderResult<List<GeminiModel>> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+            ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        try {
+            client.newCall(
+                requestBuilder("models", limitPageSize = 1000)
+                    .header("x-goog-api-key", key)
+                    .get()
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext ProviderResult.Failure(errorFor(response))
+                }
+                val parsed = runCatching {
+                    json.decodeFromString<GeminiModelsEnvelope>(response.body.string())
+                }.getOrNull()
+                    ?: return@withContext ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid model catalogue response"),
+                    )
+                ProviderResult.Success(parsed.models)
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
 
     override fun stream(
         request: ChatRequest,
@@ -350,6 +372,9 @@ class GeminiAdapter(
     ): ProviderResult<GeneratedImages> = withContext(Dispatchers.IO) {
         val key = apiKey(credentials)
             ?: return@withContext ProviderResult.Failure(ProviderFailure.AuthInvalid)
+        if (request.modelId.startsWith("imagen-", ignoreCase = true)) {
+            return@withContext generateImagenImage(request, key)
+        }
         val url = baseUrl.resolve("models/${request.modelId}:generateContent")
             ?: return@withContext ProviderResult.Failure(
                 ProviderFailure.ModelUnavailable(request.modelId),
@@ -454,6 +479,82 @@ class GeminiAdapter(
                                 "Gemini returned no image."
                             } else {
                                 "Gemini returned no image ($detail)."
+                            },
+                        ),
+                    )
+                } else {
+                    ProviderResult.Success(GeneratedImages(images))
+                }
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
+    private fun generateImagenImage(
+        request: ImageGenerationRequest,
+        key: String,
+    ): ProviderResult<GeneratedImages> {
+        val url = baseUrl.resolve("models/${request.modelId}:predict")
+            ?: return ProviderResult.Failure(ProviderFailure.ModelUnavailable(request.modelId))
+        val body = buildJsonObject {
+            putJsonArray("instances") {
+                add(buildJsonObject { put("prompt", request.prompt) })
+            }
+            putJsonObject("parameters") {
+                put("sampleCount", request.count.coerceIn(1, 4))
+                request.aspectRatio?.let { put("aspectRatio", it) }
+                request.resolution?.let { put("sampleImageSize", it.lowercase()) }
+            }
+        }
+        return try {
+            client.newCall(
+                Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", key)
+                    .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
+                    .build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@use ProviderResult.Failure(errorFor(response, request.modelId))
+                }
+                val root = runCatching {
+                    json.parseToJsonElement(response.body.string()).jsonObject
+                }.getOrNull()
+                    ?: return@use ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image response"),
+                    )
+                val predictions = root["predictions"]?.jsonArray.orEmpty()
+                val images = predictions.mapNotNull { element ->
+                    val prediction = element.jsonObject
+                    val encoded = prediction["bytesBase64Encoded"]
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                        ?: return@mapNotNull null
+                    val bytes = runCatching { Base64.getDecoder().decode(encoded) }.getOrNull()
+                        ?: return@mapNotNull null
+                    GeneratedImage(
+                        bytes = bytes,
+                        mimeType = prediction["mimeType"]
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                            ?: "image/png",
+                    )
+                }
+                if (images.isEmpty()) {
+                    val filtered = predictions.mapNotNull { element ->
+                        element.jsonObject["raiFilteredReason"]
+                            ?.jsonPrimitive
+                            ?.contentOrNull
+                            ?.takeIf { it.isNotBlank() }
+                    }.distinct()
+                    val detail = filtered.joinToString("; ")
+                    ProviderResult.Failure(
+                        ProviderFailure.InvalidRequest(
+                            if (detail.isBlank()) {
+                                "Imagen returned no image."
+                            } else {
+                                "Imagen returned no image (raiFilteredReason=$detail)."
                             },
                         ),
                     )
@@ -632,6 +733,7 @@ class GeminiAdapter(
         if (model.supportedGenerationMethods?.contains("generateContent") != true) return null
         val modelId = model.baseModelId ?: model.name.removePrefix("models/")
         if (!modelId.startsWith("gemini-")) return null
+        if (isGeminiImageModel(modelId)) return null
         val thinking = model.thinking == true &&
             (modelId.startsWith("gemini-2.5") ||
                 modelId.startsWith("gemini-3") ||
@@ -671,9 +773,92 @@ class GeminiAdapter(
         )
     }
 
+    private fun imageModelInfo(model: GeminiModel): ImageModelInfo? {
+        val methods = model.supportedGenerationMethods.orEmpty()
+        val modelId = model.baseModelId ?: model.name.removePrefix("models/")
+        return when {
+            modelId.startsWith("imagen-") && "predict" in methods ->
+                imagenModelInfo(modelId, model)
+            modelId.startsWith("gemini-") &&
+                "generateContent" in methods &&
+                isGeminiImageModel(modelId) ->
+                geminiImageModelInfo(modelId, model)
+            else -> null
+        }
+    }
+
+    private fun isGeminiImageModel(modelId: String): Boolean {
+        val normalized = modelId.lowercase()
+        return normalized.startsWith("gemini-") &&
+            ("image" in normalized || "nano-banana" in normalized)
+    }
+
+    private fun geminiImageModelInfo(
+        modelId: String,
+        model: GeminiModel,
+    ): ImageModelInfo {
+        val normalized = modelId.lowercase()
+        val (aspects, resolutions) = when {
+            "nano-banana-3" in normalized -> GEMINI_IMAGE_ASPECTS to listOf("1K", "2K", "4K", "8K")
+            "nano-banana-2.1" in normalized -> GEMINI_IMAGE_ASPECTS to listOf("1K", "2K", "4K")
+            "lite-image" in normalized -> GEMINI_BASIC_ASPECTS to listOf("1K")
+            "3.1-flash-image" in normalized ->
+                GEMINI_IMAGE_ASPECTS to listOf("0.5K", "1K", "2K", "4K")
+            "pro-image" in normalized -> GEMINI_BASIC_ASPECTS to listOf("1K", "2K", "4K")
+            else -> GEMINI_IMAGE_ASPECTS to listOf("1K", "2K", "4K")
+        }
+        return ImageModelInfo(
+            providerId = PROVIDER_ID,
+            modelId = modelId,
+            displayName = model.displayName?.takeIf { it.isNotBlank() } ?: modelId,
+            description = model.description,
+            supportsReferenceImages = true,
+            aspectRatios = aspects,
+            resolutions = resolutions,
+        )
+    }
+
+    private fun imagenModelInfo(
+        modelId: String,
+        model: GeminiModel,
+    ): ImageModelInfo {
+        val normalized = modelId.lowercase()
+        val supportsSize = "fast" !in normalized && "imagen-3" !in normalized
+        val maxImages = if ("ultra" in normalized) 1 else 4
+        val cost = when {
+            "ultra" in normalized -> 0.06
+            "fast" in normalized -> 0.02
+            else -> 0.04
+        }
+        val resolutions = if (supportsSize) listOf("1K", "2K") else emptyList()
+        val costs = if (supportsSize) {
+            mapOf("1K" to cost, "2K" to cost)
+        } else {
+            mapOf("1K" to cost)
+        }
+        return ImageModelInfo(
+            providerId = PROVIDER_ID,
+            modelId = modelId,
+            displayName = model.displayName?.takeIf { it.isNotBlank() } ?: modelId,
+            description = model.description,
+            supportsReferenceImages = false,
+            aspectRatios = GEMINI_IMAGEN_ASPECTS,
+            resolutions = resolutions,
+            maxImages = maxImages,
+            costs = costs,
+        )
+    }
+
     companion object {
         const val PROVIDER_ID = "gemini"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val GEMINI_IMAGEN_ASPECTS = listOf(
+            "1:1",
+            "3:4",
+            "4:3",
+            "9:16",
+            "16:9",
+        )
         private val GEMINI_IMAGE_ASPECTS = listOf(
             "1:1",
             "1:4",
