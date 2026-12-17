@@ -9,7 +9,9 @@ import bartku.promptly.mobile.core.domain.Account
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.mergeImageModels
 import bartku.promptly.mobile.core.domain.ProviderCredentials
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
@@ -80,6 +82,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private var accounts: List<Account> = emptyList()
     private var models: List<ModelInfo> = emptyList()
+    private var discoveredImageModels: Map<String, List<ImageModelInfo>> = emptyMap()
     private var settings = AppSettings()
 
     init {
@@ -92,6 +95,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             modelCatalogue.observeModels().collect { observed ->
                 models = observed
+                publish()
+            }
+        }
+        viewModelScope.launch {
+            modelCatalogue.observeImageModels().collect { observed ->
+                discoveredImageModels = observed
                 publish()
             }
         }
@@ -344,7 +353,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         val activeModelLabel = resolveActiveModelLabel()
         val imageAdapters = registry.all().filterIsInstance<ImageGenerationAdapter>()
         val imageModelKeys = imageAdapters
-            .flatMap { adapter -> adapter.imageModels().map { adapter.providerId to it.modelId } }
+            .flatMap { adapter ->
+                imageModelsFor(adapter).map { adapter.providerId to it.modelId }
+            }
             .toSet()
         val connectedAccounts = accounts.filter { it.status == AccountStatus.CONNECTED }
         val chatOptions = connectedAccounts.flatMap { account ->
@@ -367,7 +378,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             connectedAccounts
                 .filter { it.providerId == adapter.providerId }
                 .flatMap { account ->
-                    adapter.imageModels().map { imageModel ->
+                    imageModelsFor(adapter).map { imageModel ->
                         DefaultModelOptionUi(
                             selection = ModelSelection(
                                 providerId = adapter.providerId,
@@ -511,13 +522,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }?.displayName ?: selection.modelId ?: app.getString(R.string.no_model_selected)
     }
 
+    private fun imageModelsFor(adapter: ImageGenerationAdapter): List<ImageModelInfo> =
+        mergeImageModels(
+            curated = adapter.imageModels(),
+            discovered = discoveredImageModels[adapter.providerId].orEmpty(),
+        )
+
     private fun isImageModel(providerId: String?, modelId: String?): Boolean {
         if (providerId == null || modelId == null) return false
         return registry.all()
             .filterIsInstance<ImageGenerationAdapter>()
             .any { adapter ->
                 adapter.providerId == providerId &&
-                    adapter.imageModels().any { it.modelId == modelId }
+                    imageModelsFor(adapter).any { it.modelId == modelId }
             }
     }
 

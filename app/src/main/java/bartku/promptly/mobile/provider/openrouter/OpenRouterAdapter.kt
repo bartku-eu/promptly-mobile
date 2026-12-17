@@ -302,6 +302,32 @@ class OpenRouterAdapter(
 
     override fun imageModels(): List<ImageModelInfo> = OPENROUTER_IMAGE_MODELS
 
+    override suspend fun listImageModels(
+        credentials: ProviderCredentials?,
+    ): ProviderResult<List<ImageModelInfo>> = withContext(Dispatchers.IO) {
+        val key = apiKey(credentials)
+        val request = requestBuilder("images", "models")
+            .apply { if (key != null) header("Authorization", "Bearer $key") }
+            .get()
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    return@withContext ProviderResult.Failure(errorFor(response))
+                }
+                val body = runCatching {
+                    json.decodeFromString<ImageModelsEnvelope>(response.body.string())
+                }.getOrNull()
+                    ?: return@withContext ProviderResult.Failure(
+                        ProviderFailure.Unknown("Invalid image model catalogue response"),
+                    )
+                ProviderResult.Success(body.data.mapNotNull { it.toImageModelInfo() })
+            }
+        } catch (error: IOException) {
+            ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
+        }
+    }
+
     override suspend fun generateImage(
         request: ImageGenerationRequest,
         credentials: ProviderCredentials?,
@@ -314,6 +340,7 @@ class OpenRouterAdapter(
             put("n", request.count.coerceIn(1, 4))
             request.aspectRatio?.let { put("aspect_ratio", it) }
             request.resolution?.let { put("resolution", it) }
+            request.size?.let { put("size", it) }
             request.quality?.let { put("quality", it) }
             if (request.referenceImages.isNotEmpty()) {
                 putJsonArray("input_references") {
@@ -601,6 +628,41 @@ class OpenRouterAdapter(
             effortValues = effortValues,
             defaultEffort = parseEffort(reasoningObject?.defaultEffort),
         )
+    }
+
+    private fun OpenRouterImageModel.toImageModelInfo(): ImageModelInfo? {
+        val params = supportedParameters.orEmpty()
+        val inputs = architecture?.inputModalities
+            .orEmpty()
+            .mapNotNull(::parseModality)
+            .toSet()
+        val referenceRange = params["input_references"]
+        val maxReferences = referenceRange?.max ?: 0
+        val supportsReferences = maxReferences > 0 &&
+            ContentModality.IMAGE in inputs
+        return ImageModelInfo(
+            providerId = PROVIDER_ID,
+            modelId = id,
+            displayName = imageDisplayName(name, id),
+            description = description?.let(::shortenImageDescription),
+            supportsReferenceImages = supportsReferences,
+            minReferenceImages = if (supportsReferences) referenceRange?.min ?: 0 else 0,
+            aspectRatios = params["aspect_ratio"]?.values.orEmpty().distinct(),
+            resolutions = params["resolution"]?.values.orEmpty().distinct(),
+            qualities = params["quality"]?.values.orEmpty().distinct(),
+            maxImages = (params["n"]?.max ?: 1).coerceAtLeast(1),
+        )
+    }
+
+    private fun imageDisplayName(name: String?, id: String): String {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isEmpty()) return id.substringAfter('/')
+        return if (": " in trimmed) trimmed.substringAfter(": ") else trimmed
+    }
+
+    private fun shortenImageDescription(value: String): String {
+        val normalized = value.replace(Regex("\\s+"), " ").trim()
+        return if (normalized.length <= 220) normalized else normalized.take(219).trimEnd() + "…"
     }
 
     private fun parseModality(value: String?): ContentModality? = when (value?.lowercase()) {

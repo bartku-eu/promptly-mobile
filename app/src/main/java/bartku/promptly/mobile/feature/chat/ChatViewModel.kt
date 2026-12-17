@@ -26,6 +26,7 @@ import bartku.promptly.mobile.core.domain.GeneratedImage
 import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
 import bartku.promptly.mobile.core.domain.ImageGenerationRequest
 import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.core.domain.mergeImageModels
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderErrorMapper
 import bartku.promptly.mobile.core.domain.ProviderFailure
@@ -167,6 +168,7 @@ class ChatViewModel @JvmOverloads constructor(
     chatServiceOverride: ChatService? = null,
     imageAdaptersOverride: List<ImageGenerationAdapter>? = null,
     accountsOverride: List<Account>? = null,
+    discoveredImageModelsOverride: Map<String, List<ImageModelInfo>>? = null,
 ) : AndroidViewModel(application) {
     private val app = application
     private val container = (application as PromptlyApplication).container
@@ -187,6 +189,8 @@ class ChatViewModel @JvmOverloads constructor(
 
     private var settingsValue = AppSettings()
     private var cachedModels: List<ModelInfo> = emptyList()
+    private var discoveredImageModels: Map<String, List<ImageModelInfo>> =
+        discoveredImageModelsOverride.orEmpty()
     private var accounts: List<Account> = accountsOverride.orEmpty()
     private val runningJobs = mutableMapOf<String, RunningGeneration>()
     private val toolStatusByConversation = mutableMapOf<String, String>()
@@ -230,6 +234,14 @@ class ChatViewModel @JvmOverloads constructor(
             modelCatalogue.observeModels().collect { models ->
                 cachedModels = models
                 deriveModelState()
+            }
+        }
+        if (discoveredImageModelsOverride == null) {
+            viewModelScope.launch {
+                modelCatalogue.observeImageModels().collect { models ->
+                    discoveredImageModels = models
+                    deriveModelState()
+                }
             }
         }
         if (accountsOverride == null) {
@@ -745,7 +757,7 @@ class ChatViewModel @JvmOverloads constructor(
         val providerId = selection.providerId ?: return null
         val modelId = selection.modelId ?: return null
         val adapter = imageAdapters.firstOrNull { it.providerId == providerId } ?: return null
-        val model = adapter.imageModels().firstOrNull { it.modelId == modelId } ?: return null
+        val model = imageModelsFor(adapter).firstOrNull { it.modelId == modelId } ?: return null
         return ResolvedImageTool(
             selection = selection,
             adapter = adapter,
@@ -770,7 +782,7 @@ class ChatViewModel @JvmOverloads constructor(
                 it.status == AccountStatus.CONNECTED && it.providerId == adapter.providerId
             }
             if (providerAccounts.isEmpty()) return@forEach
-            adapter.imageModels().forEach { model ->
+            imageModelsFor(adapter).forEach { model ->
                 val preferredAccountId = preferredSelections.firstOrNull { selection ->
                     selection.providerId == adapter.providerId &&
                         selection.modelId == model.modelId &&
@@ -913,6 +925,13 @@ class ChatViewModel @JvmOverloads constructor(
         if (finalReferenceParts.isNotEmpty() && !tool.model.supportsReferenceImages) {
             return ToolExecutionResult(
                 "Error: ${tool.model.displayName} does not support reference images.",
+                isError = true,
+            )
+        }
+        if (finalReferenceParts.size < tool.model.minReferenceImages) {
+            return ToolExecutionResult(
+                "Error: ${tool.model.displayName} requires at least " +
+                    "${tool.model.minReferenceImages} reference image(s).",
                 isError = true,
             )
         }
@@ -1896,6 +1915,20 @@ class ChatViewModel @JvmOverloads constructor(
             }
             return
         }
+        if (references.size < imageModel.minReferenceImages) {
+            _state.update {
+                it.copy(
+                    imageError = app.getString(
+                        R.string.image_reference_required,
+                        imageModel.minReferenceImages,
+                    ),
+                    isAnalyzingImageIntent = false,
+                    imageIntentOverride = null,
+                    imageIntentNeedsChoice = false,
+                )
+            }
+            return
+        }
         val conversationId = activeConversationId ?: UUID.randomUUID().toString()
         val userMessageId = UUID.randomUUID().toString()
         val assistantId = UUID.randomUUID().toString()
@@ -2487,10 +2520,17 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    private fun imageModelsFor(adapter: ImageGenerationAdapter): List<ImageModelInfo> =
+        mergeImageModels(
+            curated = adapter.imageModels(),
+            discovered = discoveredImageModels[adapter.providerId].orEmpty(),
+        )
+
     private fun isImageModel(providerId: String?, modelId: String?): Boolean {
         if (providerId == null || modelId == null) return false
         return imageAdapters.any { adapter ->
-            adapter.providerId == providerId && adapter.imageModels().any { it.modelId == modelId }
+            adapter.providerId == providerId &&
+                imageModelsFor(adapter).any { it.modelId == modelId }
         }
     }
 
@@ -2713,7 +2753,7 @@ class ChatViewModel @JvmOverloads constructor(
     private fun buildModelChoices(): List<ModelChoice> {
         val choices = mutableListOf<ModelChoice>()
         val imageModelKeys = imageAdapters
-            .flatMap { adapter -> adapter.imageModels().map { adapter.providerId to it.modelId } }
+            .flatMap { adapter -> imageModelsFor(adapter).map { adapter.providerId to it.modelId } }
             .toSet()
         accounts
             .filter { it.status == AccountStatus.CONNECTED }
@@ -2737,7 +2777,7 @@ class ChatViewModel @JvmOverloads constructor(
                     .filter { it.status == AccountStatus.CONNECTED }
                     .filter { it.providerId == adapter.providerId }
                     .forEach { account ->
-                        adapter.imageModels().forEach { imageModel ->
+                        imageModelsFor(adapter).forEach { imageModel ->
                             choices += ModelChoice(
                                 providerId = adapter.providerId,
                                 modelId = imageModel.modelId,

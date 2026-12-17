@@ -9,21 +9,48 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         AccountEntity::class,
         ModelEntity::class,
+        ImageModelEntity::class,
         ConversationEntity::class,
         MessageEntity::class,
         AttachmentEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class PromptlyDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun modelDao(): ModelDao
+    abstract fun imageModelDao(): ImageModelDao
     abstract fun conversationDao(): ConversationDao
     abstract fun messageDao(): MessageDao
     abstract fun attachmentDao(): AttachmentDao
 
     companion object {
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `image_models` (
+                        `providerId` TEXT NOT NULL,
+                        `modelId` TEXT NOT NULL,
+                        `displayName` TEXT NOT NULL,
+                        `description` TEXT,
+                        `supportsReferenceImages` INTEGER NOT NULL,
+                        `minReferenceImages` INTEGER NOT NULL,
+                        `aspectRatios` TEXT NOT NULL,
+                        `resolutions` TEXT NOT NULL,
+                        `qualities` TEXT NOT NULL,
+                        `maxImages` INTEGER NOT NULL,
+                        `costs` TEXT NOT NULL,
+                        `sizeMultipliers` TEXT NOT NULL,
+                        `fetchedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`providerId`, `modelId`)
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("ALTER TABLE models ADD COLUMN effortValues TEXT")

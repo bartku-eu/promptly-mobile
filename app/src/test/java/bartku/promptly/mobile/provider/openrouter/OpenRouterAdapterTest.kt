@@ -267,6 +267,77 @@ class OpenRouterAdapterTest {
     }
 
     @Test
+    fun listImageModelsUsesDedicatedCatalogueAndParsesCapabilities() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody(IMAGES_MODELS_JSON))
+
+        val result = adapter.listImageModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val models = (result as ProviderResult.Success).value
+        assertEquals(3, models.size)
+
+        val gpt = models.first { it.modelId == "openai/gpt-image-test" }
+        assertEquals("GPT Image Test", gpt.displayName)
+        assertEquals(listOf("1:1", "16:9"), gpt.aspectRatios)
+        assertTrue(gpt.resolutions.isEmpty())
+        assertEquals(listOf("low", "medium", "high"), gpt.qualities)
+        assertEquals(4, gpt.maxImages)
+        assertTrue(gpt.supportsReferenceImages)
+        assertEquals(0, gpt.minReferenceImages)
+        assertTrue(gpt.costs.isEmpty())
+
+        val editor = models.first { it.modelId == "recraft/edit-only" }
+        assertTrue(editor.supportsReferenceImages)
+        assertEquals(1, editor.minReferenceImages)
+        assertTrue(editor.aspectRatios.isEmpty())
+        assertTrue(editor.resolutions.isEmpty())
+        assertEquals(1, editor.maxImages)
+
+        val noReferences = models.first { it.modelId == "krea/no-references" }
+        assertFalse(noReferences.supportsReferenceImages)
+        assertEquals(0, noReferences.minReferenceImages)
+
+        val recorded = server.takeRequest()
+        assertEquals("/api/v1/images/models", recorded.path)
+        assertEquals("Bearer sk-or-v1-test-key", recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun generatesImageSendsSelectedOptionsAndReferences() = runTest {
+        val encoded = java.util.Base64.getEncoder().encodeToString(byteArrayOf(4, 5, 6))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"b64_json":"$encoded","media_type":"image/png"}]}""",
+            ),
+        )
+
+        val result = adapter.generateImage(
+            request = ImageGenerationRequest(
+                requestId = "image-2",
+                modelId = "google/gemini-test-image",
+                prompt = "Edit this",
+                aspectRatio = "16:9",
+                resolution = "2K",
+                size = "2048x2048",
+                quality = "high",
+                referenceImages = listOf(
+                    ContentPart.Image(byteArrayOf(1, 2, 3), "image/png"),
+                ),
+            ),
+            credentials = credentials,
+        )
+
+        assertTrue(result is ProviderResult.Success)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue(body.contains("\"aspect_ratio\":\"16:9\""))
+        assertTrue(body.contains("\"resolution\":\"2K\""))
+        assertTrue(body.contains("\"size\":\"2048x2048\""))
+        assertTrue(body.contains("\"quality\":\"high\""))
+        assertTrue(body.contains("\"input_references\""))
+        assertTrue(body.contains("data:image/png;base64,AQID"))
+    }
+
+    @Test
     fun streamParsesTextReasoningUsageAndCompletion() = runTest {
         server.enqueue(
             MockResponse()
@@ -444,6 +515,52 @@ class OpenRouterAdapterTest {
               "architecture": {
                 "input_modalities": ["text"],
                 "output_modalities": ["image"]
+              }
+            }
+          ]
+        }
+        """
+
+        private const val IMAGES_MODELS_JSON = """
+        {
+          "data": [
+            {
+              "id": "openai/gpt-image-test",
+              "name": "OpenAI: GPT Image Test",
+              "description": "Test image model with long description.",
+              "architecture": {
+                "input_modalities": ["text", "image"],
+                "output_modalities": ["image"]
+              },
+              "supported_parameters": {
+                "aspect_ratio": { "type": "enum", "values": ["1:1", "16:9"] },
+                "quality": { "type": "enum", "values": ["low", "medium", "high"] },
+                "n": { "type": "range", "min": 1, "max": 4 },
+                "input_references": { "type": "range", "min": 0, "max": 16 }
+              }
+            },
+            {
+              "id": "recraft/edit-only",
+              "name": "Recraft: Edit Only",
+              "architecture": {
+                "input_modalities": ["text", "image"],
+                "output_modalities": ["image"]
+              },
+              "supported_parameters": {
+                "n": { "type": "range", "min": 1, "max": 1 },
+                "input_references": { "type": "range", "min": 1, "max": 1 }
+              }
+            },
+            {
+              "id": "krea/no-references",
+              "name": "Krea: No References",
+              "architecture": {
+                "input_modalities": ["text", "image"],
+                "output_modalities": ["image"]
+              },
+              "supported_parameters": {
+                "resolution": { "type": "enum", "values": ["1K", "2K"] },
+                "aspect_ratio": { "type": "enum", "values": ["1:1", "3:2"] }
               }
             }
           ]

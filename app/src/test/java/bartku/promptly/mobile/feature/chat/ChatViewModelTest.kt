@@ -783,6 +783,61 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun chatToolCanUseDynamicallyDiscoveredImageModel() = runBlocking {
+        val discovered = ImageModelInfo(
+            providerId = "openrouter",
+            modelId = "bytedance-seed/seedream-4.5",
+            displayName = "Seedream 4.5",
+            description = "Discovered OpenRouter image model",
+            supportsReferenceImages = true,
+            aspectRatios = listOf("1:1", "16:9"),
+            resolutions = listOf("1K", "2K"),
+        )
+        val imageAdapter = FakeImageAdapter(
+            models = emptyList(),
+            providerId = "openrouter",
+        )
+        val service = ImageToolChatService(
+            """{"prompt":"kot","model":"Seedream 4.5","aspect_ratio":"16:9","resolution":"2K"}""",
+        )
+        configureFakeGraphics(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(imageAdapter),
+                accountsOverride = listOf(
+                    fakeAccount("openrouter-account", "openrouter", "OpenRouter"),
+                ),
+                discoveredImageModelsOverride = mapOf("openrouter" to listOf(discovered)),
+            )
+            awaitModel(viewModel)
+
+            val imageChoices = viewModel.state.value.modelChoices.filter { it.imageModel != null }
+            assertEquals(1, imageChoices.size)
+            assertEquals("Seedream 4.5", imageChoices.single().displayName)
+            assertEquals(
+                listOf("1:1", "16:9"),
+                imageChoices.single().imageModel?.aspectRatios,
+            )
+
+            viewModel.onDraftChange("Narysuj kota Seedream")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            val request = imageAdapter.requests.single()
+            assertEquals("bytedance-seed/seedream-4.5", request.modelId)
+            assertEquals("16:9", request.aspectRatio)
+            assertEquals("2K", request.resolution)
+            val tools = service.firstTools.single()
+            val modelParam = tools.parameters.first { it.name == "model" }
+            assertTrue(modelParam.enumValues.contains("openrouter::bytedance-seed/seedream-4.5"))
+        } finally {
+            clearFakeGraphics(application)
+        }
+    }
+
+    @Test
     fun toolCallAboveCostThresholdWaitsForConfirmation() = runBlocking {
         val service = ToolLoopChatService()
         val imageAdapter = FakeImageAdapter(listOf(fakeImageModel(costUsd = 0.50)))

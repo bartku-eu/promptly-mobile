@@ -517,13 +517,18 @@ fun ChatScreen(
 
                 if (state.mode == ComposerMode.IMAGE) {
                     val imageOptions = state.imageModelOptions()
+                    val aspectOptions = imageOptions?.aspectRatios.orEmpty()
+                    val resolutionOptions = imageOptions?.resolutions.orEmpty()
+                    val qualityOptions = imageOptions?.qualities.orEmpty()
                     val settingsSummary = buildList {
-                        add(state.imageAspect)
-                        add(state.imageResolution)
-                        if (state.imageQuality in (imageOptions?.qualities ?: emptyList())) {
-                            add(state.imageQuality)
+                        if (state.imageAspect in aspectOptions) add(state.imageAspect)
+                        if (state.imageResolution in resolutionOptions) {
+                            add(state.imageResolution)
                         }
-                    }.joinToString(" · ")
+                        if (state.imageQuality in qualityOptions) add(state.imageQuality)
+                    }.joinToString(" · ").ifBlank {
+                        stringResource(R.string.image_settings_default)
+                    }
                     val imageIntentStatus = when {
                         state.isAnalyzingImageIntent ->
                             stringResource(R.string.image_intent_analyzing)

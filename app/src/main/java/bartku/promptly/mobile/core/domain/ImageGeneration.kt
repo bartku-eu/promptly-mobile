@@ -6,6 +6,7 @@ data class ImageModelInfo(
     val displayName: String,
     val description: String? = null,
     val supportsReferenceImages: Boolean = false,
+    val minReferenceImages: Int = 0,
     val aspectRatios: List<String> = listOf("1:1"),
     val resolutions: List<String> = emptyList(),
     val qualities: List<String> = emptyList(),
@@ -20,9 +21,11 @@ data class ImageModelInfo(
     ): Double? {
         val key = quality?.takeIf { it in qualities }
             ?: resolution?.takeIf { it in resolutions }
-        val unit = key?.let(costs::get)
-            ?: costs.values.firstOrNull()
-            ?: return null
+        val unit = if (key != null) {
+            costs[key]
+        } else {
+            costs.values.firstOrNull()
+        } ?: return null
         val sizeMultiplier = resolution?.let { sizeMultipliers[it] } ?: 1.0
         return unit * sizeMultiplier * count
     }
@@ -82,8 +85,37 @@ interface ImageGenerationAdapter {
 
     fun imageModels(): List<ImageModelInfo>
 
+    suspend fun listImageModels(
+        credentials: ProviderCredentials?,
+    ): ProviderResult<List<ImageModelInfo>> = ProviderResult.Success(emptyList())
+
     suspend fun generateImage(
         request: ImageGenerationRequest,
         credentials: ProviderCredentials?,
     ): ProviderResult<GeneratedImages>
+}
+
+fun mergeImageModels(
+    curated: List<ImageModelInfo>,
+    discovered: List<ImageModelInfo>,
+): List<ImageModelInfo> {
+    if (discovered.isEmpty()) return curated
+    val discoveredById = discovered.associateBy { it.modelId }
+    val curatedIds = curated.mapTo(mutableSetOf()) { it.modelId }
+    val merged = curated.map { model ->
+        val remote = discoveredById[model.modelId] ?: return@map model
+        model.copy(
+            description = model.description ?: remote.description,
+            supportsReferenceImages = model.supportsReferenceImages || remote.supportsReferenceImages,
+            minReferenceImages = maxOf(model.minReferenceImages, remote.minReferenceImages),
+            aspectRatios = remote.aspectRatios,
+            resolutions = remote.resolutions,
+            qualities = remote.qualities,
+            maxImages = remote.maxImages,
+        )
+    }.toMutableList()
+    discovered.forEach { remote ->
+        if (remote.modelId !in curatedIds) merged += remote
+    }
+    return merged
 }

@@ -96,6 +96,35 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migratesVersionSevenToVersionEightAddingImageModelsTable() {
+        val databaseName = "promptly-migration-7-8.db"
+        helper.createDatabase(databaseName, 7).close()
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            8,
+            true,
+            PromptlyDatabase.MIGRATION_7_8,
+        ).use { database ->
+            database.query("SELECT COUNT(*) FROM image_models").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) == 0)
+            }
+            database.query("PRAGMA table_info(image_models)").use { cursor ->
+                val columns = buildList {
+                    while (cursor.moveToNext()) {
+                        add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
+                    }
+                }
+                assertTrue("providerId" in columns)
+                assertTrue("minReferenceImages" in columns)
+                assertTrue("costs" in columns)
+                assertTrue("sizeMultipliers" in columns)
+            }
+        }
+    }
+
+    @Test
     fun migratesVersionOneToVersionTwo() {        val databaseName = "promptly-migration-test.db"
         helper.createDatabase(databaseName, 1).apply {
             execSQL(

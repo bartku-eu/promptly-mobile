@@ -3,12 +3,16 @@ package bartku.promptly.mobile.data.model
 import bartku.promptly.mobile.core.domain.Capability
 import bartku.promptly.mobile.core.domain.ContentModality
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.core.domain.ModelInfo
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.db.ImageModelDao
+import bartku.promptly.mobile.data.db.ImageModelEntity
 import bartku.promptly.mobile.data.db.ModelDao
 import bartku.promptly.mobile.data.db.ModelEntity
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +20,7 @@ import kotlinx.coroutines.flow.map
 
 class ModelCatalogueRepository(
     private val modelDao: ModelDao,
+    private val imageModelDao: ImageModelDao,
     private val registry: ProviderRegistry,
     private val accountRepository: AccountRepository,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -23,6 +28,16 @@ class ModelCatalogueRepository(
     fun observeModels(): Flow<List<ModelInfo>> = modelDao.observeAll().map { entities ->
         entities.map { it.toDomain() }
     }
+
+    fun observeImageModels(): Flow<Map<String, List<ImageModelInfo>>> =
+        imageModelDao.observeAll().map { entities ->
+            entities
+                .map { it.toDomain() }
+                .groupBy { it.providerId }
+        }
+
+    suspend fun imageModelsForProvider(providerId: String): List<ImageModelInfo> =
+        imageModelDao.forProvider(providerId).map { it.toDomain() }
 
     suspend fun modelsForProvider(providerId: String): List<ModelInfo> =
         modelDao.forProvider(providerId).map { it.toDomain() }
@@ -60,6 +75,17 @@ class ModelCatalogueRepository(
                 modelDao.upsertAll(
                     result.value.map { model -> model.toEntity(now) },
                 )
+                if (adapter is ImageGenerationAdapter) {
+                    when (val imageResult = adapter.listImageModels(credentials)) {
+                        is ProviderResult.Success -> {
+                            imageModelDao.deleteForProvider(providerId)
+                            imageModelDao.upsertAll(
+                                imageResult.value.map { model -> model.toImageEntity(now) },
+                            )
+                        }
+                        is ProviderResult.Failure -> Unit
+                    }
+                }
                 ProviderResult.Success(result.value)
             }
             is ProviderResult.Failure -> result
@@ -134,6 +160,55 @@ class ModelCatalogueRepository(
             runCatching { EffortLevel.valueOf(raw) }.getOrNull()
         },
     )
+
+    private fun ImageModelInfo.toImageEntity(fetchedAt: Long): ImageModelEntity =
+        ImageModelEntity(
+            providerId = providerId,
+            modelId = modelId,
+            displayName = displayName,
+            description = description,
+            supportsReferenceImages = supportsReferenceImages,
+            minReferenceImages = minReferenceImages,
+            aspectRatios = aspectRatios.joinToString(","),
+            resolutions = resolutions.joinToString(","),
+            qualities = qualities.joinToString(","),
+            maxImages = maxImages,
+            costs = encodeMap(costs),
+            sizeMultipliers = encodeMap(sizeMultipliers),
+            fetchedAt = fetchedAt,
+        )
+
+    private fun ImageModelEntity.toDomain(): ImageModelInfo = ImageModelInfo(
+        providerId = providerId,
+        modelId = modelId,
+        displayName = displayName,
+        description = description,
+        supportsReferenceImages = supportsReferenceImages,
+        minReferenceImages = minReferenceImages,
+        aspectRatios = aspectRatios.splitList(),
+        resolutions = resolutions.splitList(),
+        qualities = qualities.splitList(),
+        maxImages = maxImages,
+        costs = decodeMap(costs),
+        sizeMultipliers = decodeMap(sizeMultipliers),
+    )
+
+    private fun encodeMap(values: Map<String, Double>): String =
+        values.entries.joinToString(",") { "${it.key}=${it.value}" }
+
+    private fun decodeMap(raw: String): Map<String, Double> =
+        raw.split(',')
+            .filter { it.isNotBlank() }
+            .mapNotNull { entry ->
+                val parts = entry.split('=', limit = 2)
+                if (parts.size != 2) return@mapNotNull null
+                val value = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+                parts[0] to value
+            }
+            .toMap()
+
+    private fun String.splitList(): List<String> =
+        split(',').filter { it.isNotBlank() }
 
     companion object {
         const val STALE_AFTER_MILLIS: Long = 24L * 60L * 60L * 1000L

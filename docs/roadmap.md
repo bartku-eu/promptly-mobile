@@ -59,10 +59,11 @@ Implemented and checkpointed:
 - Stage 61 — Settings grouping: Notifications above combined Appearance and language
 - Stage 62 — Settings sections: Chat and Graphics with merged web search and effort
 - Stage 63 — Descriptive Reasoning effort row with trailing current value
+- Stage 64 — OpenRouter dynamic image model catalogue with capabilities and references
 
-Phase: **RC**. Candidate Build `261217003` (`versionCode` 141) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217003/`
-and `rc-261217003` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261217006` (`versionCode` 144) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217006/`
+and `rc-261217006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -515,6 +516,28 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 64 — OpenRouter dynamic image model catalogue with capabilities and references
+
+Status: **implemented** in Build `261217006`.
+
+- Refresh now calls OpenRouter `GET /api/v1/images/models` and discovers the
+  full image catalogue instead of relying only on four hand-written models.
+- Parses each model's live aspect ratios, resolution tiers, quality levels,
+  maximum image count and reference-image support/minimum count.
+- Stores discovered image models in a new Room `image_models` table
+  (database schema version 8) and merges them with curated entries while
+  preserving curated names, descriptions and known cost estimates.
+- Dynamic models appear in Graphics, default graphics model, chat graphics
+  model and the chat `generate_image` tool.
+- Added clear errors when a model requires reference images and none are
+  supplied; image settings now hide unsupported aspect/resolution/quality
+  options and show `Default` when no options apply.
+- Unknown cost estimates show `Cost estimate unavailable`; actual OpenRouter
+  `usage.cost` remains parsed from responses.
+- Added adapter, catalogue, migration, merge and chat-tool tests.
+- Recorded the follow-up Imagen/Gemini/OpenAI/OpenCode plan in
+  `docs/image-models-plan.md`.
 
 ## Stage 63 — Descriptive Reasoning effort row with trailing current value
 

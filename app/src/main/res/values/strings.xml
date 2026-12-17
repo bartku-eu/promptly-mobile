@@ -50,6 +50,7 @@
     <string name="image_model_required">Select an image model in the model picker.</string>
     <string name="image_reference_only">Only images can be used as references.</string>
     <string name="image_reference_unsupported">The selected graphics model does not support reference images.</string>
+    <string name="image_reference_required">The selected graphics model requires at least %1$d reference image(s).</string>
     <string name="image_intent_edit_last">Editing the last image</string>
     <string name="image_intent_edit_selected">Editing the selected image</string>
     <string name="image_intent_new">New image</string>
@@ -67,6 +68,7 @@
     <string name="image_viewer_zoom_hint">Pinch to zoom · double-tap to reset</string>
     <string name="image_preview_unavailable">Preview unavailable</string>
     <string name="image_settings_title">Image settings</string>
+    <string name="image_settings_default">Default</string>
     <string name="image_settings_done">Done</string>
     <string name="image_aspect">Aspect ratio</string>
     <string name="image_resolution">Size</string>

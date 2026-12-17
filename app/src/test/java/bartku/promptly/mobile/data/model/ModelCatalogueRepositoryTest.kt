@@ -3,14 +3,27 @@ package bartku.promptly.mobile.data.model
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import bartku.promptly.mobile.core.domain.AccountIdentity
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.Capability
+import bartku.promptly.mobile.core.domain.ChatRequest
+import bartku.promptly.mobile.core.domain.ChatStreamEvent
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.core.domain.GeneratedImage
+import bartku.promptly.mobile.core.domain.GeneratedImages
+import bartku.promptly.mobile.core.domain.ImageGenerationAdapter
+import bartku.promptly.mobile.core.domain.ImageGenerationRequest
+import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.core.domain.ModelInfo
+import bartku.promptly.mobile.core.domain.ProviderAdapter
 import bartku.promptly.mobile.core.domain.ProviderCredentials
+import bartku.promptly.mobile.core.domain.ProviderDescriptor
 import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.db.PromptlyDatabase
 import bartku.promptly.mobile.data.security.FakeSecretStore
@@ -41,7 +54,10 @@ class ModelCatalogueRepositoryTest {
         database = Room.inMemoryDatabaseBuilder(context, PromptlyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        val registry = ProviderRegistry(listOf(MockProviderAdapter { "reply" }))
+        val imageAdapter = FakeCatalogueImageAdapter()
+        val registry = ProviderRegistry(
+            listOf(MockProviderAdapter { "reply" }, imageAdapter),
+        )
         accounts = AccountRepository(
             accountDao = database.accountDao(),
             secretStore = FakeSecretStore(),
@@ -51,6 +67,7 @@ class ModelCatalogueRepositoryTest {
         )
         catalogue = ModelCatalogueRepository(
             modelDao = database.modelDao(),
+            imageModelDao = database.imageModelDao(),
             registry = registry,
             accountRepository = accounts,
             clock = { now },
@@ -123,5 +140,107 @@ class ModelCatalogueRepositoryTest {
     fun unknownProviderIsRejected() = runBlocking {
         val result = catalogue.refresh("unknown", accountId = null)
         assertTrue(result is ProviderResult.Failure)
+    }
+
+    @Test
+    fun refreshCachesDiscoveredImageModelsSeparatelyFromChatModels() = runBlocking {
+        val accountResult = accounts.addAccount(
+            providerId = "fake-image",
+            label = "Images",
+            authMethod = AuthMethod.API_KEY,
+            credentials = ProviderCredentials.ApiKey("valid-key"),
+        )
+        val accountId = (accountResult as ProviderResult.Success).value.id
+
+        val result = catalogue.refresh("fake-image", accountId)
+
+        assertTrue(result is ProviderResult.Success)
+        assertEquals(listOf("fake-chat"), (result as ProviderResult.Success).value.map { it.modelId })
+        assertEquals(listOf("fake-chat"), catalogue.modelsForProvider("fake-image").map { it.modelId })
+        val discovered = catalogue.imageModelsForProvider("fake-image").single()
+        assertEquals("remote-image", discovered.modelId)
+        assertEquals("Remote Image", discovered.displayName)
+        assertEquals(true, discovered.supportsReferenceImages)
+        assertEquals(1, discovered.minReferenceImages)
+        assertEquals(listOf("1:1", "16:9"), discovered.aspectRatios)
+        assertEquals(listOf("1K", "2K"), discovered.resolutions)
+        assertEquals(listOf("low", "high"), discovered.qualities)
+        assertEquals(4, discovered.maxImages)
+        assertEquals(mapOf("low" to 0.02, "high" to 0.05), discovered.costs)
+        assertEquals(mapOf("2K" to 2.0), discovered.sizeMultipliers)
+        assertEquals(
+            listOf("remote-image"),
+            catalogue.observeImageModels().first()["fake-image"].orEmpty().map { it.modelId },
+        )
+    }
+
+    private class FakeCatalogueImageAdapter : ProviderAdapter, ImageGenerationAdapter {
+        override val providerId: String = "fake-image"
+        override val descriptor = ProviderDescriptor(
+            id = "fake-image",
+            displayName = "Fake Images",
+            description = "Fake image provider",
+            authMethods = listOf(AuthMethod.API_KEY),
+        )
+
+        override suspend fun validate(
+            credentials: ProviderCredentials?,
+        ): ProviderResult<AccountIdentity> = ProviderResult.Success(
+            AccountIdentity(providerAccountId = null, displayName = "Fake"),
+        )
+
+        override suspend fun listModels(
+            credentials: ProviderCredentials?,
+        ): ProviderResult<List<ModelInfo>> = ProviderResult.Success(
+            listOf(
+                ModelInfo(
+                    providerId = providerId,
+                    modelId = "fake-chat",
+                    displayName = "Fake Chat",
+                    capabilities = mapOf(Capability.STREAMING to Support.SUPPORTED),
+                ),
+            ),
+        )
+
+        override fun stream(
+            request: ChatRequest,
+            credentials: ProviderCredentials?,
+        ): Flow<ChatStreamEvent> = emptyFlow()
+
+        override fun imageModels(): List<ImageModelInfo> = listOf(
+            ImageModelInfo(
+                providerId = providerId,
+                modelId = "curated-image",
+                displayName = "Curated Image",
+            ),
+        )
+
+        override suspend fun listImageModels(
+            credentials: ProviderCredentials?,
+        ): ProviderResult<List<ImageModelInfo>> = ProviderResult.Success(
+            listOf(
+                ImageModelInfo(
+                    providerId = providerId,
+                    modelId = "remote-image",
+                    displayName = "Remote Image",
+                    description = "Discovered",
+                    supportsReferenceImages = true,
+                    minReferenceImages = 1,
+                    aspectRatios = listOf("1:1", "16:9"),
+                    resolutions = listOf("1K", "2K"),
+                    qualities = listOf("low", "high"),
+                    maxImages = 4,
+                    costs = mapOf("low" to 0.02, "high" to 0.05),
+                    sizeMultipliers = mapOf("2K" to 2.0),
+                ),
+            ),
+        )
+
+        override suspend fun generateImage(
+            request: ImageGenerationRequest,
+            credentials: ProviderCredentials?,
+        ): ProviderResult<GeneratedImages> = ProviderResult.Success(
+            GeneratedImages(listOf(GeneratedImage(byteArrayOf(1), "image/png"))),
+        )
     }
 }

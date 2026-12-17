@@ -19,6 +19,28 @@ internal data class ModelsEnvelope(
 )
 
 @Serializable
+internal data class ImageModelsEnvelope(
+    val data: List<OpenRouterImageModel> = emptyList(),
+)
+
+@Serializable
+internal data class OpenRouterImageModel(
+    val id: String,
+    val name: String? = null,
+    val description: String? = null,
+    val architecture: Architecture? = null,
+    @SerialName("supported_parameters") val supportedParameters: Map<String, ImageParameterDescriptor>? = null,
+)
+
+@Serializable
+internal data class ImageParameterDescriptor(
+    val type: String? = null,
+    val values: List<String>? = null,
+    val min: Int? = null,
+    val max: Int? = null,
+)
+
+@Serializable
 internal data class OpenRouterModel(
     val id: String,
     val name: String? = null,

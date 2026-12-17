@@ -50,6 +50,7 @@
     <string name="image_model_required">Wybierz model obrazowy w liście modeli.</string>
     <string name="image_reference_only">Jako referencję można dodać tylko obraz.</string>
     <string name="image_reference_unsupported">Wybrany model graficzny nie obsługuje obrazów referencyjnych.</string>
+    <string name="image_reference_required">Wybrany model graficzny wymaga co najmniej %1$d zdjęcia/zdjęć referencyjnych.</string>
     <string name="image_intent_edit_last">Edytuję ostatni obraz</string>
     <string name="image_intent_edit_selected">Edytuję wskazany obraz</string>
     <string name="image_intent_new">Nowy obraz</string>
@@ -67,6 +68,7 @@
     <string name="image_viewer_zoom_hint">Uszczypnij, aby powiększyć · dwukrotne dotknięcie resetuje</string>
     <string name="image_preview_unavailable">Nie można pokazać podglądu</string>
     <string name="image_settings_title">Ustawienia obrazu</string>
+    <string name="image_settings_default">Domyślne</string>
     <string name="image_settings_done">Gotowe</string>
     <string name="image_aspect">Proporcje</string>
     <string name="image_resolution">Rozmiar</string>

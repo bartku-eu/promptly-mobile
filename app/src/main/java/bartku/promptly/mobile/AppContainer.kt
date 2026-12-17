@@ -39,6 +39,7 @@ class AppContainer(context: Context) {
             PromptlyDatabase.MIGRATION_4_5,
             PromptlyDatabase.MIGRATION_5_6,
             PromptlyDatabase.MIGRATION_6_7,
+            PromptlyDatabase.MIGRATION_7_8,
         )
         .build()
 
@@ -91,6 +92,7 @@ class AppContainer(context: Context) {
 
     val modelCatalogueRepository = ModelCatalogueRepository(
         modelDao = database.modelDao(),
+        imageModelDao = database.imageModelDao(),
         registry = providerRegistry,
         accountRepository = accountRepository,
     )
