@@ -17,8 +17,10 @@ import bartku.promptly.mobile.core.domain.ToolParameter
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -267,14 +269,46 @@ class OpenRouterAdapterTest {
     }
 
     @Test
-    fun listImageModelsUsesDedicatedCatalogueAndParsesCapabilities() = runTest {
-        server.enqueue(MockResponse().setResponseCode(200).setBody(IMAGES_MODELS_JSON))
+    fun listImageModelsUsesDedicatedCatalogueAndParsesCapabilitiesAndPricing() = runTest {
+        val requestedPaths = mutableListOf<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty()
+                synchronized(requestedPaths) { requestedPaths += path }
+                return when {
+                    path == "/api/v1/images/models" ->
+                        MockResponse().setResponseCode(200).setBody(IMAGES_MODELS_JSON)
+                    path.endsWith("/openai/gpt-image-test/endpoints") ->
+                        MockResponse().setResponseCode(200).setBody(
+                            """{"endpoints":[{"pricing":[{"billable":"output_image","unit":"token","cost_usd":0.00003}]}]}""",
+                        )
+                    path.endsWith("/recraft/edit-only/endpoints") ->
+                        MockResponse().setResponseCode(200).setBody(
+                            """{"endpoints":[{"pricing":[{"billable":"output_image","unit":"image","cost_usd":0.01}]}]}""",
+                        )
+                    path.endsWith("/krea/no-references/endpoints") ->
+                        MockResponse().setResponseCode(200).setBody(
+                            """{"endpoints":[{"pricing":[{"billable":"output_image","unit":"image","cost_usd":0.02,"variant":"1k"},{"billable":"output_image","unit":"image","cost_usd":0.04,"variant":"2k"}]}]}""",
+                        )
+                    path.endsWith("/black-forest-labs/flux-3-1-image/endpoints") ->
+                        MockResponse().setResponseCode(200).setBody(
+                            """{"endpoints":[{"pricing":[
+                                {"billable":"output_image","unit":"image","cost_usd":0.0075,"variant":"low_1k"},
+                                {"billable":"output_image","unit":"image","cost_usd":0.02,"variant":"low_2k"},
+                                {"billable":"output_image","unit":"image","cost_usd":0.015,"variant":"high_1k"},
+                                {"billable":"output_image","unit":"image","cost_usd":0.03,"variant":"high_2k"}
+                            ]}]}""",
+                        )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
 
         val result = adapter.listImageModels(credentials)
 
         assertTrue(result is ProviderResult.Success)
         val models = (result as ProviderResult.Success).value
-        assertEquals(3, models.size)
+        assertEquals(4, models.size)
 
         val gpt = models.first { it.modelId == "openai/gpt-image-test" }
         assertEquals("GPT Image Test", gpt.displayName)
@@ -284,7 +318,8 @@ class OpenRouterAdapterTest {
         assertEquals(4, gpt.maxImages)
         assertTrue(gpt.supportsReferenceImages)
         assertEquals(0, gpt.minReferenceImages)
-        assertTrue(gpt.costs.isEmpty())
+        assertEquals(0.0132, gpt.estimateCost("medium", null)!!, 0.0001)
+        assertEquals(0.05271, gpt.estimateCost("high", null)!!, 0.0001)
 
         val editor = models.first { it.modelId == "recraft/edit-only" }
         assertTrue(editor.supportsReferenceImages)
@@ -292,14 +327,26 @@ class OpenRouterAdapterTest {
         assertTrue(editor.aspectRatios.isEmpty())
         assertTrue(editor.resolutions.isEmpty())
         assertEquals(1, editor.maxImages)
+        assertEquals(0.01, editor.estimateCost(null, null)!!, 0.0001)
 
         val noReferences = models.first { it.modelId == "krea/no-references" }
         assertFalse(noReferences.supportsReferenceImages)
         assertEquals(0, noReferences.minReferenceImages)
+        assertEquals(0.02, noReferences.estimateCost(null, "1K")!!, 0.0001)
+        assertEquals(0.04, noReferences.estimateCost(null, "2K")!!, 0.0001)
 
-        val recorded = server.takeRequest()
-        assertEquals("/api/v1/images/models", recorded.path)
-        assertEquals("Bearer sk-or-v1-test-key", recorded.getHeader("Authorization"))
+        val flux = models.first { it.modelId == "black-forest-labs/flux-3-1-image" }
+        assertEquals(listOf("low", "high"), flux.qualities)
+        assertEquals(0.0075, flux.estimateCost("low", "1K")!!, 0.0001)
+        assertEquals(0.02, flux.estimateCost("low", "2K")!!, 0.0001)
+        assertEquals(0.015, flux.estimateCost("high", "1K")!!, 0.0001)
+        assertEquals(0.03, flux.estimateCost("high", "2K")!!, 0.0001)
+
+        assertTrue("/api/v1/images/models" in requestedPaths)
+        assertEquals(5, requestedPaths.size)
+        assertTrue(
+            requestedPaths.any { it.endsWith("/black-forest-labs/flux-3-1-image/endpoints") },
+        )
     }
 
     @Test
@@ -561,6 +608,21 @@ class OpenRouterAdapterTest {
               "supported_parameters": {
                 "resolution": { "type": "enum", "values": ["1K", "2K"] },
                 "aspect_ratio": { "type": "enum", "values": ["1:1", "3:2"] }
+              }
+            },
+            {
+              "id": "black-forest-labs/flux-3-1-image",
+              "name": "Black Forest Labs: FLUX 3.1",
+              "architecture": {
+                "input_modalities": ["text", "image"],
+                "output_modalities": ["image"]
+              },
+              "supported_parameters": {
+                "resolution": { "type": "enum", "values": ["1K", "2K"] },
+                "aspect_ratio": { "type": "enum", "values": ["1:1", "16:9"] },
+                "quality": { "type": "enum", "values": ["low", "high"] },
+                "n": { "type": "range", "min": 1, "max": 1 },
+                "input_references": { "type": "range", "min": 0, "max": 10 }
               }
             }
           ]

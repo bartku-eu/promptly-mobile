@@ -15,6 +15,7 @@ data class ImageModelEntity(
     val qualities: String,
     val maxImages: Int,
     val costs: String,
+    val costMatrix: String,
     val sizeMultipliers: String,
     val fetchedAt: Long,
 )

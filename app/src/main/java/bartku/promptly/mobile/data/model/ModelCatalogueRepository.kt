@@ -174,6 +174,7 @@ class ModelCatalogueRepository(
             qualities = qualities.joinToString(","),
             maxImages = maxImages,
             costs = encodeMap(costs),
+            costMatrix = encodeMap(costMatrix),
             sizeMultipliers = encodeMap(sizeMultipliers),
             fetchedAt = fetchedAt,
         )
@@ -190,6 +191,7 @@ class ModelCatalogueRepository(
         qualities = qualities.splitList(),
         maxImages = maxImages,
         costs = decodeMap(costs),
+        costMatrix = decodeMap(costMatrix),
         sizeMultipliers = decodeMap(sizeMultipliers),
     )
 

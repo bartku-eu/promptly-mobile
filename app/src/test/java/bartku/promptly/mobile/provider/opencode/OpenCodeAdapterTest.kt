@@ -339,7 +339,7 @@ class OpenCodeAdapterTest {
         assertTrue(gemini.supportsReferenceImages)
         assertTrue("16:9" in gemini.aspectRatios)
         assertEquals(listOf("1K", "2K", "4K"), gemini.resolutions)
-        assertTrue(gemini.costs.isEmpty())
+        assertEquals(0.0336, gemini.estimateCost(null, "1K")!!, 0.0001)
 
         val recorded = server.takeRequest()
         assertEquals("/inference/v1/models", recorded.path)

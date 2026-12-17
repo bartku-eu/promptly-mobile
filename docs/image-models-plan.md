@@ -92,8 +92,14 @@ remaining provider work.
   Grok Imagine remains available through OpenCode (and OpenRouter where
   offered). Adding a direct xAI provider requires an owner decision about
   provider credentials and catalogue scope.
-- **OpenRouter per-model endpoint pricing**: `/api/v1/images/models` exposes
-  capabilities but not pricing. Fetching every model's
-  `/images/models/{author}/{slug}/endpoints` record on refresh would require
-  many extra requests; this can be added later as a lazy per-selection cost
-  lookup if exact per-image estimates for every OpenRouter model are needed.
+
+## Cost estimates
+
+- OpenRouter image models fetch per-model endpoint pricing from
+  `/api/v1/images/models/{author}/{slug}/endpoints` during model refresh.
+- Pricing supports per-image, megapixel and token units. Two-dimensional
+  quality × resolution tiers are stored in `ImageModelInfo.costMatrix` (schema
+  version 9); token/megapixel models without exact tiers use documented
+  estimates and are displayed with the existing `~$` estimate format.
+- If OpenRouter pricing cannot be fetched, the model receives a safe fallback
+  estimate instead of hiding cost information entirely.

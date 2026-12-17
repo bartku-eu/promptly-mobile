@@ -201,6 +201,7 @@ class GeminiAdapterTest {
         assertTrue(nano.supportsReferenceImages)
         assertTrue("0.5K" in nano.resolutions)
         assertTrue("16:9" in nano.aspectRatios)
+        assertEquals(0.067, nano.estimateCost(null, "1K")!!, 0.0001)
 
         val imagen = models.first { it.modelId == "imagen-4.0-generate-001" }
         assertEquals("Imagen 4", imagen.displayName)

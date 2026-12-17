@@ -807,6 +807,32 @@ class GeminiAdapter(
             "pro-image" in normalized -> GEMINI_BASIC_ASPECTS to listOf("1K", "2K", "4K")
             else -> GEMINI_IMAGE_ASPECTS to listOf("1K", "2K", "4K")
         }
+        val costs = when {
+            "nano-banana-3" in normalized -> mapOf(
+                "1K" to 0.0336,
+                "2K" to 0.0504,
+                "4K" to 0.113,
+                "8K" to 0.3402,
+            )
+            "nano-banana-2.1" in normalized -> mapOf(
+                "1K" to 0.0336,
+                "2K" to 0.0504,
+                "4K" to 0.113,
+            )
+            "lite-image" in normalized -> mapOf("1K" to 0.0336)
+            "3.1-flash-image" in normalized -> mapOf(
+                "0.5K" to 0.045,
+                "1K" to 0.067,
+                "2K" to 0.101,
+                "4K" to 0.151,
+            )
+            "pro-image" in normalized -> mapOf(
+                "1K" to 0.134,
+                "2K" to 0.134,
+                "4K" to 0.24,
+            )
+            else -> mapOf("1K" to 0.04, "2K" to 0.06, "4K" to 0.12)
+        }
         return ImageModelInfo(
             providerId = PROVIDER_ID,
             modelId = modelId,
@@ -815,6 +841,7 @@ class GeminiAdapter(
             supportsReferenceImages = true,
             aspectRatios = aspects,
             resolutions = resolutions,
+            costs = costs,
         )
     }
 

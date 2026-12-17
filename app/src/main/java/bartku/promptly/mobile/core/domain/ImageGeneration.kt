@@ -12,6 +12,7 @@ data class ImageModelInfo(
     val qualities: List<String> = emptyList(),
     val maxImages: Int = 1,
     val costs: Map<String, Double> = emptyMap(),
+    val costMatrix: Map<String, Double> = emptyMap(),
     val sizeMultipliers: Map<String, Double> = emptyMap(),
 ) {
     fun estimateCost(
@@ -19,15 +20,34 @@ data class ImageModelInfo(
         resolution: String?,
         count: Int = 1,
     ): Double? {
-        val key = quality?.takeIf { it in qualities }
-            ?: resolution?.takeIf { it in resolutions }
-        val unit = if (key != null) {
-            costs[key]
-        } else {
-            costs.values.firstOrNull()
-        } ?: return null
+        val selectedQuality = quality?.takeIf { it in qualities }
+        val selectedResolution = resolution?.takeIf { it in resolutions }
+        val key = selectedQuality ?: selectedResolution
         val sizeMultiplier = resolution?.let { sizeMultipliers[it] } ?: 1.0
-        return unit * sizeMultiplier * count
+        if (key != null) {
+            costs[key]?.let { return it * sizeMultiplier * count }
+        } else {
+            (costs["default"] ?: costs.values.firstOrNull())?.let { return it * count }
+        }
+        val matrixCandidates = buildList {
+            if (selectedQuality != null && selectedResolution != null) {
+                add("$selectedQuality|$selectedResolution")
+            }
+            if (selectedResolution != null) add("*|$selectedResolution")
+            if (selectedQuality != null) add("$selectedQuality|*")
+            add("*|*")
+            if (selectedResolution != null && selectedQuality != null) {
+                add("$selectedQuality|")
+                add("|$selectedResolution")
+            }
+        }
+        matrixCandidates.forEach { candidate ->
+            costMatrix[candidate]?.let { return it * count }
+        }
+        if (key != null) {
+            costs["default"]?.let { return it * count }
+        }
+        return null
     }
 
     fun sizeForAspect(aspect: String): String? =
@@ -112,6 +132,13 @@ fun mergeImageModels(
             resolutions = remote.resolutions,
             qualities = remote.qualities,
             maxImages = remote.maxImages,
+            costs = remote.costs + model.costs,
+            costMatrix = remote.costMatrix + model.costMatrix,
+            sizeMultipliers = if (model.sizeMultipliers.isNotEmpty()) {
+                model.sizeMultipliers
+            } else {
+                remote.sizeMultipliers
+            },
         )
     }.toMutableList()
     discovered.forEach { remote ->

@@ -96,6 +96,23 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migratesVersionEightToVersionNineAddingCostMatrix() {
+        val databaseName = "promptly-migration-8-9.db"
+        helper.createDatabase(databaseName, 8).close()
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            9,
+            true,
+            PromptlyDatabase.MIGRATION_8_9,
+        ).use { database ->
+            database.query("SELECT costMatrix FROM image_models").use { cursor ->
+                assertTrue(!cursor.moveToFirst())
+            }
+        }
+    }
+
+    @Test
     fun migratesVersionSevenToVersionEightAddingImageModelsTable() {
         val databaseName = "promptly-migration-7-8.db"
         helper.createDatabase(databaseName, 7).close()

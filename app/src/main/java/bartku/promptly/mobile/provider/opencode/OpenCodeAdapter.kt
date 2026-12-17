@@ -680,30 +680,35 @@ class OpenCodeAdapter(
         val resolutions: List<String>
         val qualities: List<String>
         val maxImages: Int
+        val costs: Map<String, Double>
         when {
             "gpt-image" in normalized -> {
                 aspects = listOf("1:1", "3:2", "2:3")
                 resolutions = listOf("1024x1024", "1536x1024", "1024x1536")
                 qualities = listOf("low", "medium", "high")
                 maxImages = 1
+                costs = mapOf("low" to 1.0, "medium" to 1.0, "high" to 1.0)
             }
             normalized.startsWith("gemini-") || "nano-banana" in normalized -> {
                 aspects = OPENCODE_GEMINI_ASPECTS
                 resolutions = listOf("1K", "2K", "4K")
                 qualities = emptyList()
                 maxImages = 1
+                costs = mapOf("1K" to 0.0336, "2K" to 0.0504, "4K" to 0.113)
             }
             normalized.startsWith("grok-") -> {
                 aspects = listOf("1:1", "16:9", "9:16")
                 resolutions = listOf("1K")
                 qualities = emptyList()
                 maxImages = 1
+                costs = mapOf("1K" to 0.04)
             }
             else -> {
                 aspects = listOf("1:1")
                 resolutions = listOf("1K")
                 qualities = emptyList()
                 maxImages = 1
+                costs = mapOf("default" to 0.05)
             }
         }
         return ImageModelInfo(
@@ -716,6 +721,7 @@ class OpenCodeAdapter(
             resolutions = resolutions,
             qualities = qualities,
             maxImages = maxImages,
+            costs = costs,
         )
     }
 

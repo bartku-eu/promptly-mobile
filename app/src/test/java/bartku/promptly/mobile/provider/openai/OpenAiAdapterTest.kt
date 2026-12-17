@@ -457,6 +457,7 @@ class OpenAiAdapterTest {
         assertTrue("1024x1024" in gptImage.resolutions)
         assertTrue("high" in gptImage.qualities)
         assertFalse("xhigh" in gptImage.qualities)
+        assertEquals(0.0132, gptImage.estimateCost("medium", "1024x1024")!!, 0.0001)
 
         val chatgpt = models.first { it.modelId == "chatgpt-image-latest" }
         assertTrue(chatgpt.supportsReferenceImages)

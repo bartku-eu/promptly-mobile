@@ -1014,6 +1014,11 @@ class OpenAiAdapter(
                         listOf("low", "medium", "high")
                     },
                     maxImages = 4,
+                    costs = when {
+                        latestQuality -> OPENAI_GPT_IMAGE_26_COSTS
+                        normalized.startsWith("gpt-image-2") -> OPENAI_GPT_IMAGE_25_COSTS
+                        else -> OPENAI_GPT_IMAGE_BASIC_COSTS
+                    },
                     sizeMultipliers = if (arbitrarySizes) OPENAI_SIZE_MULTIPLIERS else emptyMap(),
                 )
             }
@@ -1084,6 +1089,25 @@ class OpenAiAdapter(
         private val DALL_E_3_SIZE_MULTIPLIERS = mapOf(
             "1792x1024" to 2.0,
             "1024x1792" to 2.0,
+        )
+        private val OPENAI_GPT_IMAGE_26_COSTS = mapOf(
+            "low" to 0.0247,
+            "medium" to 0.0435,
+            "high" to 0.0527,
+            "xhigh" to 0.0937,
+            "max" to 0.2107,
+        )
+        private val OPENAI_GPT_IMAGE_25_COSTS = mapOf(
+            "low" to 0.0059,
+            "medium" to 0.0132,
+            "high" to 0.0527,
+            "xhigh" to 0.0937,
+            "max" to 0.2107,
+        )
+        private val OPENAI_GPT_IMAGE_BASIC_COSTS = mapOf(
+            "low" to 0.0059,
+            "medium" to 0.0132,
+            "high" to 0.0527,
         )
         private val OPENAI_IMAGE_MODELS = listOf(
             ImageModelInfo(

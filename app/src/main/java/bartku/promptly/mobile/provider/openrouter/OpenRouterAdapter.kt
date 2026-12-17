@@ -29,6 +29,9 @@ import java.io.IOException
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -321,7 +324,17 @@ class OpenRouterAdapter(
                     ?: return@withContext ProviderResult.Failure(
                         ProviderFailure.Unknown("Invalid image model catalogue response"),
                     )
-                ProviderResult.Success(body.data.mapNotNull { it.toImageModelInfo() })
+                val models = body.data.mapNotNull { it.toImageModelInfo() }
+                val priced = coroutineScope {
+                    val result = mutableListOf<ImageModelInfo>()
+                    models.chunked(IMAGE_PRICING_CONCURRENCY).forEach { chunk ->
+                        result += chunk.map { model ->
+                            async { applyImagePricing(model, fetchImagePrices(model.modelId, key)) }
+                        }.awaitAll()
+                    }
+                    result
+                }
+                ProviderResult.Success(priced)
             }
         } catch (error: IOException) {
             ProviderResult.Failure(ProviderErrorMapper.fromThrowable(error))
@@ -665,6 +678,236 @@ class OpenRouterAdapter(
         return if (normalized.length <= 220) normalized else normalized.take(219).trimEnd() + "…"
     }
 
+    private fun fetchImagePrices(
+        modelId: String,
+        key: String?,
+    ): List<OpenRouterImagePrice>? {
+        val author = modelId.substringBefore('/', "")
+        val slug = modelId.substringAfter('/', "")
+        if (author.isBlank() || slug.isBlank()) return null
+        val request = requestBuilder("images", "models", author, slug, "endpoints")
+            .apply { if (key != null) header("Authorization", "Bearer $key") }
+            .get()
+            .build()
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val parsed = runCatching {
+                    json.decodeFromString<ImageEndpointsEnvelope>(response.body.string())
+                }.getOrNull() ?: return null
+                parsed.endpoints.flatMap { it.pricing }
+            }
+        } catch (error: IOException) {
+            null
+        }
+    }
+
+    private fun applyImagePricing(
+        model: ImageModelInfo,
+        prices: List<OpenRouterImagePrice>?,
+    ): ImageModelInfo {
+        val outputPrices = prices.orEmpty().filter { price ->
+            price.billable.equals("output_image", ignoreCase = true) &&
+                (price.costUsd ?: 0.0) > 0.0
+        }
+        if (outputPrices.isEmpty()) {
+            return model.copy(
+                costMatrix = mapOf(FALLBACK_COST_KEY to DEFAULT_IMAGE_COST),
+            )
+        }
+        val pairCosts = mutableMapOf<String, Double>()
+        val resolutionCosts = mutableMapOf<String, Double>()
+        val qualityCosts = mutableMapOf<String, Double>()
+        val baseCosts = mutableListOf<Double>()
+        val namedResolutionCosts = mutableMapOf<String, Double>()
+        val qualityLookup = model.qualities.associateBy { it.lowercase() }
+        val resolutionLookup = model.resolutions.associateBy { it.lowercase() }
+        fun putMin(target: MutableMap<String, Double>, key: String, value: Double) {
+            val existing = target[key]
+            if (existing == null || value < existing) target[key] = value
+        }
+        outputPrices.forEach { price ->
+            val cost = price.costUsd ?: return@forEach
+            val unit = price.unit?.lowercase()
+            val variant = price.variant?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            when (unit) {
+                "image" -> {
+                    if (variant == null) {
+                        baseCosts += cost
+                    } else {
+                        val parts = variant.split('_')
+                        val matchedQuality = parts.firstNotNullOfOrNull { qualityLookup[it] }
+                        val matchedResolution = parts.firstNotNullOfOrNull { part ->
+                            resolutionLookup[part] ?: if (part.endsWith('k')) {
+                                resolutionLookup[part.removeSuffix("k") + "k"]
+                            } else {
+                                null
+                            }
+                        }
+                        when {
+                            matchedQuality != null && matchedResolution != null ->
+                                putMin(pairCosts, "$matchedQuality|$matchedResolution", cost)
+                            matchedQuality != null -> putMin(qualityCosts, matchedQuality, cost)
+                            matchedResolution != null ->
+                                putMin(resolutionCosts, matchedResolution, cost)
+                            variant.contains("high_resolution") ->
+                                putMin(namedResolutionCosts, variant, cost)
+                            else -> Unit
+                        }
+                    }
+                }
+                "megapixel" -> {
+                    if (model.resolutions.isEmpty()) {
+                        baseCosts += cost
+                    } else {
+                        model.resolutions.forEach { resolution ->
+                            putMin(
+                                resolutionCosts,
+                                resolution,
+                                cost * megapixelsForResolution(resolution),
+                            )
+                        }
+                    }
+                }
+                "token" -> {
+                    val qualityOptions = model.qualities.ifEmpty { listOf("") }
+                    val resolutionOptions = model.resolutions.ifEmpty { listOf("") }
+                    qualityOptions.forEach { quality ->
+                        resolutionOptions.forEach { resolution ->
+                            val qualityTokens = if (quality.isBlank()) {
+                                DEFAULT_IMAGE_TOKENS
+                            } else {
+                                estimatedTokensForQuality(quality)
+                            }
+                            val resolutionMultiplier = if (resolution.isBlank()) {
+                                1.0
+                            } else {
+                                tokenResolutionMultiplier(resolution)
+                            }
+                            val estimated = cost * qualityTokens * resolutionMultiplier
+                            when {
+                                quality.isNotBlank() && resolution.isNotBlank() ->
+                                    putMin(pairCosts, "$quality|$resolution", estimated)
+                                quality.isNotBlank() ->
+                                    putMin(qualityCosts, quality, estimated)
+                                resolution.isNotBlank() ->
+                                    putMin(resolutionCosts, resolution, estimated)
+                                else -> baseCosts += estimated
+                            }
+                        }
+                    }
+                }
+                "request" -> if (variant == null) baseCosts += cost
+            }
+        }
+        if (namedResolutionCosts.isNotEmpty() && model.resolutions.isNotEmpty()) {
+            val orderedVariants = listOf("high_resolution", "ultra_high_resolution")
+            val available = buildList {
+                baseCosts.minOrNull()?.let { add(it) }
+                orderedVariants.forEach { name ->
+                    namedResolutionCosts[name]?.let { add(it) }
+                }
+            }
+            if (available.isNotEmpty()) {
+                model.resolutions.forEachIndexed { index, resolution ->
+                    if (resolution !in resolutionCosts) {
+                        val chosen = available[index.coerceAtMost(available.lastIndex)]
+                        putMin(resolutionCosts, resolution, chosen)
+                    }
+                }
+            }
+        }
+        val base = baseCosts.minOrNull()
+        val matrix = mutableMapOf<String, Double>()
+        when {
+            model.qualities.isEmpty() && model.resolutions.isEmpty() -> {
+                matrix[FALLBACK_COST_KEY] = base
+                    ?: qualityCosts.values.minOrNull()
+                    ?: resolutionCosts.values.minOrNull()
+                    ?: DEFAULT_IMAGE_COST
+            }
+            model.qualities.isEmpty() -> {
+                model.resolutions.forEach { resolution ->
+                    (resolutionCosts[resolution] ?: base)?.let {
+                        putMin(matrix, "*|$resolution", it)
+                    }
+                }
+                if (matrix.isEmpty() && base != null) matrix[FALLBACK_COST_KEY] = base
+            }
+            model.resolutions.isEmpty() -> {
+                model.qualities.forEach { quality ->
+                    val value = qualityCosts[quality]
+                        ?: pairCosts.entries.firstOrNull { it.key.startsWith("$quality|") }?.value
+                        ?: base
+                    if (value != null) putMin(matrix, "$quality|*", value)
+                }
+                if (matrix.isEmpty() && base != null) matrix[FALLBACK_COST_KEY] = base
+            }
+            else -> {
+                model.qualities.forEach { quality ->
+                    model.resolutions.forEach { resolution ->
+                        val explicit = pairCosts["$quality|$resolution"]
+                        val resolutionDefault = resolutionCosts[resolution]
+                        val qualityDefault = qualityCosts[quality]
+                        val sameQuality = pairCosts.entries
+                            .firstOrNull { it.key.startsWith("$quality|") }
+                            ?.value
+                        val sameResolution = pairCosts["medium|$resolution"]
+                            ?: pairCosts.entries
+                                .firstOrNull { it.key.endsWith("|$resolution") }
+                                ?.value
+                        val value = explicit
+                            ?: resolutionDefault
+                            ?: qualityDefault
+                            ?: sameQuality
+                            ?: sameResolution
+                            ?: base
+                        if (value != null) putMin(matrix, "$quality|$resolution", value)
+                    }
+                }
+                if (matrix.isEmpty() && base != null) matrix[FALLBACK_COST_KEY] = base
+            }
+        }
+        return model.copy(costMatrix = matrix)
+    }
+
+    private fun megapixelsForResolution(resolution: String): Double = when (resolution.uppercase()) {
+        "512" -> 0.25
+        "768" -> 0.59
+        "1K" -> 1.0
+        "1.5K" -> 1.5
+        "2K" -> 2.0
+        "2.5K" -> 2.5
+        "3.5K" -> 3.5
+        "4K" -> 4.0
+        "8K" -> 8.0
+        else -> 1.0
+    }
+
+    private fun estimatedTokensForQuality(quality: String): Double = when (quality.lowercase()) {
+        "low" -> 200.0
+        "medium" -> 440.0
+        "high" -> 1757.0
+        "xhigh" -> 3123.0
+        "max" -> 7023.0
+        "auto" -> 440.0
+        else -> DEFAULT_IMAGE_TOKENS
+    }
+
+    private fun tokenResolutionMultiplier(resolution: String): Double =
+        when (resolution.uppercase()) {
+            "512" -> 0.5
+            "768" -> 0.75
+            "1K" -> 1.0
+            "1.5K" -> 1.25
+            "2K" -> 1.5
+            "2.5K" -> 1.75
+            "3.5K" -> 2.0
+            "4K" -> 3.0
+            "8K" -> 9.0
+            else -> 1.0
+        }
+
     private fun parseModality(value: String?): ContentModality? = when (value?.lowercase()) {
         "text" -> ContentModality.TEXT
         "image" -> ContentModality.IMAGE
@@ -681,6 +924,10 @@ class OpenRouterAdapter(
 
     companion object {
         const val PROVIDER_ID = "openrouter"
+        private const val IMAGE_PRICING_CONCURRENCY = 6
+        private const val FALLBACK_COST_KEY = "*|*"
+        private const val DEFAULT_IMAGE_COST = 0.05
+        private const val DEFAULT_IMAGE_TOKENS = 1120.0
         private val OPENROUTER_IMAGE_MODELS = listOf(
             ImageModelInfo(
                 providerId = PROVIDER_ID,

@@ -167,6 +167,7 @@ class ModelCatalogueRepositoryTest {
         assertEquals(listOf("low", "high"), discovered.qualities)
         assertEquals(4, discovered.maxImages)
         assertEquals(mapOf("low" to 0.02, "high" to 0.05), discovered.costs)
+        assertEquals(mapOf("low|1K" to 0.012), discovered.costMatrix)
         assertEquals(mapOf("2K" to 2.0), discovered.sizeMultipliers)
         assertEquals(
             listOf("remote-image"),
@@ -231,6 +232,7 @@ class ModelCatalogueRepositoryTest {
                     qualities = listOf("low", "high"),
                     maxImages = 4,
                     costs = mapOf("low" to 0.02, "high" to 0.05),
+                    costMatrix = mapOf("low|1K" to 0.012),
                     sizeMultipliers = mapOf("2K" to 2.0),
                 ),
             ),

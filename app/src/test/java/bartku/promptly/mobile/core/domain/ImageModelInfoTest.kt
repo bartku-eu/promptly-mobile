@@ -68,6 +68,7 @@ class ImageModelInfoTest {
             aspectRatios = listOf("1:1", "16:9"),
             resolutions = listOf("1K", "2K"),
             qualities = emptyList(),
+            costMatrix = mapOf("low|1K" to 0.011),
             maxImages = 4,
         )
         val discoveredNew = ImageModelInfo(
@@ -91,6 +92,7 @@ class ImageModelInfoTest {
         assertTrue(known.qualities.isEmpty())
         assertEquals(4, known.maxImages)
         assertEquals(mapOf("1K" to 0.03, "medium" to 0.02), known.costs)
+        assertEquals(mapOf("low|1K" to 0.011), known.costMatrix)
         assertEquals(0.03, known.estimateCost("medium", "1K", 1) ?: 0.0, 0.0001)
         assertEquals(null, known.estimateCost("medium", "2K", 1))
         val added = merged.last()
@@ -103,5 +105,42 @@ class ImageModelInfoTest {
         val priced = model.copy(costs = mapOf("medium" to 0.02))
         assertEquals(null, priced.estimateCost("high", "1024x1024", 1))
         assertEquals(null, priced.estimateCost("low", "1024x1024", 1))
+    }
+
+    @Test
+    fun matrixPricingUsesQualityAndResolutionCombination() {
+        val flux = ImageModelInfo(
+            providerId = "openrouter",
+            modelId = "flux",
+            displayName = "FLUX",
+            aspectRatios = listOf("1:1"),
+            resolutions = listOf("1K", "2K"),
+            qualities = listOf("low", "high"),
+            costMatrix = mapOf(
+                "low|1K" to 0.0075,
+                "low|2K" to 0.02,
+                "high|1K" to 0.015,
+                "high|2K" to 0.03,
+            ),
+        )
+        assertEquals(0.0075, flux.estimateCost("low", "1K")!!, 0.0001)
+        assertEquals(0.02, flux.estimateCost("low", "2K")!!, 0.0001)
+        assertEquals(0.015, flux.estimateCost("high", "1K")!!, 0.0001)
+        assertEquals(0.03, flux.estimateCost("high", "2K")!!, 0.0001)
+        assertEquals(0.06, flux.estimateCost("high", "2K", 2)!!, 0.0001)
+    }
+
+    @Test
+    fun curatedCostOverridesMatrixEstimate() {
+        val modelWithPrices = model.copy(
+            qualities = listOf("medium", "auto"),
+            costs = mapOf("medium" to 0.02),
+            costMatrix = mapOf(
+                "medium|*" to 0.5,
+                "auto|*" to 0.013,
+            ),
+        )
+        assertEquals(0.02, modelWithPrices.estimateCost("medium", "1024x1024")!!, 0.0001)
+        assertEquals(0.013, modelWithPrices.estimateCost("auto", "1024x1024")!!, 0.0001)
     }
 }

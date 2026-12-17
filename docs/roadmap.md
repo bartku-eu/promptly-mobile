@@ -63,10 +63,11 @@ Implemented and checkpointed:
 - Stage 65 — Gemini/Imagen dynamic image catalogue and Imagen predict support
 - Stage 66 — OpenAI dynamic image model discovery and DALL-E profiles
 - Stage 67 — OpenCode dynamic image model discovery and family profiles
+- Stage 68 — Two-dimensional image pricing and OpenRouter endpoint price lookup
 
-Phase: **RC**. Candidate Build `261217008` (`versionCode` 146) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217008/`
-and `rc-261217008` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261217010` (`versionCode` 148) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217010/`
+and `rc-261217010` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -519,6 +520,31 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 68 — Two-dimensional image pricing and OpenRouter endpoint price lookup
+
+Status: **implemented** in Build `261217010`.
+
+- Added `costMatrix` to `ImageModelInfo` (keyed as `quality|resolution`, plus
+  wildcard `*` keys) and persisted it in `image_models` via database schema
+  version 9 (`8→9` migration).
+- `estimateCost` checks curated `costs` first, then `costMatrix`, then default
+  fallbacks; two-dimensional prices such as FLUX 3.1 low/high × 1K/2K/4K are
+  now calculated exactly.
+- OpenRouter refresh fetches per-model endpoint pricing from
+  `/api/v1/images/models/{author}/{slug}/endpoints` with bounded concurrency
+  and a safe fallback estimate when pricing is unavailable.
+- Parsed pricing supports:
+  - per-image prices including quality/resolution variants,
+  - megapixel prices converted using resolution tiers,
+  - token prices estimated with typical output token counts per quality and
+    resolution,
+  - high-resolution variants mapped onto resolution tiers.
+- Dynamic OpenAI, Gemini and OpenCode image profiles now carry estimated
+  costs based on their family pricing, so newly discovered models show an
+  estimate instead of an empty cost when possible.
+- Added tests for FLUX-style matrices, curated-over-matrix precedence,
+  endpoint pricing discovery and schema migration.
 
 ## Stage 67 — OpenCode dynamic image model discovery and family profiles
 

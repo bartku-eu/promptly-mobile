@@ -41,6 +41,25 @@ internal data class ImageParameterDescriptor(
 )
 
 @Serializable
+internal data class ImageEndpointsEnvelope(
+    val id: String? = null,
+    val endpoints: List<OpenRouterImageEndpoint> = emptyList(),
+)
+
+@Serializable
+internal data class OpenRouterImageEndpoint(
+    val pricing: List<OpenRouterImagePrice> = emptyList(),
+)
+
+@Serializable
+internal data class OpenRouterImagePrice(
+    val billable: String? = null,
+    val unit: String? = null,
+    @SerialName("cost_usd") val costUsd: Double? = null,
+    val variant: String? = null,
+)
+
+@Serializable
 internal data class OpenRouterModel(
     val id: String,
     val name: String? = null,
