@@ -58,10 +58,11 @@ Implemented and checkpointed:
 - Stage 60 — collapsible theme and language selectors
 - Stage 61 — Settings grouping: Notifications above combined Appearance and language
 - Stage 62 — Settings sections: Chat and Graphics with merged web search and effort
+- Stage 63 — Descriptive Reasoning effort row with trailing current value
 
-Phase: **RC**. Candidate Build `261217002` (`versionCode` 140) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217002/`
-and `rc-261217002` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261217003` (`versionCode` 141) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217003/`
+and `rc-261217003` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -514,6 +515,19 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 63 — Descriptive Reasoning effort row with trailing current value
+
+Status: **implemented** in Build `261217003`.
+
+- Restored an explicit **Reasoning effort** (`Wysiłek rozumowania`) title in the
+  Chat section so the collapsed row is self-explanatory.
+- Shows the selected level as a trailing accent value next to the chevron
+  (`Medium` / `Średni`) with subtitle `Default for new chats.`
+  (`Domyślny poziom dla nowych rozmów.`).
+- Expanded options, selection behaviour and persistence are unchanged.
+- Extended the Settings screenshot test to verify the title and subtitle and
+  refreshed screenshots.
 
 ## Stage 62 — Settings sections: Chat and Graphics with merged web search and effort
 

@@ -120,7 +120,8 @@
     <string name="effort_sheet_title">Wybierz wysiłek</string>
     <string name="section_chat">Czat</string>
     <string name="section_graphics">Grafika</string>
-    <string name="effort_default_body">Używany w nowych rozmowach.</string>
+    <string name="effort_setting">Wysiłek rozumowania</string>
+    <string name="effort_default_body">Domyślny poziom dla nowych rozmów.</string>
     <string name="effort_minimal">Minimalny</string>
     <string name="effort_max">Maksymalny</string>
     <string name="effort_minimal_desc">Najszybszy, minimalny namysł</string>

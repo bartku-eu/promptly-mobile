@@ -366,8 +366,9 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ExpandableChoiceRow(
-                            selectedLabel = stringResource(state.defaultEffort.labelRes()),
+                            selectedLabel = stringResource(R.string.effort_setting),
                             subtitle = stringResource(R.string.effort_default_body),
+                            trailingValue = stringResource(state.defaultEffort.labelRes()),
                             expanded = effortExpanded,
                             onToggle = { effortExpanded = !effortExpanded },
                             modifier = Modifier.testTag("effort_default_toggle"),
@@ -1307,6 +1308,7 @@ private fun ExpandableChoiceRow(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    trailingValue: String? = null,
 ) {
     Row(
         modifier = modifier
@@ -1329,6 +1331,14 @@ private fun ExpandableChoiceRow(
             )
         }
         Spacer(Modifier.width(12.dp))
+        if (trailingValue != null) {
+            Text(
+                text = trailingValue,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
         Icon(
             imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
             contentDescription = null,

@@ -1594,6 +1594,12 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule
+            .onNodeWithText(context.getString(R.string.effort_setting))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.effort_default_body))
+            .assertExists()
+        composeRule
             .onNodeWithText(context.getString(R.string.effort_medium))
             .assertExists()
         composeRule
