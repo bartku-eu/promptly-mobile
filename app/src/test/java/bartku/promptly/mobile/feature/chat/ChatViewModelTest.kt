@@ -520,6 +520,7 @@ class ChatViewModelTest {
         private val bytes: ByteArray = byteArrayOf(1, 2, 3),
         private val bytesForRequest: ((ImageGenerationRequest) -> ByteArray)? = null,
         override val providerId: String = "fake-image",
+        private val imageCount: Int = 1,
     ) : ImageGenerationAdapter {
         val requests = mutableListOf<ImageGenerationRequest>()
 
@@ -533,7 +534,7 @@ class ChatViewModelTest {
             val payload = bytesForRequest?.invoke(request) ?: bytes
             return ProviderResult.Success(
                 GeneratedImages(
-                    images = listOf(GeneratedImage(payload, "image/png")),
+                    images = List(imageCount) { GeneratedImage(payload, "image/png") },
                 ),
             )
         }
@@ -763,6 +764,10 @@ class ChatViewModelTest {
             assertFalse(state.isGenerating)
             val message = state.messages.last()
             assertEquals("Generuję obraz.\n\nGotowe.", message.text)
+            val generatedName = message.attachments.single().displayName
+            assertTrue(generatedName.startsWith("promptly_image_"))
+            assertTrue(generatedName.endsWith(".png"))
+            assertFalse(generatedName.startsWith("generated-"))
             assertEquals(1, message.attachments.size)
             assertEquals("Fake Image Model · fake-image", message.attachments.single().sourceLabel)
             assertNull(message.errorText)
@@ -834,6 +839,37 @@ class ChatViewModelTest {
             assertTrue(modelParam.enumValues.contains("openrouter::bytedance-seed/seedream-4.5"))
         } finally {
             clearFakeGraphics(application)
+        }
+    }
+
+    @Test
+    fun batchImageGenerationProducesDistinctPromptlyNames() = runBlocking {
+        val service = ToolLoopChatService()
+        val imageAdapter = FakeImageAdapter(
+            models = listOf(fakeImageModel()),
+            imageCount = 2,
+        )
+        configureFakeImageTool(application)
+        try {
+            val viewModel = ChatViewModel(
+                application,
+                service,
+                imageAdaptersOverride = listOf(imageAdapter),
+            )
+            awaitModel(viewModel)
+
+            viewModel.onDraftChange("Narysuj dwa koty")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+
+            val attachments = viewModel.state.value.messages.last().attachments
+            assertEquals(2, attachments.size)
+            assertTrue(attachments.all { it.displayName.startsWith("promptly_image_") })
+            assertEquals(2, attachments.map { it.displayName }.distinct().size)
+            assertTrue(attachments[0].displayName.endsWith(".png"))
+            assertTrue(attachments[1].displayName.contains("_2.png"))
+        } finally {
+            clearFakeImageTool(application)
         }
     }
 

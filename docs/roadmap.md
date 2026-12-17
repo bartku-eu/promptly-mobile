@@ -64,10 +64,11 @@ Implemented and checkpointed:
 - Stage 66 — OpenAI dynamic image model discovery and DALL-E profiles
 - Stage 67 — OpenCode dynamic image model discovery and family profiles
 - Stage 68 — Two-dimensional image pricing and OpenRouter endpoint price lookup
+- Stage 69 — Unique timestamped names for generated images
 
-Phase: **RC**. Candidate Build `261217010` (`versionCode` 148) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217010/`
-and `rc-261217010` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261217011` (`versionCode` 149) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261217011/`
+and `rc-261217011` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -520,6 +521,18 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 69 — Unique timestamped names for generated images
+
+Status: **implemented** in Build `261217011`.
+
+- Generated images are now named `promptly_image_DDMMYYHHmmssSSS.<ext>` instead
+  of `generated-1.<ext>`.
+- Multiple images returned in the same batch receive `_2`, `_3`, … suffixes so
+  saving them does not collide.
+- The suggested filename in Android's save dialog uses the unique name; uploaded
+  attachments keep their original filenames.
+- Added a test asserting distinct `promptly_image_…` names for batch output.
 
 ## Stage 68 — Two-dimensional image pricing and OpenRouter endpoint price lookup
 

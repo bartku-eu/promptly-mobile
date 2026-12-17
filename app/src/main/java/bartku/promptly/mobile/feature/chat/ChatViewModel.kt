@@ -52,6 +52,8 @@ import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.ui.common.ProviderFailureFormatter
 import bartku.promptly.mobile.ui.common.labelRes
 import java.text.Normalizer
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -2217,10 +2219,13 @@ class ChatViewModel @JvmOverloads constructor(
             mimeType.contains("webp") -> "webp"
             else -> "png"
         }
+        val timestamp = SimpleDateFormat("ddMMyyHHmmssSSS", Locale.US)
+            .format(Date(System.currentTimeMillis()))
+        val suffix = if (index == 0) "" else "_${index + 1}"
         return UiAttachment(
             id = UUID.randomUUID().toString(),
             kind = AttachmentKind.IMAGE,
-            displayName = "generated-${index + 1}.$extension",
+            displayName = "promptly_image_$timestamp$suffix.$extension",
             mimeType = mimeType,
             sizeBytes = bytes.size.toLong(),
             imageBytes = bytes,
