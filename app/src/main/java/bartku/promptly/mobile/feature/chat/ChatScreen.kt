@@ -167,6 +167,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -328,6 +329,8 @@ fun ChatScreen(
     var modelSheetTab by rememberSaveable { mutableStateOf(ComposerMode.CHAT) }
     var newChatSpeedDialExpanded by rememberSaveable { mutableStateOf(false) }
     var webNotice by remember { mutableStateOf<String?>(null) }
+    var lastWebNotice by remember { mutableStateOf<String?>(null) }
+    var composerAreaHeightPx by remember { mutableStateOf(0) }
     val webEnabledNotice = stringResource(R.string.web_search_enabled_notice)
     val webDisabledNotice = stringResource(R.string.web_search_disabled_notice)
     val webUnsupportedNotice = stringResource(R.string.web_search_unsupported_notice)
@@ -489,12 +492,15 @@ fun ChatScreen(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { innerPadding ->
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                ChatTopBar(
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    ChatTopBar(
                     modelLabel = if (state.mode == ComposerMode.IMAGE) {
                         state.imageLabel.ifBlank { stringResource(R.string.no_image_model) }
                     } else {
@@ -547,6 +553,11 @@ fun ChatScreen(
                     }
                 }
 
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { composerAreaHeightPx = it.height },
+                ) {
                 if (state.mode == ComposerMode.IMAGE) {
                     val imageOptions = state.imageModelOptions()
                     val aspectOptions = imageOptions?.aspectRatios.orEmpty()
@@ -670,7 +681,6 @@ fun ChatScreen(
                         supportedEfforts = state.supportedEfforts,
                         webSearchEnabled = state.webSearchEnabled,
                         webSearchSupported = state.webSearchSupported,
-                        webNotice = webNotice,
                         toolStatus = state.toolStatus,
                         visionNotice = if (
                             state.visionUnsupported &&
@@ -696,6 +706,67 @@ fun ChatScreen(
                             attachmentLauncher.launch(arrayOf("*/*"))
                         },
                     )
+                }
+                }
+                }
+                val showWebNotice = webNotice != null && state.mode == ComposerMode.CHAT
+                val displayWebNotice = webNotice ?: lastWebNotice
+                LaunchedEffect(webNotice) {
+                    if (webNotice != null) {
+                        lastWebNotice = webNotice
+                    }
+                }
+                AnimatedVisibility(
+                    visible = showWebNotice,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
+                        .padding(
+                            bottom = with(LocalDensity.current) {
+                                composerAreaHeightPx.toDp()
+                            } + 8.dp,
+                        ),
+                    enter = fadeIn(tween(durationMillis = 160)) +
+                        slideInVertically(
+                            animationSpec = tween(durationMillis = 180),
+                            initialOffsetY = { it / 3 },
+                        ) +
+                        scaleIn(
+                            animationSpec = tween(durationMillis = 180),
+                            initialScale = 0.94f,
+                        ),
+                    exit = fadeOut(tween(durationMillis = 120)) +
+                        slideOutVertically(
+                            animationSpec = tween(durationMillis = 140),
+                            targetOffsetY = { it / 4 },
+                        ) +
+                        scaleOut(
+                            animationSpec = tween(durationMillis = 140),
+                            targetScale = 0.96f,
+                        ),
+                ) {
+                    displayWebNotice?.let { notice ->
+                        Surface(
+                            onClick = { webNotice = null },
+                            modifier = Modifier
+                                .widthIn(max = 320.dp)
+                                .testTag("web_notice"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            shadowElevation = 2.dp,
+                        ) {
+                            Text(
+                                text = notice,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -2125,7 +2196,6 @@ private fun Composer(
     supportedEfforts: Set<EffortLevel>?,
     webSearchEnabled: Boolean,
     webSearchSupported: Boolean,
-    webNotice: String?,
     toolStatus: String?,
     visionNotice: String?,
     onWebSearchToggle: () -> Unit,
@@ -2197,32 +2267,6 @@ private fun Composer(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
-            }
-        }
-        webNotice?.let { notice ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Surface(
-                    onClick = onDismissWebNotice,
-                    modifier = Modifier.widthIn(max = 300.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                ) {
-                    Text(
-                        text = notice,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
             }
         }
         Surface(

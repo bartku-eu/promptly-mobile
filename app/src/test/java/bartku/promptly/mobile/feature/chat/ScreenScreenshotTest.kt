@@ -1370,6 +1370,73 @@ $richCode
     }
 
     @Test
+    fun webSearchNoticeDoesNotShiftWelcomeContentAndIsCentered() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = ChatUiState(
+                        history = sampleHistory(),
+                        modelLabel = "Mock Fast",
+                        effort = EffortLevel.MEDIUM,
+                        isReady = true,
+                        webSearchEnabled = false,
+                        webSearchSupported = true,
+                    ),
+                    onWebSearchChange = {},
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val before = composeRule
+            .onNodeWithText(context.getString(R.string.welcome_title))
+            .fetchSemanticsNode()
+            .boundsInRoot
+        composeRule.onNodeWithTag("web_search_button").performClick()
+        composeRule.waitForIdle()
+        val after = composeRule
+            .onNodeWithText(context.getString(R.string.welcome_title))
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertEquals(before.top, after.top, 0.5f)
+        assertEquals(before.left, after.left, 0.5f)
+        val notice = composeRule
+            .onNodeWithTag("web_notice")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(
+            (root.left + root.right) / 2f,
+            (notice.left + notice.right) / 2f,
+            2f,
+        )
+    }
+
+    @Test
+    fun webSearchNoticeDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                var enabled by remember { mutableStateOf(false) }
+                ChatScreen(
+                    state = conversationState().copy(
+                        webSearchEnabled = enabled,
+                        webSearchSupported = true,
+                    ),
+                    onWebSearchChange = { enabled = !enabled },
+                    initiallyExpandedComposer = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("web_search_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot()
+            .captureRoboImage("build/screenshots/chat-web-search-notice-dark.png")
+    }
+
+    @Test
     fun webSearchToggleShowsNotice() {
         var toggled = false
         composeRule.setContent {

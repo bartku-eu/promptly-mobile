@@ -70,10 +70,11 @@ Implemented and checkpointed:
 - Stage 72 — White X icon in expanded speed-dial FAB
 - Stage 73 — Model sheet pinned current model and expandable search above tabs
 - Stage 74 — Model sheet provider filter chips with header toggle
+- Stage 75 — Centered overlay web-search notice without layout shift
 
-Phase: **RC**. Candidate Build `261218012` (`versionCode` 161) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218012/`
-and `rc-261218012` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261218015` (`versionCode` 164) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218015/`
+and `rc-261218015` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -526,6 +527,22 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 75 — Centered overlay web-search notice without layout shift
+
+Status: **implemented** in Build `261218015`.
+
+- Moved the web-search notice out of the composer's layout into an overlay above
+  the composer, so showing it no longer shrinks the chat area or moves the
+  welcome content in the background.
+- Notice is centered horizontally, constrained to 320 dp, and positioned above
+  the measured composer height with an 8 dp gap; it fades/slides/scales in and
+  out without changing layout bounds.
+- Auto-dismiss after ~3.5 s, tap-to-dismiss and clear-on-typing behaviour remain
+  unchanged.
+- Added a regression test comparing welcome-title bounds before/after showing
+  the notice, verification that the notice is centered, and Light/Dark
+  screenshots.
 
 ## Stage 74 — Model sheet provider filter chips with header toggle
 
