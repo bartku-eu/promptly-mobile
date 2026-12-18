@@ -8,6 +8,8 @@
     <string name="settings">Settings</string>
     <string name="new_graphics_chat">New graphics</string>
     <string name="new_chat_long_press">New chat or graphics</string>
+    <string name="speed_dial_open_label">Open</string>
+    <string name="speed_dial_close">Close quick actions</string>
     <string name="history_generating">Generating</string>
     <string name="history_kind_chat">Text chat</string>
     <string name="history_kind_image">Graphics chat</string>

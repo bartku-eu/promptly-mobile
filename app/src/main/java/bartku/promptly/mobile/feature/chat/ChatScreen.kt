@@ -6,18 +6,34 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,7 +53,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -124,6 +139,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
@@ -309,6 +325,7 @@ fun ChatScreen(
     val context = LocalContext.current
     var showModelSheet by rememberSaveable { mutableStateOf(false) }
     var modelSheetTab by rememberSaveable { mutableStateOf(ComposerMode.CHAT) }
+    var newChatSpeedDialExpanded by rememberSaveable { mutableStateOf(false) }
     var webNotice by remember { mutableStateOf<String?>(null) }
     val webEnabledNotice = stringResource(R.string.web_search_enabled_notice)
     val webDisabledNotice = stringResource(R.string.web_search_disabled_notice)
@@ -401,7 +418,17 @@ fun ChatScreen(
     }
 
     BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+        if (newChatSpeedDialExpanded) {
+            newChatSpeedDialExpanded = false
+        } else {
+            scope.launch { drawerState.close() }
+        }
+    }
+
+    LaunchedEffect(drawerState.isOpen) {
+        if (!drawerState.isOpen) {
+            newChatSpeedDialExpanded = false
+        }
     }
 
     LaunchedEffect(state.effortNotice) {
@@ -425,10 +452,12 @@ fun ChatScreen(
                 selectedId = state.selectedConversationId,
                 generatingConversationIds = state.generatingConversationIds,
                 onNewChat = {
+                    newChatSpeedDialExpanded = false
                     onNewChat()
                     scope.launch { drawerState.close() }
                 },
                 onNewGraphicsChat = {
+                    newChatSpeedDialExpanded = false
                     onNewGraphicsChat()
                     scope.launch { drawerState.close() }
                     if (!state.hasImageChoice()) {
@@ -436,6 +465,8 @@ fun ChatScreen(
                         showModelSheet = true
                     }
                 },
+                speedDialExpanded = newChatSpeedDialExpanded,
+                onSpeedDialExpandedChange = { newChatSpeedDialExpanded = it },
                 onSelect = { id ->
                     onSelectConversation(id)
                     scope.launch { drawerState.close() }
@@ -2687,10 +2718,22 @@ private fun DrawerContent(
     onDelete: (String) -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
+    speedDialExpanded: Boolean,
+    onSpeedDialExpandedChange: (Boolean) -> Unit,
 ) {
     var menuForId by remember { mutableStateOf<String?>(null) }
     var renameTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<ConversationSummary?>(null) }
+    val blurRadius by animateDpAsState(
+        targetValue = if (speedDialExpanded) 7.dp else 0.dp,
+        animationSpec = tween(durationMillis = 180),
+        label = "drawerBlur",
+    )
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (speedDialExpanded) 0.32f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "drawerScrim",
+    )
 
     ModalDrawerSheet(
         modifier = Modifier.width(310.dp),
@@ -2698,121 +2741,152 @@ private fun DrawerContent(
         drawerContainerColor = MaterialTheme.colorScheme.surface,
         drawerContentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BrandMark(size = 40.dp, cornerRadius = 12.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.brand_short),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                IconButton(onClick = onClose) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.close),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            Text(
-                text = stringResource(R.string.recent),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 10.dp),
-            )
-
-            Spacer(Modifier.height(8.dp))
-
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                if (history.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.history_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+                    .fillMaxSize()
+                    .then(
+                        if (blurRadius.value > 0f) {
+                            Modifier.blur(blurRadius)
+                        } else {
+                            Modifier
+                        },
                     )
-                }
-                history.forEach { item ->
-                    Box {
-                        HistoryRow(
-                            title = item.title,
-                            kind = item.kind,
-                            isGenerating = item.id in generatingConversationIds,
-                            selected = selectedId == item.id,
-                            onClick = { onSelect(item.id) },
-                            onMenu = { menuForId = item.id },
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BrandMark(size = 40.dp, cornerRadius = 12.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.brand_short),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        DropdownMenu(
-                            expanded = menuForId == item.id,
-                            onDismissRequest = { menuForId = null },
-                            modifier = Modifier.width(200.dp),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.rename)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Edit,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    menuForId = null
-                                    renameTarget = item
-                                },
+                    }
+                    IconButton(onClick = onClose) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(20.dp))
+
+                Text(
+                    text = stringResource(R.string.recent),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (history.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.history_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+                        )
+                    }
+                    history.forEach { item ->
+                        Box {
+                            HistoryRow(
+                                title = item.title,
+                                kind = item.kind,
+                                isGenerating = item.id in generatingConversationIds,
+                                selected = selectedId == item.id,
+                                onClick = { onSelect(item.id) },
+                                onMenu = { menuForId = item.id },
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.delete)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Delete,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    menuForId = null
-                                    deleteTarget = item
-                                },
-                            )
+                            DropdownMenu(
+                                expanded = menuForId == item.id,
+                                onDismissRequest = { menuForId = null },
+                                modifier = Modifier.width(200.dp),
+                                containerColor = MaterialTheme.colorScheme.surface,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.rename)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuForId = null
+                                        renameTarget = item
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.delete)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Delete,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuForId = null
+                                        deleteTarget = item
+                                    },
+                                )
+                            }
                         }
                     }
                 }
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SettingsRow(
+                        onClick = onSettings,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(60.dp))
+                }
             }
 
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SettingsRow(
-                    onClick = onSettings,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(8.dp))
-                NewChatButton(
-                    onNewChat = onNewChat,
-                    onNewGraphicsChat = onNewGraphicsChat,
+            if (scrimAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            MaterialTheme.colorScheme.scrim.copy(alpha = scrimAlpha),
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) { onSpeedDialExpandedChange(false) }
+                        .testTag("new_chat_speed_dial_scrim"),
                 )
             }
+
+            NewChatSpeedDial(
+                expanded = speedDialExpanded,
+                onExpand = { onSpeedDialExpandedChange(true) },
+                onCollapse = { onSpeedDialExpandedChange(false) },
+                onNewChat = onNewChat,
+                onNewGraphicsChat = onNewGraphicsChat,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            )
         }
     }
 
@@ -2890,67 +2964,239 @@ private fun RenameConversationDialog(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun NewChatButton(
+private fun NewChatSpeedDial(
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onCollapse: () -> Unit,
     onNewChat: () -> Unit,
     onNewGraphicsChat: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier.testTag("new_chat_speed_dial"),
+        horizontalAlignment = Alignment.End,
+    ) {
+        SpeedDialMiniAction(
+            visible = expanded,
+            label = stringResource(R.string.new_chat),
+            icon = Icons.Outlined.Cloud,
+            testTag = "new_chat_mini_chat",
+            enterDelayMillis = 35,
+            onClick = {
+                onCollapse()
+                onNewChat()
+            },
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+        SpeedDialMiniAction(
+            visible = expanded,
+            label = stringResource(R.string.new_graphics_chat),
+            icon = Icons.Outlined.Image,
+            testTag = "new_chat_mini_graphics",
+            enterDelayMillis = 0,
+            onClick = {
+                onCollapse()
+                onNewGraphicsChat()
+            },
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+        MainNewChatButton(
+            expanded = expanded,
+            onExpand = onExpand,
+            onCollapse = onCollapse,
+            onNewChat = onNewChat,
+        )
+    }
+}
 
-    Box {
-        Box(
+@Composable
+private fun SpeedDialMiniAction(
+    visible: Boolean,
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    testTag: String,
+    enterDelayMillis: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(
+            animationSpec = tween(durationMillis = 170, delayMillis = enterDelayMillis),
+        ) + slideInVertically(
+            animationSpec = tween(durationMillis = 200, delayMillis = enterDelayMillis),
+            initialOffsetY = { it },
+        ) + scaleIn(
+            animationSpec = tween(durationMillis = 180, delayMillis = enterDelayMillis),
+            initialScale = 0.8f,
+        ),
+        exit = fadeOut(
+            animationSpec = tween(durationMillis = 120),
+        ) + slideOutVertically(
+            animationSpec = tween(durationMillis = 150),
+            targetOffsetY = { it },
+        ) + scaleOut(
+            animationSpec = tween(durationMillis = 140),
+            targetScale = 0.85f,
+        ),
+    ) {
+        Row(
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.primary)
-                .combinedClickable(
-                    onClick = onNewChat,
-                    onLongClick = { menuExpanded = true },
-                    onLongClickLabel = stringResource(R.string.new_chat_long_press),
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    maxLines = 1,
                 )
-                .testTag("new_chat_button"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_new_chat),
-                contentDescription = stringResource(R.string.new_chat),
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onPrimary,
-            )
+            }
+            Spacer(Modifier.width(10.dp))
+            Surface(
+                modifier = Modifier.size(46.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 4.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
         }
-        DropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            modifier = Modifier.width(220.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.new_chat)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.Cloud,
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onNewChat()
-                },
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MainNewChatButton(
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onCollapse: () -> Unit,
+    onNewChat: () -> Unit,
+) {
+    val transition = updateTransition(targetState = expanded, label = "newChatButton")
+    val width by transition.animateDp(
+        transitionSpec = {
+            if (targetState) {
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+            } else {
+                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
+            }
+        },
+        label = "newChatButtonWidth",
+    ) { open -> if (open) 140.dp else 52.dp }
+    val corner by transition.animateDp(
+        transitionSpec = {
+            if (targetState) {
+                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+            } else {
+                tween(durationMillis = 150)
+            }
+        },
+        label = "newChatButtonCorner",
+    ) { open -> if (open) 26.dp else 14.dp }
+    val iconRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(durationMillis = 190),
+        label = "newChatButtonIconRotation",
+    )
+    val description = stringResource(
+        if (expanded) R.string.speed_dial_close else R.string.new_chat,
+    )
+    val longClickLabel = stringResource(
+        if (expanded) R.string.close else R.string.new_chat_long_press,
+    )
+
+    Box(
+        modifier = Modifier
+            .size(width = width, height = 52.dp)
+            .clip(RoundedCornerShape(corner))
+            .background(MaterialTheme.colorScheme.primary)
+            .combinedClickable(
+                onClick = { if (expanded) onCollapse() else onNewChat() },
+                onLongClick = { if (expanded) onCollapse() else onExpand() },
+                onLongClickLabel = longClickLabel,
+                role = Role.Button,
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.new_graphics_chat)) },
-                leadingIcon = {
+            .semantics { contentDescription = description }
+            .testTag("new_chat_button"),
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                if (targetState) {
+                    (
+                        fadeIn(tween(durationMillis = 160, delayMillis = 40)) +
+                            scaleIn(
+                                animationSpec = tween(durationMillis = 180, delayMillis = 40),
+                                initialScale = 0.7f,
+                            )
+                        ) togetherWith (
+                        fadeOut(tween(durationMillis = 100)) +
+                            scaleOut(tween(durationMillis = 100), targetScale = 0.7f)
+                        )
+                } else {
+                    (
+                        fadeIn(tween(durationMillis = 140)) +
+                            scaleIn(tween(durationMillis = 160), initialScale = 0.7f)
+                        ) togetherWith (
+                        fadeOut(tween(durationMillis = 90)) +
+                            scaleOut(tween(durationMillis = 90), targetScale = 0.7f)
+                        )
+                }
+            },
+            contentAlignment = Alignment.Center,
+            label = "newChatButtonContent",
+        ) { open ->
+            if (open) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Icon(
-                        imageVector = Icons.Outlined.Image,
+                        imageVector = Icons.Outlined.Close,
                         contentDescription = null,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer { rotationZ = iconRotation },
                     )
-                },
-                onClick = {
-                    menuExpanded = false
-                    onNewGraphicsChat()
-                },
-            )
+                    Text(
+                        text = stringResource(R.string.speed_dial_open_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_new_chat),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = -iconRotation },
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         }
     }
 }

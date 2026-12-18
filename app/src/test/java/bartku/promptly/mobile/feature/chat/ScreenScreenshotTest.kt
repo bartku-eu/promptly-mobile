@@ -789,6 +789,114 @@ $richCode
     }
 
     @Test
+    fun speedDialOpensFromLongPressAndClosesFromMainFab() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_mini_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_mini_chat").assertExists()
+        composeRule.onNodeWithTag("new_chat_mini_graphics").assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.speed_dial_open_label)).assertExists()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.speed_dial_close))
+            .assertExists()
+
+        composeRule.onNodeWithTag("new_chat_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_mini_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("new_chat_mini_graphics").assertDoesNotExist()
+        composeRule
+            .onNodeWithText(context.getString(R.string.speed_dial_open_label))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun speedDialClosesOnScrimTap() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_speed_dial_scrim").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_mini_chat").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerSpeedDialLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-drawer-speed-dial-light.png",
+        )
+    }
+
+    @Test
+    fun drawerSpeedDialDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-drawer-speed-dial-dark.png",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun drawerSpeedDialPolishDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-drawer-speed-dial-pl-dark.png",
+        )
+    }
+
+    @Test
     fun longPressNewChatOffersGraphics() {
         var graphicsRequested = false
         composeRule.setContent {
@@ -805,7 +913,7 @@ $richCode
         composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule
-            .onNodeWithText(context.getString(R.string.new_graphics_chat))
+            .onNodeWithTag("new_chat_mini_graphics")
             .performClick()
         composeRule.waitForIdle()
         assertEquals(true, graphicsRequested)
@@ -838,7 +946,7 @@ $richCode
         composeRule.onNodeWithTag("new_chat_button").performTouchInput { longClick() }
         composeRule.waitForIdle()
         composeRule
-            .onNodeWithText(context.getString(R.string.new_graphics_chat))
+            .onNodeWithTag("new_chat_mini_graphics")
             .performClick()
         composeRule.waitForIdle()
         composeRule

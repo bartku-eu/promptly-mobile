@@ -8,6 +8,8 @@
     <string name="settings">Ustawienia</string>
     <string name="new_graphics_chat">Nowa grafika</string>
     <string name="new_chat_long_press">Nowy czat lub grafika</string>
+    <string name="speed_dial_open_label">Otwórz</string>
+    <string name="speed_dial_close">Zamknij szybkie akcje</string>
     <string name="history_generating">Generowanie</string>
     <string name="history_kind_chat">Czat tekstowy</string>
     <string name="history_kind_image">Czat graficzny</string>
