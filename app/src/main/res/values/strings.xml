@@ -203,6 +203,9 @@
     <string name="close_search">Close search</string>
     <string name="clear_search">Clear search</string>
     <string name="current_model">Current model</string>
+    <string name="model_sheet_filters_show">Show provider filters</string>
+    <string name="model_sheet_filters_hide">Hide provider filters</string>
+    <string name="provider_filter_all">All</string>
     <string name="no_models_match">No models match your search.</string>
 
     <string name="add_account">Add account</string>

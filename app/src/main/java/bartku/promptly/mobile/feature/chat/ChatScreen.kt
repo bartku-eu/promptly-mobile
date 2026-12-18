@@ -83,6 +83,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
@@ -101,6 +102,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -3382,6 +3384,8 @@ fun ModelSheetContent(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+    var selectedProviderId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -3394,12 +3398,26 @@ fun ModelSheetContent(
             }
         }
     }
+    val providerOptions = remember(tabChoices) {
+        tabChoices
+            .map { it.providerId to it.providerName }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+    }
+    val activeProviderId = selectedProviderId?.takeIf { id ->
+        providerOptions.any { it.first == id }
+    }
     val normalizedQuery = query.trim().lowercase()
-    val filtered = remember(tabChoices, normalizedQuery, favoriteModelKeys) {
-        val matching = if (normalizedQuery.isEmpty()) {
+    val filtered = remember(tabChoices, normalizedQuery, favoriteModelKeys, activeProviderId) {
+        val providerChoices = if (activeProviderId == null) {
             tabChoices
         } else {
-            tabChoices.filter { choice ->
+            tabChoices.filter { it.providerId == activeProviderId }
+        }
+        val matching = if (normalizedQuery.isEmpty()) {
+            providerChoices
+        } else {
+            providerChoices.filter { choice ->
                 choice.displayName.lowercase().contains(normalizedQuery) ||
                     choice.providerName.lowercase().contains(normalizedQuery) ||
                     choice.modelId.lowercase().contains(normalizedQuery) ||
@@ -3421,7 +3439,9 @@ fun ModelSheetContent(
                 choice.accountId == selectedForTab.accountId
         }
     }
-    val showPinned = selectedChoice != null && normalizedQuery.isEmpty()
+    val showPinned = selectedChoice != null &&
+        normalizedQuery.isEmpty() &&
+        (activeProviderId == null || selectedChoice.providerId == activeProviderId)
     val pinnedChoice = selectedChoice.takeIf { showPinned }
     val listChoices = remember(filtered, selectedChoice, showPinned) {
         val pinned = selectedChoice ?: return@remember filtered
@@ -3436,7 +3456,11 @@ fun ModelSheetContent(
         }
     }
 
-    LaunchedEffect(normalizedQuery, selectedTab) {
+    LaunchedEffect(selectedTab) {
+        selectedProviderId = null
+    }
+
+    LaunchedEffect(normalizedQuery, selectedTab, activeProviderId) {
         listState.scrollToItem(0)
     }
 
@@ -3462,6 +3486,33 @@ fun ModelSheetContent(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(
+                onClick = {
+                    if (filtersExpanded) {
+                        filtersExpanded = false
+                        selectedProviderId = null
+                    } else {
+                        filtersExpanded = true
+                    }
+                },
+                modifier = Modifier.testTag("model_sheet_filters_toggle"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.FilterList,
+                    contentDescription = stringResource(
+                        if (filtersExpanded) {
+                            R.string.model_sheet_filters_hide
+                        } else {
+                            R.string.model_sheet_filters_show
+                        },
+                    ),
+                    tint = if (filtersExpanded) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
             IconButton(
                 onClick = {
                     if (searchExpanded) {
@@ -3556,6 +3607,48 @@ fun ModelSheetContent(
                 text = { Text(stringResource(R.string.image_model_tab)) },
             )
         }
+        AnimatedVisibility(
+            visible = filtersExpanded,
+            enter = expandVertically(
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(tween(durationMillis = 160)),
+            exit = shrinkVertically(
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(tween(durationMillis = 120)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 10.dp, bottom = 2.dp)
+                    .testTag("model_sheet_provider_chips"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProviderFilterChip(
+                    label = stringResource(R.string.provider_filter_all),
+                    selected = activeProviderId == null,
+                    testTag = "model_sheet_provider_chip_all",
+                    onClick = { selectedProviderId = null },
+                )
+                providerOptions.forEach { (providerId, providerName) ->
+                    ProviderFilterChip(
+                        label = providerName,
+                        selected = activeProviderId == providerId,
+                        testTag = "model_sheet_provider_chip_$providerId",
+                        onClick = {
+                            selectedProviderId = if (activeProviderId == providerId) {
+                                null
+                            } else {
+                                providerId
+                            }
+                        },
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         if (pinnedChoice == null && filtered.isEmpty()) {
@@ -3617,6 +3710,34 @@ fun ModelSheetContent(
             }
         }
     }
+}
+
+@Composable
+private fun ProviderFilterChip(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = {
+            Text(
+                text = label,
+                maxLines = 1,
+                softWrap = false,
+            )
+        },
+        modifier = Modifier.testTag(testTag),
+        shape = RoundedCornerShape(18.dp),
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

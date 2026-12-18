@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -1634,6 +1635,107 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/model-sheet-search-dark.png",
+        )
+    }
+
+    @Test
+    fun modelSheetProviderFilterTogglesChipsAndResetsOnHide() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ModelSheetContent(
+                    choices = modelChoices(),
+                    selected = ModelSelection("mock", "mock-fast", "account-1"),
+                    onSelect = {},
+                    onManageProviders = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_provider_chips").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("model_sheet_filters_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_provider_chips").assertExists()
+        composeRule
+            .onNodeWithTag("model_sheet_provider_chip_all")
+            .assertIsSelected()
+        composeRule
+            .onNodeWithTag("model_sheet_provider_chip_openai")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag("model_sheet_provider_chip_openai")
+            .assertIsSelected()
+        composeRule.onNodeWithText("gpt-6.2-astra").assertExists()
+        composeRule.onNodeWithText("Mock Fast").assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.current_model))
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithTag("model_sheet_filters_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_provider_chips").assertDoesNotExist()
+        composeRule
+            .onNodeWithText("Mock Fast")
+            .assertIsSelected()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.current_model))
+            .assertExists()
+    }
+
+    @Test
+    fun modelSheetProviderFiltersLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    ModelSheetContent(
+                        choices = modelChoices(),
+                        selected = ModelSelection("mock", "mock-fast", "account-1"),
+                        onSelect = {},
+                        onManageProviders = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_filters_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/model-sheet-filters-light.png",
+        )
+    }
+
+    @Test
+    fun modelSheetProviderFiltersDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    ModelSheetContent(
+                        choices = modelChoices(),
+                        selected = ModelSelection("mock", "mock-fast", "account-1"),
+                        onSelect = {},
+                        onManageProviders = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_filters_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/model-sheet-filters-dark.png",
         )
     }
 

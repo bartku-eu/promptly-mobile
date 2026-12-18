@@ -69,10 +69,11 @@ Implemented and checkpointed:
 - Stage 71 — Rounded-rectangle main FAB with animateContentSize transition
 - Stage 72 — White X icon in expanded speed-dial FAB
 - Stage 73 — Model sheet pinned current model and expandable search above tabs
+- Stage 74 — Model sheet provider filter chips with header toggle
 
-Phase: **RC**. Candidate Build `261218009` (`versionCode` 158) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218009/`
-and `rc-261218009` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261218012` (`versionCode` 161) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218012/`
+and `rc-261218012` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -525,6 +526,22 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 74 — Model sheet provider filter chips with header toggle
+
+Status: **implemented** in Build `261218012`.
+
+- Added a provider filter icon button in the model sheet header next to the
+  search icon; tapping it expands a horizontal row of provider chips below the
+  tabs, and tapping again collapses and resets the filter to All.
+- Chips show only providers available in the active tab, with `All` /
+  `Wszystkie` selected by default. Selecting a provider filters the list and
+  hides the pinned current model unless it belongs to that provider.
+- Provider filter combines with search and favorites; changing tabs resets
+  the provider filter to All.
+- Chips row animates with `expandVertically` / `shrinkVertically` + fade; the
+  header filter icon highlights in primary while open.
+- Added interaction tests and Light/Dark screenshots for the visible chips row.
 
 ## Stage 73 — Model sheet pinned current model and expandable search above tabs
 
