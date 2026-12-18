@@ -66,10 +66,11 @@ Implemented and checkpointed:
 - Stage 68 — Two-dimensional image pricing and OpenRouter endpoint price lookup
 - Stage 69 — Unique timestamped names for generated images
 - Stage 70 — Animated sidebar speed dial FAB with blur and dim
+- Stage 71 — Rounded-rectangle main FAB with animateContentSize transition
 
-Phase: **RC**. Candidate Build `261218003` (`versionCode` 152) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218003/`
-and `rc-261218003` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261218005` (`versionCode` 154) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218005/`
+and `rc-261218005` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -523,15 +524,30 @@ Status: **implemented** in Build `261216001`.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
 
+## Stage 71 — Rounded-rectangle main FAB with animateContentSize transition
+
+Status: **implemented** in Build `261218005`.
+
+- Main FAB is now 56 dp high with a fixed 18 dp rounded-rectangle shape in both
+  collapsed and expanded states instead of morphing into a pill.
+- Expanded width is driven naturally by `animateContentSize()` with horizontal
+  padding 16 dp collapsed / 20 dp expanded and a 24 dp icon.
+- Kept the existing Promptly new-chat icon and its animated crossfade/scale
+  transition into X; the `Open` / `Otwórz` label expands beside it with
+  titleMedium semibold styling.
+- Deliberately did not copy the guide's shadow elevation, avoiding the angular
+  shadow artifact; mini FABs, blur/dim and scrim remain unchanged.
+- Updated speed-dial screenshots (Light, Dark, Polish).
+
 ## Stage 70 — Animated sidebar speed dial FAB with blur and dim
 
 Status: **implemented** in Build `261218003`.
 
 - Replaced the sidebar new-chat `DropdownMenu` with an animated speed dial.
-- Long press on the main FAB expands it into a pill with X and `Open` /
-  `Otwórz`; short tap on the collapsed FAB still creates a new chat directly.
-- The pill animates width and corner radius with a short spring; the new-chat
-  icon rotates/fades into X while the label fades and slides in.
+- Long press on the main FAB expands it with X and `Open` / `Otwórz`; short
+  tap on the collapsed FAB still creates a new chat directly.
+- The new-chat icon fades/scales into X while the label appears and the FAB
+  width animates.
 - Mini FABs (`Nowy chat` / `Nowa grafika`) slide up from the bottom with a
   short stagger and reverse animation on close.
 - Opening the speed dial blurs and dims the drawer content while keeping the

@@ -10,21 +10,16 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -3091,32 +3086,6 @@ private fun MainNewChatButton(
     onCollapse: () -> Unit,
     onNewChat: () -> Unit,
 ) {
-    val transition = updateTransition(targetState = expanded, label = "newChatButton")
-    val width by transition.animateDp(
-        transitionSpec = {
-            if (targetState) {
-                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-            } else {
-                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium)
-            }
-        },
-        label = "newChatButtonWidth",
-    ) { open -> if (open) 140.dp else 52.dp }
-    val corner by transition.animateDp(
-        transitionSpec = {
-            if (targetState) {
-                spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-            } else {
-                tween(durationMillis = 150)
-            }
-        },
-        label = "newChatButtonCorner",
-    ) { open -> if (open) 26.dp else 14.dp }
-    val iconRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
-        animationSpec = tween(durationMillis = 190),
-        label = "newChatButtonIconRotation",
-    )
     val description = stringResource(
         if (expanded) R.string.speed_dial_close else R.string.new_chat,
     )
@@ -3126,8 +3095,9 @@ private fun MainNewChatButton(
 
     Box(
         modifier = Modifier
-            .size(width = width, height = 52.dp)
-            .clip(RoundedCornerShape(corner))
+            .height(56.dp)
+            .animateContentSize()
+            .clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.primary)
             .combinedClickable(
                 onClick = { if (expanded) onCollapse() else onNewChat() },
@@ -3139,63 +3109,67 @@ private fun MainNewChatButton(
             .testTag("new_chat_button"),
         contentAlignment = Alignment.Center,
     ) {
-        AnimatedContent(
-            targetState = expanded,
-            transitionSpec = {
-                if (targetState) {
-                    (
-                        fadeIn(tween(durationMillis = 160, delayMillis = 40)) +
-                            scaleIn(
-                                animationSpec = tween(durationMillis = 180, delayMillis = 40),
-                                initialScale = 0.7f,
+        Row(
+            modifier = Modifier
+                .height(56.dp)
+                .padding(horizontal = if (expanded) 20.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            AnimatedContent(
+                targetState = expanded,
+                transitionSpec = {
+                    if (targetState) {
+                        (
+                            fadeIn(tween(durationMillis = 160, delayMillis = 40)) +
+                                scaleIn(
+                                    animationSpec = tween(durationMillis = 180, delayMillis = 40),
+                                    initialScale = 0.7f,
+                                )
+                            ) togetherWith (
+                            fadeOut(tween(durationMillis = 100)) +
+                                scaleOut(tween(durationMillis = 100), targetScale = 0.7f)
                             )
-                        ) togetherWith (
-                        fadeOut(tween(durationMillis = 100)) +
-                            scaleOut(tween(durationMillis = 100), targetScale = 0.7f)
-                        )
-                } else {
-                    (
-                        fadeIn(tween(durationMillis = 140)) +
-                            scaleIn(tween(durationMillis = 160), initialScale = 0.7f)
-                        ) togetherWith (
-                        fadeOut(tween(durationMillis = 90)) +
-                            scaleOut(tween(durationMillis = 90), targetScale = 0.7f)
-                        )
-                }
-            },
-            contentAlignment = Alignment.Center,
-            label = "newChatButtonContent",
-        ) { open ->
-            if (open) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                    } else {
+                        (
+                            fadeIn(tween(durationMillis = 140)) +
+                                scaleIn(tween(durationMillis = 160), initialScale = 0.7f)
+                            ) togetherWith (
+                            fadeOut(tween(durationMillis = 90)) +
+                                scaleOut(tween(durationMillis = 90), targetScale = 0.7f)
+                            )
+                    }
+                },
+                contentAlignment = Alignment.Center,
+                label = "newChatButtonIcon",
+            ) { open ->
+                if (open) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = null,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .graphicsLayer { rotationZ = iconRotation },
+                        modifier = Modifier.size(24.dp),
                     )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_new_chat),
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
+            }
+            AnimatedVisibility(visible = expanded) {
+                Row {
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.speed_dial_open_label),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimary,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
-            } else {
-                Icon(
-                    painter = painterResource(R.drawable.ic_new_chat),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(22.dp)
-                        .graphicsLayer { rotationZ = -iconRotation },
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
             }
         }
     }
