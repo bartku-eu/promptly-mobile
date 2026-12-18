@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.onRoot
@@ -1523,6 +1524,117 @@ $richCode
                 favoriteModelKeys = setOf(favorite),
             )
         }
+    }
+
+    @Test
+    fun modelSheetPinsSelectedModelAndHidesItWhileSearching() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ModelSheetContent(
+                    choices = modelChoices(),
+                    selected = ModelSelection("mock", "mock-fast", "account-1"),
+                    onSelect = {},
+                    onManageProviders = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText("Mock Fast")
+            .assertIsSelected()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.current_model))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.search_models))
+            .assertDoesNotExist()
+
+        composeRule.onNodeWithTag("model_sheet_search_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag("model_sheet_search_field")
+            .performTextInput("gpt")
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.current_model))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("GPT Test").assertExists()
+
+        composeRule.onNodeWithTag("model_sheet_search_clear").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.search_models))
+            .assertExists()
+        composeRule
+            .onNodeWithText("Mock Fast")
+            .assertIsSelected()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.current_model))
+            .assertExists()
+
+        composeRule.onNodeWithTag("model_sheet_search_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag("model_sheet_search_field")
+            .assertDoesNotExist()
+        composeRule
+            .onNodeWithText(context.getString(R.string.search_models))
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun modelSheetSearchExpandedLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    ModelSheetContent(
+                        choices = modelChoices(),
+                        selected = ModelSelection("mock", "mock-fast", "account-1"),
+                        onSelect = {},
+                        onManageProviders = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_search_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/model-sheet-search-light.png",
+        )
+    }
+
+    @Test
+    fun modelSheetSearchExpandedDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    ModelSheetContent(
+                        choices = modelChoices(),
+                        selected = ModelSelection("mock", "mock-fast", "account-1"),
+                        onSelect = {},
+                        onManageProviders = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("model_sheet_search_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/model-sheet-search-dark.png",
+        )
     }
 
     @Test

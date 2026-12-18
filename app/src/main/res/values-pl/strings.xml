@@ -200,6 +200,9 @@
     <string name="effort_help">Wpływa na wewnętrzny budżet rozumowania modelu. Nie jest wysyłany jako tekst wiadomości, więc model nie może go odczytać ani powtórzyć.</string>
     <string name="model_sheet_manage">Zarządzaj providerami</string>
     <string name="search_models">Szukaj modeli</string>
+    <string name="close_search">Zamknij wyszukiwanie</string>
+    <string name="clear_search">Wyczyść wyszukiwanie</string>
+    <string name="current_model">Aktualny model</string>
     <string name="no_models_match">Brak modeli pasujących do wyszukiwania.</string>
 
     <string name="add_account">Dodaj konto</string>

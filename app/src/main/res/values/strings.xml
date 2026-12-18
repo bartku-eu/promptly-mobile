@@ -200,6 +200,9 @@
     <string name="effort_help">Affects the model\'s internal reasoning budget. It is not sent as message text, so the model cannot read or repeat it.</string>
     <string name="model_sheet_manage">Manage providers</string>
     <string name="search_models">Search models</string>
+    <string name="close_search">Close search</string>
+    <string name="clear_search">Clear search</string>
+    <string name="current_model">Current model</string>
     <string name="no_models_match">No models match your search.</string>
 
     <string name="add_account">Add account</string>

@@ -68,10 +68,11 @@ Implemented and checkpointed:
 - Stage 70 — Animated sidebar speed dial FAB with blur and dim
 - Stage 71 — Rounded-rectangle main FAB with animateContentSize transition
 - Stage 72 — White X icon in expanded speed-dial FAB
+- Stage 73 — Model sheet pinned current model and expandable search above tabs
 
-Phase: **RC**. Candidate Build `261218006` (`versionCode` 155) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218006/`
-and `rc-261218006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261218009` (`versionCode` 158) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218009/`
+and `rc-261218009` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -524,6 +525,25 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 73 — Model sheet pinned current model and expandable search above tabs
+
+Status: **implemented** in Build `261218009`.
+
+- Model sheet now pins the currently selected model for the active tab at the
+  top of the list, above favorites, with selected styling and a check badge.
+- A horizontal divider separates the pinned current model from the remaining
+  models; the pinned row is not duplicated in the list.
+- When a search query is non-empty, the pinned row is hidden so results have
+  more room; clearing the query brings it back and resets the list scroll to
+  the top.
+- Search field is hidden by default; a magnifier icon in the header next to the
+  settings gear expands the field above the tabs with `expandVertically` +
+  fade animation, automatically focuses it and shows the keyboard.
+- Closing search clears the query and collapses the field with a short reverse
+  animation; the field has a clear button when text is present.
+- Added interaction tests and modeled the search field in existing model-sheet
+  Light/Dark screenshots plus dedicated expanded-search Light/Dark screenshots.
 
 ## Stage 72 — White X icon in expanded speed-dial FAB
 

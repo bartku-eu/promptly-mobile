@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -16,10 +17,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -166,6 +169,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -3377,7 +3381,10 @@ fun ModelSheetContent(
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    val searchFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
     val tabChoices = remember(choices, selectedTab) {
         choices.filter { choice ->
             if (selectedTab == ComposerMode.IMAGE) {
@@ -3406,6 +3413,42 @@ fun ModelSheetContent(
         )
     }
     val selectedForTab = if (selectedTab == ComposerMode.IMAGE) imageSelected else selected
+    val listState = rememberLazyListState()
+    val selectedChoice = remember(tabChoices, selectedForTab) {
+        tabChoices.firstOrNull { choice ->
+            choice.providerId == selectedForTab.providerId &&
+                choice.modelId == selectedForTab.modelId &&
+                choice.accountId == selectedForTab.accountId
+        }
+    }
+    val showPinned = selectedChoice != null && normalizedQuery.isEmpty()
+    val pinnedChoice = selectedChoice.takeIf { showPinned }
+    val listChoices = remember(filtered, selectedChoice, showPinned) {
+        val pinned = selectedChoice ?: return@remember filtered
+        if (showPinned) {
+            filtered.filterNot { choice ->
+                choice.providerId == pinned.providerId &&
+                    choice.modelId == pinned.modelId &&
+                    choice.accountId == pinned.accountId
+            }
+        } else {
+            filtered
+        }
+    }
+
+    LaunchedEffect(normalizedQuery, selectedTab) {
+        listState.scrollToItem(0)
+    }
+
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            delay(80)
+            runCatching { searchFocusRequester.requestFocus() }
+            keyboardController?.show()
+        } else {
+            keyboardController?.hide()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -3419,11 +3462,80 @@ fun ModelSheetContent(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(
+                onClick = {
+                    if (searchExpanded) {
+                        searchExpanded = false
+                        query = ""
+                    } else {
+                        searchExpanded = true
+                    }
+                },
+                modifier = Modifier.testTag("model_sheet_search_toggle"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = stringResource(
+                        if (searchExpanded) R.string.close_search else R.string.search_models,
+                    ),
+                    tint = if (searchExpanded) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
             IconButton(onClick = onManageProviders) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = stringResource(R.string.model_sheet_manage),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = searchExpanded,
+            enter = expandVertically(
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                expandFrom = Alignment.Top,
+            ) + fadeIn(tween(durationMillis = 160)),
+            exit = shrinkVertically(
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                shrinkTowards = Alignment.Top,
+            ) + fadeOut(tween(durationMillis = 120)),
+        ) {
+            Column(modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
+                        .testTag("model_sheet_search_field"),
+                    placeholder = { Text(stringResource(R.string.search_models)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { query = "" },
+                                modifier = Modifier.testTag("model_sheet_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                 )
             }
         }
@@ -3445,23 +3557,8 @@ fun ModelSheetContent(
             )
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.search_models)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                )
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-        )
-        Spacer(Modifier.height(12.dp))
 
-        if (filtered.isEmpty()) {
+        if (pinnedChoice == null && filtered.isEmpty()) {
             Text(
                 text = stringResource(
                     if (selectedTab == ComposerMode.IMAGE && tabChoices.isEmpty()) {
@@ -3475,13 +3572,34 @@ fun ModelSheetContent(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (pinnedChoice != null) {
+                    item(key = "pinned_selected_model") {
+                        ModelChoiceRow(
+                            choice = pinnedChoice,
+                            selected = true,
+                            favorite = pinnedChoice.favoriteKey in favoriteModelKeys,
+                            currentModel = true,
+                            onSelect = { onSelect(pinnedChoice) },
+                            onToggleFavorite = { onToggleFavorite(pinnedChoice) },
+                        )
+                    }
+                    if (listChoices.isNotEmpty()) {
+                        item(key = "pinned_selected_divider") {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
+                    }
+                }
                 items(
-                    items = filtered,
+                    items = listChoices,
                     key = { choice ->
                         "${choice.providerId}|${choice.modelId}|${choice.accountId}"
                     },
@@ -3498,7 +3616,6 @@ fun ModelSheetContent(
                 }
             }
         }
-
     }
 }
 
@@ -3510,6 +3627,7 @@ private fun ModelChoiceRow(
     favorite: Boolean,
     onSelect: () -> Unit,
     onToggleFavorite: () -> Unit,
+    currentModel: Boolean = false,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val haptics = LocalHapticFeedback.current
@@ -3586,13 +3704,28 @@ private fun ModelChoiceRow(
                     },
                 )
             }
-            if (favorite) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = stringResource(R.string.favorite_model),
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+            if (currentModel || favorite) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (currentModel) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = stringResource(R.string.current_model),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (favorite) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = stringResource(R.string.favorite_model),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
     }
