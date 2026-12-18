@@ -3148,6 +3148,7 @@ private fun MainNewChatButton(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary,
                     )
                 } else {
                     Icon(

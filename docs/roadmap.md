@@ -67,10 +67,11 @@ Implemented and checkpointed:
 - Stage 69 — Unique timestamped names for generated images
 - Stage 70 — Animated sidebar speed dial FAB with blur and dim
 - Stage 71 — Rounded-rectangle main FAB with animateContentSize transition
+- Stage 72 — White X icon in expanded speed-dial FAB
 
-Phase: **RC**. Candidate Build `261218005` (`versionCode` 154) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218005/`
-and `rc-261218005` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261218006` (`versionCode` 155) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218006/`
+and `rc-261218006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -523,6 +524,15 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 72 — White X icon in expanded speed-dial FAB
+
+Status: **implemented** in Build `261218006`.
+
+- The expanded FAB's X icon now explicitly uses `onPrimary`, matching the
+  `Open` / `Otwórz` label and staying white on the blue button in Light theme
+  instead of inheriting dark default content color.
+- Refreshed speed-dial screenshots.
 
 ## Stage 71 — Rounded-rectangle main FAB with animateContentSize transition
 
