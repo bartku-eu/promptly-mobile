@@ -791,6 +791,134 @@ $richCode
     }
 
     @Test
+    fun drawerPinnedLight() {
+        capture("chat-drawer-pinned-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = conversationState().copy(history = pinnedHistory()),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun drawerPinnedDark() {
+        capture("chat-drawer-pinned-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = conversationState().copy(history = pinnedHistory()),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun drawerPinnedPolishDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = conversationState().copy(history = pinnedHistory()),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-drawer-pinned-pl-dark.png",
+        )
+    }
+
+    private fun pinnedHistory(): List<ConversationSummary> {
+        val history = sampleHistory()
+        return listOf(history[1].copy(pinned = true)) + history.filterIndexed { index, _ ->
+            index != 1
+        }
+    }
+
+    @Test
+    fun drawerSearchCallsCallbackAndClears() {
+        var query = ""
+        var lastState by mutableStateOf(conversationState())
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = lastState,
+                    drawerInitiallyOpen = true,
+                    onHistorySearchQueryChange = {
+                        query = it
+                        lastState = lastState.copy(historySearchQuery = it)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_search_field").performTextInput("zurek")
+        composeRule.waitForIdle()
+        assertEquals("zurek", query)
+        composeRule.onNodeWithTag("history_search_clear").performClick()
+        composeRule.waitForIdle()
+        assertEquals("", query)
+        composeRule.onNodeWithTag("history_search_field").performTextInput("nie ma")
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.history_no_results))
+            .assertExists()
+    }
+
+    @Test
+    fun drawerPinMenuCallsCallback() {
+        var pinnedId: String? = null
+        var pinned = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    onSetPinnedConversation = { id, value ->
+                        pinnedId = id
+                        pinned = value
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_menu_history-2").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithText(context.getString(R.string.pin_conversation))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("history-2", pinnedId)
+        assertEquals(true, pinned)
+    }
+
+    @Test
+    fun drawerPinnedFilterShowsOnlyPinnedConversations() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(history = pinnedHistory()),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_filter_pinned").performClick()
+        composeRule.waitForIdle()
+        val pinned = pinnedHistory().first()
+        composeRule.onNodeWithText(pinned.title).assertExists()
+        composeRule.onNodeWithText(sampleHistory()[0].title).assertDoesNotExist()
+        composeRule.onNodeWithTag("history_filter_all").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(sampleHistory()[0].title).assertExists()
+    }
+
+    @Test
     fun speedDialOpensFromLongPressAndClosesFromMainFab() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {

@@ -96,6 +96,38 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migratesVersionNineToVersionTenAddingPinnedConversation() {
+        val databaseName = "promptly-migration-9-10.db"
+        helper.createDatabase(databaseName, 9).apply {
+            execSQL(
+                """
+                INSERT INTO conversations
+                (id, title, providerId, accountId, modelId, createdAt, updatedAt,
+                 hasChatTurns, hasImageTurns, webSearchEnabled,
+                 imageAspect, imageResolution, imageQuality)
+                VALUES ('conversation-1', 'Old chat', 'mock', NULL, 'mock-fast',
+                        1, 1, 1, 0, NULL, NULL, NULL, NULL)
+                """.trimIndent(),
+            )
+            close()
+        }
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            10,
+            true,
+            PromptlyDatabase.MIGRATION_9_10,
+        ).use { database ->
+            database.query(
+                "SELECT pinned FROM conversations WHERE id = 'conversation-1'",
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertTrue(cursor.getInt(0) == 0)
+            }
+        }
+    }
+
+    @Test
     fun migratesVersionEightToVersionNineAddingCostMatrix() {
         val databaseName = "promptly-migration-8-9.db"
         helper.createDatabase(databaseName, 8).close()

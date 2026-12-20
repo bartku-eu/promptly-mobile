@@ -169,6 +169,67 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun pinsConversationsAndSearchesTitlesAndMessagesWithPolishNormalization() = runBlocking {
+        now = 1_000L
+        val polishId = repository.createConversation(
+            title = "Zażółć gęślą jaźń",
+            providerId = "mock",
+            accountId = null,
+            modelId = "mock-fast",
+        )
+        now = 2_000L
+        val cookingId = repository.createConversation(
+            title = "Gotowanie",
+            providerId = "mock",
+            accountId = null,
+            modelId = "mock-fast",
+        )
+        repository.appendMessage(
+            conversationId = cookingId,
+            role = StoredMessageRole.USER,
+            text = "Podaj przepis na żurek",
+            status = StoredMessageStatus.COMPLETE,
+        )
+        now = 3_000L
+        val thirdId = repository.createConversation(
+            title = "Trzecia rozmowa",
+            providerId = "mock",
+            accountId = null,
+            modelId = "mock-fast",
+        )
+
+        assertEquals("zazolc gesla jazn", normalizeSearchText("Zażółć gęślą jaźń"))
+        assertEquals(
+            listOf(polishId),
+            repository.searchConversations("zazolc").map { it.id },
+        )
+        assertEquals(
+            listOf(cookingId),
+            repository.searchConversations("zurek").map { it.id },
+        )
+        assertEquals(
+            listOf(cookingId),
+            repository.searchConversations("GOTOW").map { it.id },
+        )
+        assertTrue(repository.searchConversations("nie istnieje").isEmpty())
+
+        repository.setPinned(polishId, true)
+        val pinned = repository.observeConversations().first()
+        assertEquals(listOf(polishId, thirdId, cookingId), pinned.map { it.id })
+        assertTrue(pinned.first().pinned)
+        assertEquals(
+            listOf(polishId),
+            repository.searchConversations("zazolc").map { it.id },
+        )
+
+        repository.setPinned(polishId, false)
+        assertEquals(
+            listOf(thirdId, cookingId, polishId),
+            repository.observeConversations().first().map { it.id },
+        )
+    }
+
+    @Test
     fun persistsConversationWebSearchState() = runBlocking {
         val conversationId = repository.createConversation(
             title = "Web chat",

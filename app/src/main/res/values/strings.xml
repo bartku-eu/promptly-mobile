@@ -25,6 +25,15 @@
     <string name="delete_conversation">Delete conversation?</string>
     <string name="delete_conversation_body">This removes the conversation and its local attachments from this device.</string>
     <string name="recent">Recent</string>
+    <string name="history_search">Search conversations</string>
+    <string name="history_filter_all">All</string>
+    <string name="history_filter_pinned">Pinned</string>
+    <string name="history_results">Results</string>
+    <string name="history_no_results">No conversations match your search.</string>
+    <string name="history_no_pinned">No pinned conversations.</string>
+    <string name="pin_conversation">Pin conversation</string>
+    <string name="unpin_conversation">Unpin conversation</string>
+    <string name="pinned_conversation">Pinned conversation</string>
 
     <string name="welcome_title">How can I help?</string>
     <string name="welcome_subtitle">Ask, plan, or create something together.</string>

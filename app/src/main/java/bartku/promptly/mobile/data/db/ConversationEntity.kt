@@ -20,6 +20,7 @@ data class ConversationEntity(
     val imageAspect: String? = null,
     val imageResolution: String? = null,
     val imageQuality: String? = null,
+    val pinned: Boolean = false,
 )
 
 @Entity(

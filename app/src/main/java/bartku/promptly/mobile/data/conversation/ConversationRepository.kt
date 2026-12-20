@@ -6,6 +6,8 @@ import bartku.promptly.mobile.data.db.AttachmentEntity
 import bartku.promptly.mobile.data.db.ConversationEntity
 import bartku.promptly.mobile.data.db.MessageEntity
 import bartku.promptly.mobile.data.db.PromptlyDatabase
+import java.text.Normalizer
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -33,6 +35,7 @@ data class ConversationSummary(
     val imageAspect: String? = null,
     val imageResolution: String? = null,
     val imageQuality: String? = null,
+    val pinned: Boolean = false,
 )
 
 enum class StoredMessageRole {
@@ -88,23 +91,49 @@ class ConversationRepository(
 
     fun observeConversations(): Flow<List<ConversationSummary>> =
         database.conversationDao().observeAll().map { conversations ->
-            conversations.map {
-                ConversationSummary(
-                    id = it.id,
-                    title = it.title,
-                    updatedAt = it.updatedAt,
-                    providerId = it.providerId,
-                    accountId = it.accountId,
-                    modelId = it.modelId,
-                    hasChatTurns = it.hasChatTurns,
-                    hasImageTurns = it.hasImageTurns,
-                    webSearchEnabled = it.webSearchEnabled,
-                    imageAspect = it.imageAspect,
-                    imageResolution = it.imageResolution,
-                    imageQuality = it.imageQuality,
-                )
-            }
+            conversations.map { it.toSummary() }
         }
+
+    suspend fun searchConversations(query: String): List<ConversationSummary> {
+        val normalizedQuery = normalizeSearchText(query)
+        if (normalizedQuery.isEmpty()) return emptyList()
+        val conversations = database.conversationDao().all()
+        val matchingMessageIds = if (normalizedQuery.isEmpty()) {
+            emptySet()
+        } else {
+            database.messageDao().allMessageTexts()
+                .asSequence()
+                .filter { normalizeSearchText(it.text).contains(normalizedQuery) }
+                .map { it.conversationId }
+                .toSet()
+        }
+        return conversations
+            .filter { conversation ->
+                normalizeSearchText(conversation.title).contains(normalizedQuery) ||
+                    conversation.id in matchingMessageIds
+            }
+            .sortedWith(
+                compareByDescending<ConversationEntity> { it.pinned }
+                    .thenByDescending { it.updatedAt },
+            )
+            .map { it.toSummary() }
+    }
+
+    private fun ConversationEntity.toSummary(): ConversationSummary = ConversationSummary(
+        id = id,
+        title = title,
+        updatedAt = updatedAt,
+        providerId = providerId,
+        accountId = accountId,
+        modelId = modelId,
+        hasChatTurns = hasChatTurns,
+        hasImageTurns = hasImageTurns,
+        webSearchEnabled = webSearchEnabled,
+        imageAspect = imageAspect,
+        imageResolution = imageResolution,
+        imageQuality = imageQuality,
+        pinned = pinned,
+    )
 
     suspend fun createConversation(
         id: String = UUID.randomUUID().toString(),
@@ -380,6 +409,10 @@ class ConversationRepository(
         )
     }
 
+    suspend fun setPinned(conversationId: String, pinned: Boolean) {
+        database.conversationDao().setPinned(conversationId, pinned)
+    }
+
     suspend fun deleteConversation(conversationId: String) {
         database.conversationDao().delete(conversationId)
         attachmentStore.deleteConversation(conversationId)
@@ -394,4 +427,28 @@ class ConversationRepository(
     suspend fun markStreamingMessagesAsStopped() {
         database.messageDao().markStreamingAsStopped()
     }
+}
+
+internal fun normalizeSearchText(value: String): String {
+    val lower = value.lowercase(Locale.ROOT)
+    val mapped = buildString(lower.length) {
+        lower.forEach { char ->
+            append(
+                when (char) {
+                    'ą' -> 'a'
+                    'ć' -> 'c'
+                    'ę' -> 'e'
+                    'ł' -> 'l'
+                    'ń' -> 'n'
+                    'ó' -> 'o'
+                    'ś' -> 's'
+                    'ź' -> 'z'
+                    'ż' -> 'z'
+                    else -> char
+                },
+            )
+        }
+    }
+    return Normalizer.normalize(mapped, Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
 }

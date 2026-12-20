@@ -25,6 +25,15 @@
     <string name="delete_conversation">Usunąć rozmowę?</string>
     <string name="delete_conversation_body">Spowoduje to usunięcie rozmowy i jej lokalnych załączników z tego urządzenia.</string>
     <string name="recent">Ostatnie</string>
+    <string name="history_search">Szukaj rozmów</string>
+    <string name="history_filter_all">Wszystkie</string>
+    <string name="history_filter_pinned">Przypięte</string>
+    <string name="history_results">Wyniki</string>
+    <string name="history_no_results">Brak rozmów pasujących do wyszukiwania.</string>
+    <string name="history_no_pinned">Brak przypiętych rozmów.</string>
+    <string name="pin_conversation">Przypnij rozmowę</string>
+    <string name="unpin_conversation">Odepnij rozmowę</string>
+    <string name="pinned_conversation">Przypięta rozmowa</string>
 
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>

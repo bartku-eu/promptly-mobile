@@ -71,10 +71,11 @@ Implemented and checkpointed:
 - Stage 73 — Model sheet pinned current model and expandable search above tabs
 - Stage 74 — Model sheet provider filter chips with header toggle
 - Stage 75 — Centered overlay web-search notice without layout shift
+- Stage 76 — Conversation search, pinned conversations and history filters
 
-Phase: **RC**. Candidate Build `261218015` (`versionCode` 164) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261218015/`
-and `rc-261218015` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261220002` (`versionCode` 166) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220002/`
+and `rc-261220002` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -527,6 +528,24 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 76 — Conversation search, pinned conversations and history filters
+
+Status: **implemented** in Build `261220002`.
+
+- Added a conversation search field in the sidebar drawer; searches both
+  conversation titles and message contents, with Polish diacritic-insensitive
+  normalization.
+- Added `Wszystkie` / `Przypięte` filter chips and a clear empty-state message
+  when no conversations match or none are pinned.
+- Added `Przypnij rozmowę` / `Odepnij rozmowę` action to each conversation
+  menu, persisted in the new `conversations.pinned` column; pinned conversations
+  sort to the top and show a pin indicator.
+- Clearing search or selecting/new-chat resets the drawer search; changing the
+  list updates active search results.
+- Database schema version 10 with `9→10` migration and migration test.
+- Added repository tests for Polish search, message-content search and pinned
+  ordering, drawer interaction tests, and pinned Light/Dark/Polish screenshots.
 
 ## Stage 75 — Centered overlay web-search notice without layout shift
 

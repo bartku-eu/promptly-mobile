@@ -186,6 +186,7 @@ class ChatViewModel @JvmOverloads constructor(
         ?: registry.all().filterIsInstance<ImageGenerationAdapter>()
     private val failureFormatter = ProviderFailureFormatter(application)
 
+    private var historySearchJob: Job? = null
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -258,6 +259,9 @@ class ChatViewModel @JvmOverloads constructor(
             conversationRepository.observeConversations().collect { history ->
                 _state.update { state ->
                     state.copy(history = history.map { it.withConversationKind() })
+                }
+                if (_state.value.historySearchQuery.isNotBlank()) {
+                    scheduleHistorySearch(_state.value.historySearchQuery, immediate = true)
                 }
             }
         }
@@ -1414,6 +1418,42 @@ class ChatViewModel @JvmOverloads constructor(
                 }
             }
             refreshImageIntentPreview()
+        }
+    }
+
+    fun onSetPinnedConversation(conversationId: String, pinned: Boolean) {
+        viewModelScope.launch {
+            runCatching { conversationRepository.setPinned(conversationId, pinned) }
+        }
+    }
+
+    fun onHistorySearchQueryChange(query: String) {
+        _state.update { it.copy(historySearchQuery = query) }
+        if (query.isBlank()) {
+            historySearchJob?.cancel()
+            historySearchJob = null
+            _state.update { it.copy(historySearchResults = emptyList()) }
+        } else {
+            scheduleHistorySearch(query, immediate = false)
+        }
+    }
+
+    private fun scheduleHistorySearch(query: String, immediate: Boolean) {
+        historySearchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        historySearchJob = viewModelScope.launch {
+            if (!immediate) delay(140)
+            val results = runCatching {
+                conversationRepository.searchConversations(trimmed)
+            }.getOrDefault(emptyList())
+            if (_state.value.historySearchQuery == query) {
+                _state.update { state ->
+                    state.copy(
+                        historySearchResults = results.map { it.withConversationKind() },
+                    )
+                }
+            }
         }
     }
 

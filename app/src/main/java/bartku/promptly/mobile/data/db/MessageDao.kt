@@ -6,6 +6,11 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
+data class MessageTextRow(
+    val conversationId: String,
+    val text: String,
+)
+
 @Dao
 interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY sequence")
@@ -13,6 +18,9 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY sequence")
     suspend fun forConversation(conversationId: String): List<MessageEntity>
+
+    @Query("SELECT conversationId, text FROM messages")
+    suspend fun allMessageTexts(): List<MessageTextRow>
 
     @Query("SELECT COALESCE(MAX(sequence), 0) FROM messages WHERE conversationId = :conversationId")
     suspend fun maxSequence(conversationId: String): Long

@@ -58,6 +58,8 @@ data class UiMessage(
 
 data class ChatUiState(
     val history: List<ConversationSummary> = emptyList(),
+    val historySearchQuery: String = "",
+    val historySearchResults: List<ConversationSummary> = emptyList(),
     val generatingConversationIds: Set<String> = emptySet(),
     val selectedConversationId: String? = null,
     val messages: List<UiMessage> = emptyList(),

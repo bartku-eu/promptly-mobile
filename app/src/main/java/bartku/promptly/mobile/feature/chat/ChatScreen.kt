@@ -90,6 +90,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
@@ -245,6 +246,8 @@ fun ChatRoute(
         onSelectConversation = viewModel::onSelectConversation,
         onRenameConversation = viewModel::onRenameConversation,
         onDeleteConversation = viewModel::onDeleteConversation,
+        onSetPinnedConversation = viewModel::onSetPinnedConversation,
+        onHistorySearchQueryChange = viewModel::onHistorySearchQueryChange,
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onWebSearchChange = viewModel::onToggleWebSearch,
@@ -285,6 +288,8 @@ fun ChatScreen(
     onSelectConversation: (String) -> Unit = {},
     onRenameConversation: (String, String) -> Unit = { _, _ -> },
     onDeleteConversation: (String) -> Unit = {},
+    onSetPinnedConversation: (String, Boolean) -> Unit = { _, _ -> },
+    onHistorySearchQueryChange: (String) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onWebSearchChange: () -> Unit = {},
@@ -453,15 +458,19 @@ fun ChatScreen(
         drawerContent = {
             DrawerContent(
                 history = state.history,
+                historySearchQuery = state.historySearchQuery,
+                historySearchResults = state.historySearchResults,
                 selectedId = state.selectedConversationId,
                 generatingConversationIds = state.generatingConversationIds,
                 onNewChat = {
                     newChatSpeedDialExpanded = false
+                    onHistorySearchQueryChange("")
                     onNewChat()
                     scope.launch { drawerState.close() }
                 },
                 onNewGraphicsChat = {
                     newChatSpeedDialExpanded = false
+                    onHistorySearchQueryChange("")
                     onNewGraphicsChat()
                     scope.launch { drawerState.close() }
                     if (!state.hasImageChoice()) {
@@ -472,11 +481,14 @@ fun ChatScreen(
                 speedDialExpanded = newChatSpeedDialExpanded,
                 onSpeedDialExpandedChange = { newChatSpeedDialExpanded = it },
                 onSelect = { id ->
+                    onHistorySearchQueryChange("")
                     onSelectConversation(id)
                     scope.launch { drawerState.close() }
                 },
                 onRename = onRenameConversation,
                 onDelete = onDeleteConversation,
+                onSetPinned = onSetPinnedConversation,
+                onHistorySearchQueryChange = onHistorySearchQueryChange,
                 onSettings = {
                     scope.launch { drawerState.close() }
                     onOpenSettings()
@@ -2751,9 +2763,16 @@ private fun SendButton(
     }
 }
 
+private enum class HistoryFilter {
+    ALL,
+    PINNED,
+}
+
 @Composable
 private fun DrawerContent(
     history: List<ConversationSummary>,
+    historySearchQuery: String,
+    historySearchResults: List<ConversationSummary>,
     selectedId: String?,
     generatingConversationIds: Set<String>,
     onNewChat: () -> Unit,
@@ -2761,6 +2780,8 @@ private fun DrawerContent(
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
+    onSetPinned: (String, Boolean) -> Unit,
+    onHistorySearchQueryChange: (String) -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
     speedDialExpanded: Boolean,
@@ -2769,6 +2790,13 @@ private fun DrawerContent(
     var menuForId by remember { mutableStateOf<String?>(null) }
     var renameTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<ConversationSummary?>(null) }
+    var historyFilter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    val sourceHistory = if (historySearchQuery.isBlank()) history else historySearchResults
+    val visibleHistory = if (historyFilter == HistoryFilter.PINNED) {
+        sourceHistory.filter { it.pinned }
+    } else {
+        sourceHistory
+    }
     val blurRadius by animateDpAsState(
         targetValue = if (speedDialExpanded) 7.dp else 0.dp,
         animationSpec = tween(durationMillis = 180),
@@ -2823,10 +2851,62 @@ private fun DrawerContent(
                     }
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = historySearchQuery,
+                    onValueChange = onHistorySearchQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("history_search_field"),
+                    placeholder = { Text(stringResource(R.string.history_search)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    trailingIcon = if (historySearchQuery.isNotEmpty()) {
+                        {
+                            IconButton(
+                                onClick = { onHistorySearchQueryChange("") },
+                                modifier = Modifier.testTag("history_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.clear_search),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = historyFilter == HistoryFilter.ALL,
+                        onClick = { historyFilter = HistoryFilter.ALL },
+                        label = { Text(stringResource(R.string.history_filter_all)) },
+                        modifier = Modifier.testTag("history_filter_all"),
+                    )
+                    FilterChip(
+                        selected = historyFilter == HistoryFilter.PINNED,
+                        onClick = { historyFilter = HistoryFilter.PINNED },
+                        label = { Text(stringResource(R.string.history_filter_pinned)) },
+                        modifier = Modifier.testTag("history_filter_pinned"),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = stringResource(R.string.recent),
+                    text = stringResource(
+                        if (historySearchQuery.isNotBlank()) R.string.history_results else R.string.recent,
+                    ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 10.dp),
@@ -2839,30 +2919,61 @@ private fun DrawerContent(
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    if (history.isEmpty()) {
+                    if (visibleHistory.isEmpty()) {
+                        val emptyText = when {
+                            history.isEmpty() && historySearchQuery.isBlank() -> R.string.history_empty
+                            historyFilter == HistoryFilter.PINNED && historySearchQuery.isBlank() ->
+                                R.string.history_no_pinned
+                            else -> R.string.history_no_results
+                        }
                         Text(
-                            text = stringResource(R.string.history_empty),
+                            text = stringResource(emptyText),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
                         )
                     }
-                    history.forEach { item ->
+                    visibleHistory.forEach { item ->
                         Box {
                             HistoryRow(
                                 title = item.title,
                                 kind = item.kind,
                                 isGenerating = item.id in generatingConversationIds,
                                 selected = selectedId == item.id,
+                                pinned = item.pinned,
+                                menuTestTag = "history_menu_${item.id}",
                                 onClick = { onSelect(item.id) },
                                 onMenu = { menuForId = item.id },
                             )
                             DropdownMenu(
                                 expanded = menuForId == item.id,
                                 onDismissRequest = { menuForId = null },
-                                modifier = Modifier.width(200.dp),
+                                modifier = Modifier.width(220.dp),
                                 containerColor = MaterialTheme.colorScheme.surface,
                             ) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(
+                                                if (item.pinned) {
+                                                    R.string.unpin_conversation
+                                                } else {
+                                                    R.string.pin_conversation
+                                                },
+                                            ),
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PushPin,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuForId = null
+                                        onSetPinned(item.id, !item.pinned)
+                                    },
+                                )
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.rename)) },
                                     leadingIcon = {
@@ -3234,6 +3345,8 @@ private fun HistoryRow(
     selected: Boolean,
     onClick: () -> Unit,
     onMenu: () -> Unit,
+    pinned: Boolean = false,
+    menuTestTag: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -3272,9 +3385,21 @@ private fun HistoryRow(
             GeneratingDots()
             Spacer(Modifier.width(4.dp))
         }
+        if (pinned) {
+            Icon(
+                imageVector = Icons.Outlined.PushPin,
+                contentDescription = stringResource(R.string.pinned_conversation),
+                modifier = Modifier.size(15.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
         IconButton(
             onClick = onMenu,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier
+                .size(36.dp)
+                .then(
+                    if (menuTestTag != null) Modifier.testTag(menuTestTag) else Modifier,
+                ),
         ) {
             Icon(
                 imageVector = Icons.Outlined.MoreVert,
