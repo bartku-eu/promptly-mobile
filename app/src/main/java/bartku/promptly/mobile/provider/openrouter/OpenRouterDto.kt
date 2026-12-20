@@ -69,6 +69,13 @@ internal data class OpenRouterModel(
     @SerialName("top_provider") val topProvider: TopProvider? = null,
     @SerialName("supported_parameters") val supportedParameters: List<String>? = null,
     val reasoning: ReasoningSupport? = null,
+    val pricing: OpenRouterPricing? = null,
+)
+
+@Serializable
+internal data class OpenRouterPricing(
+    val prompt: String? = null,
+    val completion: String? = null,
 )
 
 @Serializable
@@ -163,4 +170,5 @@ internal data class StreamDelta(
 internal data class StreamUsage(
     @SerialName("prompt_tokens") val promptTokens: Int? = null,
     @SerialName("completion_tokens") val completionTokens: Int? = null,
+    val cost: Double? = null,
 )

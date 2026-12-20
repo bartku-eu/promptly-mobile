@@ -228,6 +228,22 @@ class OpenRouterAdapterTest {
     }
 
     @Test
+    fun listModelsParsesPerTokenPricingAsPerMillion() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"data":[{"id":"openai/gpt-test","name":"GPT Test","pricing":{"prompt":"0.0000015","completion":"0.000006"}}]}""",
+            ),
+        )
+
+        val result = adapter.listModels(credentials)
+
+        assertTrue(result is ProviderResult.Success)
+        val model = (result as ProviderResult.Success).value.single()
+        assertEquals(1.5, model.inputCostPerMillionUsd!!, 1e-9)
+        assertEquals(6.0, model.outputCostPerMillionUsd!!, 1e-9)
+    }
+
+    @Test
     fun listModelsMapsCapabilitiesModalitiesAndEffortLevels() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody(MODELS_JSON))
 

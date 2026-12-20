@@ -14,7 +14,9 @@ import bartku.promptly.mobile.data.db.PromptlyDatabase
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.security.AndroidKeystoreCipher
 import bartku.promptly.mobile.data.security.FileSecretStore
+import bartku.promptly.mobile.data.settings.DraftRepository
 import bartku.promptly.mobile.data.settings.SettingsRepository
+import bartku.promptly.mobile.data.workspace.WorkspaceRepository
 import bartku.promptly.mobile.provider.anthropic.AnthropicAdapter
 import bartku.promptly.mobile.provider.gemini.GeminiAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
@@ -42,6 +44,7 @@ class AppContainer(context: Context) {
             PromptlyDatabase.MIGRATION_7_8,
             PromptlyDatabase.MIGRATION_8_9,
             PromptlyDatabase.MIGRATION_9_10,
+            PromptlyDatabase.MIGRATION_10_11,
         )
         .build()
 
@@ -51,6 +54,8 @@ class AppContainer(context: Context) {
     )
 
     val settingsRepository = SettingsRepository(appContext)
+    val draftRepository = DraftRepository(appContext)
+    val workspaceRepository = WorkspaceRepository(File(appContext.filesDir, "workspace"))
     val responseNotifier = ResponseNotifier(appContext)
     val attachmentProcessor = AttachmentProcessor(appContext)
     val attachmentStore = AttachmentStore(File(appContext.filesDir, "attachments"))

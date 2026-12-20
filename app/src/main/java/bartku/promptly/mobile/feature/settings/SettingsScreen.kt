@@ -127,6 +127,7 @@ fun SettingsScreen(
     onDefaultImageModelEnabledChange: (Boolean) -> Unit = {},
     onDefaultImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
     onChatImageToolsEnabledChange: (Boolean) -> Unit = {},
+    onShowReasoningChange: (Boolean) -> Unit = {},
     onImageIntentLlmRouterEnabledChange: (Boolean) -> Unit = {},
     onChatImageModelEnabledChange: (Boolean) -> Unit = {},
     onChatImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
@@ -344,6 +345,14 @@ fun SettingsScreen(
                             checked = state.chatImageToolsEnabled,
                             onCheckedChange = onChatImageToolsEnabledChange,
                             switchModifier = Modifier.testTag("chat_image_tools_switch"),
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.show_reasoning),
+                            body = stringResource(R.string.show_reasoning_body),
+                            checked = state.showReasoning,
+                            onCheckedChange = onShowReasoningChange,
+                            switchModifier = Modifier.testTag("show_reasoning_switch"),
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         DefaultModelSetting(

@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageEntity::class,
         AttachmentEntity::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
 )
 abstract class PromptlyDatabase : RoomDatabase() {
@@ -26,6 +26,21 @@ abstract class PromptlyDatabase : RoomDatabase() {
     abstract fun attachmentDao(): AttachmentDao
 
     companion object {
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE messages ADD COLUMN inputTokens INTEGER")
+                database.execSQL("ALTER TABLE messages ADD COLUMN outputTokens INTEGER")
+                database.execSQL("ALTER TABLE messages ADD COLUMN elapsedMs INTEGER")
+                database.execSQL("ALTER TABLE messages ADD COLUMN costUsd REAL")
+                database.execSQL(
+                    "ALTER TABLE models ADD COLUMN inputCostPerMillionUsd REAL",
+                )
+                database.execSQL(
+                    "ALTER TABLE models ADD COLUMN outputCostPerMillionUsd REAL",
+                )
+            }
+        }
+
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL(

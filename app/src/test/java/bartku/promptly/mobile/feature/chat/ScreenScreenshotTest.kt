@@ -45,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.onRoot
@@ -64,11 +65,14 @@ import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
+import bartku.promptly.mobile.data.workspace.WorkspaceDocument
 import bartku.promptly.mobile.feature.settings.AccountUi
 import bartku.promptly.mobile.feature.settings.ModelSummaryUi
 import bartku.promptly.mobile.feature.settings.ProviderChoiceUi
 import bartku.promptly.mobile.feature.settings.SettingsScreen
 import bartku.promptly.mobile.feature.settings.SettingsUiState
+import bartku.promptly.mobile.feature.workspace.WorkspaceScreen
+import bartku.promptly.mobile.feature.workspace.WorkspaceUiState
 import bartku.promptly.mobile.ui.theme.PromptlyTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -855,6 +859,9 @@ $richCode
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_search_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("history_search_toggle").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("history_search_field").performTextInput("zurek")
         composeRule.waitForIdle()
         assertEquals("zurek", query)
@@ -866,6 +873,69 @@ $richCode
         composeRule
             .onNodeWithText(context.getString(R.string.history_no_results))
             .assertExists()
+    }
+
+    @Test
+    fun drawerHidesFiltersWhenNothingIsPinned() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_filter_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("history_filter_pinned").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerWorkspaceRowCallsCallback() {
+        var opened = false
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    drawerInitiallyOpen = true,
+                    onOpenWorkspace = { opened = true },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_workspace").performClick()
+        composeRule.waitForIdle()
+        assertTrue(opened)
+    }
+
+    @Test
+    fun drawerSearchResultsLightAndDark() {
+        capture("chat-drawer-search-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = conversationState().copy(
+                    historySearchQuery = "model",
+                    historySearchResults = sampleHistory().take(2),
+                ),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun drawerSearchResultsDark() {
+        capture("chat-drawer-search-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = conversationState().copy(
+                    historySearchQuery = "model",
+                    historySearchResults = sampleHistory().take(2),
+                ),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     @Test
@@ -3603,4 +3673,319 @@ $richCode
             )
         }
     }
+    private fun reasoningState(showReasoning: Boolean = true): ChatUiState = ChatUiState(
+        history = sampleHistory(),
+        selectedConversationId = "history-1",
+        messages = listOf(
+            UiMessage(
+                id = "1",
+                role = ChatRole.USER,
+                text = "Explain the trade-offs briefly.",
+            ),
+            UiMessage(
+                id = "2",
+                role = ChatRole.ASSISTANT,
+                text = "Option A is faster, while option B is easier to maintain.",
+                reasoning = "Compare latency, complexity and maintenance cost before answering.",
+                usage = MessageUsage(
+                    inputTokens = 1240,
+                    outputTokens = 86,
+                    elapsedMs = 2400,
+                    costUsd = 0.00124,
+                ),
+            ),
+        ),
+        showReasoning = showReasoning,
+        effort = EffortLevel.MEDIUM,
+        isReady = true,
+    )
+
+    private fun markdownEditorState(): ChatUiState = ChatUiState(
+        history = sampleHistory(),
+        selectedConversationId = "history-1",
+        messages = listOf(
+            UiMessage(
+                id = "1",
+                role = ChatRole.USER,
+                text = "Create a short plan in notes.md",
+            ),
+            UiMessage(
+                id = "2",
+                role = ChatRole.ASSISTANT,
+                text = "Here is the file:\n\n````markdown filename=\"notes.md\"\n# Plan\n\n- First step\n- Second step\n````",
+            ),
+        ),
+        effort = EffortLevel.MEDIUM,
+        isReady = true,
+    )
+
+    private fun sampleWorkspaceState(): WorkspaceUiState = WorkspaceUiState(
+        documents = listOf(
+            WorkspaceDocument("notes.md", 512, 1710000000000L),
+            WorkspaceDocument("plan.md", 2048, 1710003600000L),
+            WorkspaceDocument("przepis.md", 1024, 1709996400000L),
+        ),
+        isLoading = false,
+    )
+
+    @Test
+    fun messageActionsCallCallbacks() {
+        var regenerated = false
+        var editedId: String? = null
+        var editedText: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    onRegenerateLastResponse = { regenerated = true },
+                    onEditLastUserMessage = { id, text ->
+                        editedId = id
+                        editedText = text
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("regenerate_last_response").performClick()
+        composeRule.waitForIdle()
+        assertTrue(regenerated)
+
+        composeRule.onNodeWithTag("edit_last_message").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_message_field").performTextReplacement("Edited question")
+        composeRule.onNodeWithTag("edit_message_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("3", editedId)
+        assertEquals("Edited question", editedText)
+    }
+
+    @Test
+    fun reasoningAndMetricsLight() {
+        capture("chat-reasoning-metrics-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = reasoningState(),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun reasoningAndMetricsDark() {
+        capture("chat-reasoning-metrics-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = reasoningState(),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h1100dp-xxhdpi")
+    fun reasoningAndMetricsPolishDark() {
+        capture("chat-reasoning-metrics-pl-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = reasoningState().copy(
+                    messages = listOf(
+                        UiMessage(
+                            id = "1",
+                            role = ChatRole.USER,
+                            text = "Krótko wyjaśnij kompromisy.",
+                        ),
+                        UiMessage(
+                            id = "2",
+                            role = ChatRole.ASSISTANT,
+                            text = "Opcja A jest szybsza, a opcja B łatwiejsza w utrzymaniu.",
+                            reasoning = "Porównaj opóźnienie, złożoność i koszt utrzymania.",
+                            usage = MessageUsage(
+                                inputTokens = 1240,
+                                outputTokens = 86,
+                                elapsedMs = 2400,
+                                costUsd = 0.00124,
+                            ),
+                        ),
+                    ),
+                ),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun reasoningPanelHiddenWhenDisabled() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = reasoningState(showReasoning = false),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_reasoning").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_metrics").assertExists()
+    }
+
+    @Test
+    fun fileCardOpensMarkdownEditorAndPreviews() {
+        var savedName: String? = null
+        var savedContent: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = markdownEditorState(),
+                    onSaveToWorkspace = { name, content ->
+                        savedName = name
+                        savedContent = content
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("file_card_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_editor_tab_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("# Edited plan")
+        composeRule.onNodeWithTag("markdown_editor_save").performClick()
+        composeRule.waitForIdle()
+        assertEquals("notes.md", savedName)
+        assertEquals("# Edited plan", savedContent)
+    }
+
+    @Test
+    fun markdownEditorPreviewLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = markdownEditorState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("file_card_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/markdown-editor-preview-light.png",
+        )
+    }
+
+    @Test
+    fun markdownEditorPreviewDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = markdownEditorState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("file_card_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/markdown-editor-preview-dark.png",
+        )
+    }
+
+    @Test
+    fun workspaceLight() {
+        capture("workspace-light", ThemeMode.LIGHT) {
+            WorkspaceScreen(state = sampleWorkspaceState())
+        }
+    }
+
+    @Test
+    fun workspaceDark() {
+        capture("workspace-dark", ThemeMode.DARK) {
+            WorkspaceScreen(state = sampleWorkspaceState())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun workspacePolishDark() {
+        capture("workspace-pl-dark", ThemeMode.DARK) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    documents = listOf(
+                        WorkspaceDocument("notatki.md", 512, 1710000000000L),
+                        WorkspaceDocument("plan.md", 2048, 1710003600000L),
+                        WorkspaceDocument("przepis.md", 1024, 1709996400000L),
+                    ),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun workspaceEditorLight() {
+        capture("workspace-editor-light", ThemeMode.LIGHT) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    editingName = "plan.md",
+                    editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                    isDirty = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun workspaceSearchAndActions() {
+        var query = ""
+        var newClicked = false
+        var opened: String? = null
+        var renamed: Pair<String, String>? = null
+        var lastState by mutableStateOf(sampleWorkspaceState())
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = lastState,
+                    onQueryChange = {
+                        query = it
+                        lastState = lastState.copy(query = it)
+                    },
+                    onNewDocument = { newClicked = true },
+                    onOpenDocument = { opened = it },
+                    onRename = { old, new -> renamed = old to new },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_search_field").assertDoesNotExist()
+        composeRule.onNodeWithTag("workspace_search_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_search_field").performTextInput("plan")
+        composeRule.waitForIdle()
+        assertEquals("plan", query)
+
+        composeRule.onNodeWithTag("workspace_new").performClick()
+        composeRule.waitForIdle()
+        assertTrue(newClicked)
+
+        composeRule.onNodeWithText("notes.md").performClick()
+        composeRule.waitForIdle()
+        assertEquals("notes.md", opened)
+
+        composeRule.onNodeWithTag("workspace_menu_notes.md").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.rename)).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_rename_field").performTextReplacement("renamed.md")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("notes.md" to "renamed.md", renamed)
+    }
+
 }

@@ -34,7 +34,27 @@ data class ModelInfo(
     val capabilities: Map<Capability, Support> = emptyMap(),
     val effortValues: Map<EffortLevel, String>? = null,
     val defaultEffort: EffortLevel? = null,
+    val inputCostPerMillionUsd: Double? = null,
+    val outputCostPerMillionUsd: Double? = null,
 ) {
+    fun estimateCostUsd(inputTokens: Int?, outputTokens: Int?): Double? {
+        val inputPrice = inputCostPerMillionUsd
+        val outputPrice = outputCostPerMillionUsd
+        if (inputPrice == null && outputPrice == null) return null
+        if (inputTokens == null && outputTokens == null) return null
+        val inputCost = if (inputTokens != null && inputPrice != null) {
+            inputTokens / 1_000_000.0 * inputPrice
+        } else {
+            0.0
+        }
+        val outputCost = if (outputTokens != null && outputPrice != null) {
+            outputTokens / 1_000_000.0 * outputPrice
+        } else {
+            0.0
+        }
+        return inputCost + outputCost
+    }
+
     val supportedEfforts: Set<EffortLevel>?
         get() = effortValues?.keys
 

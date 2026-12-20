@@ -28,5 +28,6 @@ class SettingsMappingTest {
         assertEquals(false, settings.imageIntentLlmRouterEnabled)
         assertEquals(false, settings.chatImageModelEnabled)
         assertEquals(false, settings.imageRouterModelEnabled)
+        assertEquals(false, settings.showReasoning)
     }
 }

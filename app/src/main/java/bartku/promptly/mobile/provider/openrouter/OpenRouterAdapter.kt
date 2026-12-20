@@ -259,6 +259,7 @@ class OpenRouterAdapter(
                                 ChatStreamEvent.Usage(
                                     inputTokens = it.promptTokens,
                                     outputTokens = it.completionTokens,
+                                    costUsd = it.cost,
                                 ),
                             )
                         }
@@ -640,6 +641,8 @@ class OpenRouterAdapter(
             ),
             effortValues = effortValues,
             defaultEffort = parseEffort(reasoningObject?.defaultEffort),
+            inputCostPerMillionUsd = pricing?.prompt?.toDoubleOrNull()?.times(1_000_000.0),
+            outputCostPerMillionUsd = pricing?.completion?.toDoubleOrNull()?.times(1_000_000.0),
         )
     }
 

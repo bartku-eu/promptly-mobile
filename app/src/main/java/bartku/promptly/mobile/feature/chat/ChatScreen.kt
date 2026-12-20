@@ -62,6 +62,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -82,8 +83,10 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Menu
@@ -91,6 +94,8 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
@@ -185,6 +190,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -193,6 +199,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.AppShortcutAction
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.application.attachment.AttachmentKind
+import bartku.promptly.mobile.data.conversation.ConversationExport
+import bartku.promptly.mobile.data.conversation.ConversationExportFormat
 import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.EffortLevel
@@ -213,6 +221,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ChatRoute(
     onOpenSettings: () -> Unit,
+    onOpenWorkspace: () -> Unit = {},
     openConversationId: String? = null,
     onOpenConversationConsumed: () -> Unit = {},
     shortcutAction: AppShortcutAction? = null,
@@ -248,6 +257,13 @@ fun ChatRoute(
         onDeleteConversation = viewModel::onDeleteConversation,
         onSetPinnedConversation = viewModel::onSetPinnedConversation,
         onHistorySearchQueryChange = viewModel::onHistorySearchQueryChange,
+        onRegenerateLastResponse = viewModel::onRegenerateLastResponse,
+        onEditLastUserMessage = viewModel::onEditLastUserMessage,
+        onExportConversation = viewModel::onExportConversation,
+        onExportConsumed = viewModel::onExportConsumed,
+        onSaveToWorkspace = viewModel::onSaveToWorkspace,
+        onWorkspaceNoticeConsumed = viewModel::onWorkspaceNoticeConsumed,
+        onOpenWorkspace = onOpenWorkspace,
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onWebSearchChange = viewModel::onToggleWebSearch,
@@ -290,6 +306,13 @@ fun ChatScreen(
     onDeleteConversation: (String) -> Unit = {},
     onSetPinnedConversation: (String, Boolean) -> Unit = { _, _ -> },
     onHistorySearchQueryChange: (String) -> Unit = {},
+    onRegenerateLastResponse: () -> Unit = {},
+    onEditLastUserMessage: (String, String) -> Unit = { _, _ -> },
+    onExportConversation: (String, ConversationExportFormat) -> Unit = { _, _ -> },
+    onExportConsumed: () -> Unit = {},
+    onSaveToWorkspace: (String, String) -> Unit = { _, _ -> },
+    onWorkspaceNoticeConsumed: () -> Unit = {},
+    onOpenWorkspace: () -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onWebSearchChange: () -> Unit = {},
@@ -376,6 +399,51 @@ fun ChatScreen(
     var showImageSettingsSheet by remember { mutableStateOf(false) }
     var pendingImageSave by remember { mutableStateOf<UiAttachment?>(null) }
     var fullScreenImageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
+    var editMessageTarget by remember { mutableStateOf<UiMessage?>(null) }
+    var exportingConversation by remember { mutableStateOf<ConversationExport?>(null) }
+    val exportMarkdownLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri ->
+        val export = exportingConversation
+        exportingConversation = null
+        if (uri != null && export != null) {
+            scope.launch {
+                val saved = writeBytesToUri(
+                    context,
+                    uri,
+                    export.content.toByteArray(Charsets.UTF_8),
+                )
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.export_done else R.string.export_failed,
+                    ),
+                )
+            }
+        }
+        onExportConsumed()
+    }
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        val export = exportingConversation
+        exportingConversation = null
+        if (uri != null && export != null) {
+            scope.launch {
+                val saved = writeBytesToUri(
+                    context,
+                    uri,
+                    export.content.toByteArray(Charsets.UTF_8),
+                )
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.export_done else R.string.export_failed,
+                    ),
+                )
+            }
+        }
+        onExportConsumed()
+    }
     val saveImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("image/*"),
     ) { uri ->
@@ -452,6 +520,21 @@ fun ChatScreen(
         onModelNoticeConsumed()
     }
 
+    LaunchedEffect(state.pendingExport) {
+        val export = state.pendingExport ?: return@LaunchedEffect
+        exportingConversation = export
+        when (export.format) {
+            ConversationExportFormat.MARKDOWN -> exportMarkdownLauncher.launch(export.fileName)
+            ConversationExportFormat.JSON -> exportJsonLauncher.launch(export.fileName)
+        }
+    }
+
+    LaunchedEffect(state.workspaceNotice) {
+        val notice = state.workspaceNotice ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(notice)
+        onWorkspaceNoticeConsumed()
+    }
+
     ModalNavigationDrawer(
         modifier = modifier,
         drawerState = drawerState,
@@ -465,6 +548,7 @@ fun ChatScreen(
                 onNewChat = {
                     newChatSpeedDialExpanded = false
                     onHistorySearchQueryChange("")
+                    editorTarget = null
                     onNewChat()
                     scope.launch { drawerState.close() }
                 },
@@ -489,6 +573,11 @@ fun ChatScreen(
                 onDelete = onDeleteConversation,
                 onSetPinned = onSetPinnedConversation,
                 onHistorySearchQueryChange = onHistorySearchQueryChange,
+                onExport = onExportConversation,
+                onOpenWorkspace = {
+                    scope.launch { drawerState.close() }
+                    onOpenWorkspace()
+                },
                 onSettings = {
                     scope.launch { drawerState.close() }
                     onOpenSettings()
@@ -552,10 +641,35 @@ fun ChatScreen(
                         ) {
                             MessageList(
                                 messages = state.messages,
+                                isGenerating = state.isGenerating,
+                                showReasoning = state.showReasoning,
                                 onRetry = onRetryMessage,
+                                onRegenerate = onRegenerateLastResponse,
+                                onEditMessage = { message -> editMessageTarget = message },
+                                onOpenEditor = { fileName, content ->
+                                    editorTarget = EditorTarget(fileName, content)
+                                },
                                 onSaveImage = { attachment ->
                                     pendingImageSave = attachment
                                     saveImageLauncher.launch(attachment.displayName)
+                                },
+                                onShareImage = { attachment ->
+                                    val bytes = attachment.imageBytes
+                                    if (
+                                        bytes == null ||
+                                        !ShareUtils.shareBytes(
+                                            context = context,
+                                            fileName = attachment.displayName,
+                                            mimeType = attachment.mimeType,
+                                            bytes = bytes,
+                                        )
+                                    ) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.file_card_share_failed),
+                                            )
+                                        }
+                                    }
                                 },
                                 onEditImage = onUseImageAsReference,
                                 onOpenImage = { image -> fullScreenImageId = image.id },
@@ -875,6 +989,24 @@ fun ChatScreen(
         FullScreenImageViewer(
             image = fullScreenImage,
             onClose = { fullScreenImageId = null },
+            onShare = { image ->
+                val bytes = image.imageBytes
+                if (
+                    bytes == null ||
+                    !ShareUtils.shareBytes(
+                        context = context,
+                        fileName = image.displayName,
+                        mimeType = image.mimeType,
+                        bytes = bytes,
+                    )
+                ) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.file_card_share_failed),
+                        )
+                    }
+                }
+            },
             onSave = { image ->
                 fullScreenImageId = null
                 pendingImageSave = image
@@ -909,6 +1041,107 @@ fun ChatScreen(
             },
             onDismiss = { showModelSheet = false },
         )
+    }
+
+    editorTarget?.let { target ->
+        MarkdownEditorDialog(
+            fileName = target.fileName,
+            initialContent = target.content,
+            onDismiss = { editorTarget = null },
+            onSaveToWorkspace = { name, content ->
+                onSaveToWorkspace(name, content)
+                editorTarget = null
+            },
+            onShareFailed = {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.file_card_share_failed),
+                    )
+                }
+            },
+        )
+    }
+
+    editMessageTarget?.let { target ->
+        EditLastMessageDialog(
+            message = target,
+            onDismiss = { editMessageTarget = null },
+            onSave = { text ->
+                onEditLastUserMessage(target.id, text)
+                editMessageTarget = null
+            },
+        )
+    }
+}
+
+private data class EditorTarget(
+    val fileName: String,
+    val content: String,
+)
+
+@Composable
+private fun EditLastMessageDialog(
+    message: UiMessage,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by rememberSaveable(message.id) { mutableStateOf(message.text) }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.padding(20.dp)) {
+                    Text(
+                        text = stringResource(R.string.edit_message_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text(stringResource(R.string.edit_message_hint)) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_message_field"),
+                        minLines = 2,
+                        maxLines = 8,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        TextButton(
+                            onClick = { onSave(text) },
+                            enabled = text.isNotBlank() || message.attachments.isNotEmpty(),
+                            modifier = Modifier.testTag("edit_message_save"),
+                        ) {
+                            Text(stringResource(R.string.edit_message_save))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1041,8 +1274,14 @@ private fun WelcomeState() {
 @Composable
 private fun MessageList(
     messages: List<UiMessage>,
+    isGenerating: Boolean = false,
+    showReasoning: Boolean = false,
     onRetry: (String) -> Unit = {},
+    onRegenerate: () -> Unit = {},
+    onEditMessage: (UiMessage) -> Unit = {},
+    onOpenEditor: (String, String) -> Unit = { _, _ -> },
     onSaveImage: (UiAttachment) -> Unit = {},
+    onShareImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
     onOpenImage: (UiAttachment) -> Unit = {},
     onScroll: () -> Unit = {},
@@ -1127,12 +1366,29 @@ private fun MessageList(
             ),
             verticalArrangement = Arrangement.spacedBy(15.dp),
         ) {
-            items(messages, key = { it.id }) { message ->
+            val lastUserIndex = messages.indexOfLast { it.role == ChatRole.USER }
+            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                val isLast = index == messages.lastIndex
+                val canRegenerate = message.role == ChatRole.ASSISTANT &&
+                    isLast &&
+                    !message.isStreaming &&
+                    message.errorText == null
+                val canEdit = message.role == ChatRole.USER &&
+                    index == lastUserIndex &&
+                    !isGenerating &&
+                    index >= messages.lastIndex - 1
                 MessageBubble(
                     message = message,
-                    canRetry = message.canRetry && message.id == messages.lastOrNull()?.id,
+                    canRetry = message.canRetry && isLast,
                     onRetry = { onRetry(message.id) },
+                    canRegenerate = canRegenerate,
+                    onRegenerate = onRegenerate,
+                    canEdit = canEdit,
+                    onEdit = { onEditMessage(message) },
+                    showReasoning = showReasoning,
+                    onOpenEditor = onOpenEditor,
                     onSaveImage = onSaveImage,
+                    onShareImage = onShareImage,
                     onEditImage = onEditImage,
                     onOpenImage = onOpenImage,
                 )
@@ -1168,7 +1424,14 @@ private fun MessageBubble(
     message: UiMessage,
     canRetry: Boolean = false,
     onRetry: () -> Unit = {},
+    canRegenerate: Boolean = false,
+    onRegenerate: () -> Unit = {},
+    canEdit: Boolean = false,
+    onEdit: () -> Unit = {},
+    showReasoning: Boolean = false,
+    onOpenEditor: (String, String) -> Unit = { _, _ -> },
     onSaveImage: (UiAttachment) -> Unit = {},
+    onShareImage: (UiAttachment) -> Unit = {},
     onEditImage: (UiAttachment) -> Unit = {},
     onOpenImage: (UiAttachment) -> Unit = {},
 ) {
@@ -1223,6 +1486,7 @@ private fun MessageBubble(
                         MessageImageGallery(
                             images = imageAttachments,
                             onSaveImage = onSaveImage,
+                            onShareImage = onShareImage,
                             onEditImage = onEditImage,
                             onOpenImage = onOpenImage,
                         )
@@ -1260,6 +1524,7 @@ private fun MessageBubble(
                                         color = textColor,
                                         isUser = isUser,
                                         isStreaming = message.isStreaming,
+                                        onEditFile = onOpenEditor,
                                     )
                                 }
                             } else if (message.isStreaming) {
@@ -1306,12 +1571,172 @@ private fun MessageBubble(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            if (showReasoning && message.reasoning.isNotBlank()) {
+                                Spacer(Modifier.height(8.dp))
+                                ReasoningPreview(
+                                    reasoning = message.reasoning,
+                                    streaming = message.isStreaming,
+                                )
+                            }
+                            if (!isUser && !message.isStreaming && message.errorText == null) {
+                                Spacer(Modifier.height(8.dp))
+                                MessageMetrics(usage = message.usage)
+                            }
+                            if (canEdit) {
+                                Spacer(Modifier.height(2.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    TextButton(
+                                        onClick = onEdit,
+                                        modifier = Modifier.testTag("edit_last_message"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.message_edit))
+                                    }
+                                }
+                            }
+                            if (canRegenerate) {
+                                Spacer(Modifier.height(2.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Start,
+                                ) {
+                                    TextButton(
+                                        onClick = onRegenerate,
+                                        modifier = Modifier.testTag("regenerate_last_response"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Refresh,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.message_regenerate))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ReasoningPreview(
+    reasoning: String,
+    streaming: Boolean,
+) {
+    var expanded by remember { mutableStateOf(true) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("message_reasoning"),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (expanded) {
+                        Icons.Outlined.ExpandLess
+                    } else {
+                        Icons.Outlined.ExpandMore
+                    },
+                    contentDescription = stringResource(
+                        if (expanded) {
+                            R.string.message_reasoning_hide
+                        } else {
+                            R.string.message_reasoning_show
+                        },
+                    ),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.message_reasoning),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (streaming) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.message_thinking),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            if (expanded) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = reasoning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("message_reasoning_text"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageMetrics(usage: MessageUsage?) {
+    val unavailable = stringResource(R.string.message_metrics_unavailable)
+    val tokensValue = if (usage?.inputTokens != null || usage?.outputTokens != null) {
+        stringResource(
+            R.string.message_metrics_tokens_value,
+            usage?.inputTokens?.toString() ?: "–",
+            usage?.outputTokens?.toString() ?: "–",
+        )
+    } else {
+        unavailable
+    }
+    val timeValue = usage?.elapsedMs?.let { elapsed ->
+        stringResource(
+            R.string.message_metrics_seconds,
+            String.format(Locale.US, "%.1f", elapsed / 1000.0),
+        )
+    } ?: unavailable
+    val costValue = usage?.costUsd?.let { cost ->
+        stringResource(
+            R.string.message_metrics_cost_value,
+            String.format(
+                Locale.US,
+                when {
+                    cost >= 1.0 -> "%.2f"
+                    cost >= 0.01 -> "%.4f"
+                    else -> "%.6f"
+                },
+                cost,
+            ),
+        )
+    } ?: unavailable
+    Text(
+        text = listOf(
+            stringResource(R.string.message_metrics_tokens, tokensValue),
+            stringResource(R.string.message_metrics_time, timeValue),
+            stringResource(R.string.message_metrics_cost, costValue),
+        ).joinToString(" · "),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("message_metrics"),
+    )
 }
 
 @Composable
@@ -1496,6 +1921,7 @@ private fun MessageDocumentRow(attachments: List<UiAttachment>) {
 private fun MessageImageGallery(
     images: List<UiAttachment>,
     onSaveImage: (UiAttachment) -> Unit,
+    onShareImage: (UiAttachment) -> Unit,
     onEditImage: (UiAttachment) -> Unit,
     onOpenImage: (UiAttachment) -> Unit,
 ) {
@@ -1508,6 +1934,7 @@ private fun MessageImageGallery(
                 attachment = attachment,
                 aspectRatio = ratio,
                 onSaveImage = onSaveImage,
+                onShareImage = onShareImage,
                 onEditImage = onEditImage,
                 onOpenImage = onOpenImage,
                 modifier = Modifier.fillMaxWidth(),
@@ -1522,6 +1949,7 @@ private fun MessageImageGallery(
                     attachment = attachment,
                     aspectRatio = 1f,
                     onSaveImage = onSaveImage,
+                    onShareImage = onShareImage,
                     onEditImage = onEditImage,
                     onOpenImage = onOpenImage,
                     modifier = Modifier
@@ -1538,6 +1966,7 @@ private fun MessageImageGallery(
                 attachment = images.first(),
                 aspectRatio = 1.6f,
                 onSaveImage = onSaveImage,
+                onShareImage = onShareImage,
                 onEditImage = onEditImage,
                 onOpenImage = onOpenImage,
                 modifier = Modifier
@@ -1553,6 +1982,7 @@ private fun MessageImageGallery(
                         attachment = attachment,
                         aspectRatio = 1f,
                         onSaveImage = onSaveImage,
+                        onShareImage = onShareImage,
                         onEditImage = onEditImage,
                         onOpenImage = onOpenImage,
                         modifier = Modifier
@@ -1576,6 +2006,7 @@ private fun MessageImageGallery(
                             attachment = attachment,
                             aspectRatio = 1f,
                             onSaveImage = onSaveImage,
+                            onShareImage = onShareImage,
                             onEditImage = onEditImage,
                             onOpenImage = onOpenImage,
                             modifier = Modifier
@@ -1597,6 +2028,7 @@ private fun GalleryImageCard(
     attachment: UiAttachment,
     aspectRatio: Float,
     onSaveImage: (UiAttachment) -> Unit,
+    onShareImage: (UiAttachment) -> Unit,
     onEditImage: (UiAttachment) -> Unit,
     onOpenImage: (UiAttachment) -> Unit,
     modifier: Modifier = Modifier,
@@ -1647,6 +2079,19 @@ private fun GalleryImageCard(
                 Icon(
                     imageVector = Icons.Outlined.Save,
                     contentDescription = stringResource(R.string.image_save),
+                    modifier = Modifier.size(20.dp),
+                    tint = Color.White,
+                )
+            }
+            IconButton(
+                onClick = { onShareImage(attachment) },
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("share_image_${attachment.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Share,
+                    contentDescription = stringResource(R.string.share),
                     modifier = Modifier.size(20.dp),
                     tint = Color.White,
                 )
@@ -2782,6 +3227,8 @@ private fun DrawerContent(
     onDelete: (String) -> Unit,
     onSetPinned: (String, Boolean) -> Unit,
     onHistorySearchQueryChange: (String) -> Unit,
+    onExport: (String, ConversationExportFormat) -> Unit,
+    onOpenWorkspace: () -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
     speedDialExpanded: Boolean,
@@ -2791,8 +3238,14 @@ private fun DrawerContent(
     var renameTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     var deleteTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     var historyFilter by rememberSaveable { mutableStateOf(HistoryFilter.ALL) }
+    var searchExpanded by rememberSaveable {
+        mutableStateOf(historySearchQuery.isNotBlank())
+    }
+    val searchFocusRequester = remember { FocusRequester() }
     val sourceHistory = if (historySearchQuery.isBlank()) history else historySearchResults
-    val visibleHistory = if (historyFilter == HistoryFilter.PINNED) {
+    val hasPinnedConversations = history.any { it.pinned }
+    val effectiveFilter = if (hasPinnedConversations) historyFilter else HistoryFilter.ALL
+    val visibleHistory = if (effectiveFilter == HistoryFilter.PINNED) {
         sourceHistory.filter { it.pinned }
     } else {
         sourceHistory
@@ -2807,6 +3260,13 @@ private fun DrawerContent(
         animationSpec = tween(durationMillis = 180),
         label = "drawerScrim",
     )
+
+    LaunchedEffect(searchExpanded) {
+        if (searchExpanded) {
+            delay(60)
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
 
     ModalDrawerSheet(
         modifier = Modifier.width(310.dp),
@@ -2842,6 +3302,32 @@ private fun DrawerContent(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
+                    IconButton(
+                        onClick = {
+                            val next = !searchExpanded
+                            searchExpanded = next
+                            if (!next && historySearchQuery.isNotEmpty()) {
+                                onHistorySearchQueryChange("")
+                            }
+                        },
+                        modifier = Modifier.testTag("history_search_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = stringResource(
+                                if (searchExpanded) {
+                                    R.string.history_search_close
+                                } else {
+                                    R.string.history_search_open
+                                },
+                            ),
+                            tint = if (searchExpanded) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -2851,61 +3337,88 @@ private fun DrawerContent(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = historySearchQuery,
-                    onValueChange = onHistorySearchQueryChange,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("history_search_field"),
-                    placeholder = { Text(stringResource(R.string.history_search)) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Search,
-                            contentDescription = null,
-                        )
-                    },
-                    trailingIcon = if (historySearchQuery.isNotEmpty()) {
-                        {
-                            IconButton(
-                                onClick = { onHistorySearchQueryChange("") },
-                                modifier = Modifier.testTag("history_search_clear"),
-                            ) {
+                AnimatedVisibility(visible = searchExpanded) {
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = historySearchQuery,
+                            onValueChange = onHistorySearchQueryChange,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocusRequester)
+                                .testTag("history_search_field"),
+                            placeholder = { Text(stringResource(R.string.history_search)) },
+                            leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.clear_search),
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
                                 )
-                            }
-                        }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = historyFilter == HistoryFilter.ALL,
-                        onClick = { historyFilter = HistoryFilter.ALL },
-                        label = { Text(stringResource(R.string.history_filter_all)) },
-                        modifier = Modifier.testTag("history_filter_all"),
-                    )
-                    FilterChip(
-                        selected = historyFilter == HistoryFilter.PINNED,
-                        onClick = { historyFilter = HistoryFilter.PINNED },
-                        label = { Text(stringResource(R.string.history_filter_pinned)) },
-                        modifier = Modifier.testTag("history_filter_pinned"),
-                    )
+                            },
+                            trailingIcon = if (historySearchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(
+                                        onClick = { onHistorySearchQueryChange("") },
+                                        modifier = Modifier.testTag("history_search_clear"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = stringResource(R.string.clear_search),
+                                        )
+                                    }
+                                }
+                            } else {
+                                {
+                                    IconButton(
+                                        onClick = { searchExpanded = false },
+                                        modifier = Modifier.testTag("history_search_collapse"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = stringResource(
+                                                R.string.history_search_close,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
-                Spacer(Modifier.height(12.dp))
+
+                if (!searchExpanded) {
+                    Spacer(Modifier.height(8.dp))
+                }
+                if (hasPinnedConversations) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = effectiveFilter == HistoryFilter.ALL,
+                            onClick = { historyFilter = HistoryFilter.ALL },
+                            label = { Text(stringResource(R.string.history_filter_all)) },
+                            modifier = Modifier.testTag("history_filter_all"),
+                        )
+                        FilterChip(
+                            selected = effectiveFilter == HistoryFilter.PINNED,
+                            onClick = { historyFilter = HistoryFilter.PINNED },
+                            label = { Text(stringResource(R.string.history_filter_pinned)) },
+                            modifier = Modifier.testTag("history_filter_pinned"),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
 
                 Text(
                     text = stringResource(
-                        if (historySearchQuery.isNotBlank()) R.string.history_results else R.string.recent,
+                        if (historySearchQuery.isNotBlank()) {
+                            R.string.history_results
+                        } else {
+                            R.string.recent
+                        },
                     ),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2922,8 +3435,8 @@ private fun DrawerContent(
                     if (visibleHistory.isEmpty()) {
                         val emptyText = when {
                             history.isEmpty() && historySearchQuery.isBlank() -> R.string.history_empty
-                            historyFilter == HistoryFilter.PINNED && historySearchQuery.isBlank() ->
-                                R.string.history_no_pinned
+                            effectiveFilter == HistoryFilter.PINNED &&
+                                historySearchQuery.isBlank() -> R.string.history_no_pinned
                             else -> R.string.history_no_results
                         }
                         Text(
@@ -2948,7 +3461,7 @@ private fun DrawerContent(
                             DropdownMenu(
                                 expanded = menuForId == item.id,
                                 onDismissRequest = { menuForId = null },
-                                modifier = Modifier.width(220.dp),
+                                modifier = Modifier.width(240.dp),
                                 containerColor = MaterialTheme.colorScheme.surface,
                             ) {
                                 DropdownMenuItem(
@@ -2988,6 +3501,32 @@ private fun DrawerContent(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.export_markdown)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Description,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuForId = null
+                                        onExport(item.id, ConversationExportFormat.MARKDOWN)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.export_json)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Save,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuForId = null
+                                        onExport(item.id, ConversationExportFormat.JSON)
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(stringResource(R.string.delete)) },
                                     leadingIcon = {
                                         Icon(
@@ -3010,10 +3549,19 @@ private fun DrawerContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SettingsRow(
-                        onClick = onSettings,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        DrawerNavRow(
+                            text = stringResource(R.string.workspace),
+                            icon = Icons.Outlined.Folder,
+                            onClick = onOpenWorkspace,
+                            modifier = Modifier.testTag("drawer_workspace"),
+                        )
+                        DrawerNavRow(
+                            text = stringResource(R.string.settings),
+                            icon = Icons.Outlined.Settings,
+                            onClick = onSettings,
+                        )
+                    }
                     Spacer(Modifier.width(60.dp))
                 }
             }
@@ -3477,28 +4025,30 @@ private fun ConversationKind.descriptionRes(): Int = when (this) {
 }
 
 @Composable
-private fun SettingsRow(
+private fun DrawerNavRow(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Outlined.Settings,
+            imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            text = stringResource(R.string.settings),
+            text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )

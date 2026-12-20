@@ -320,6 +320,58 @@ class ConversationRepositoryTest {
     }
 
     @Test
+    fun editsLastUserMessageDeletesMessageAndPersistsUsage() = runBlocking {
+        val conversationId = repository.createConversation(
+            title = "Usage",
+            providerId = "mock",
+            accountId = null,
+            modelId = "mock-fast",
+        )
+        repository.appendMessage(
+            conversationId = conversationId,
+            messageId = "user-1",
+            role = StoredMessageRole.USER,
+            text = "Original",
+            status = StoredMessageStatus.COMPLETE,
+        )
+        repository.appendMessage(
+            conversationId = conversationId,
+            messageId = "assistant-1",
+            role = StoredMessageRole.ASSISTANT,
+            text = "Old answer",
+            status = StoredMessageStatus.STREAMING,
+        )
+        repository.updateUserMessage(conversationId, "user-1", "Edited")
+        repository.completeMessageWithAttachments(
+            conversationId = conversationId,
+            messageId = "assistant-1",
+            attachments = emptyList(),
+            text = "New answer",
+            status = StoredMessageStatus.COMPLETE,
+            usage = StoredMessageUsage(
+                inputTokens = 120,
+                outputTokens = 45,
+                elapsedMs = 2300,
+                costUsd = 0.0012,
+            ),
+        )
+
+        val stored = repository.messages(conversationId)
+        assertEquals(2, stored.size)
+        assertEquals("Edited", stored[0].text)
+        assertEquals("New answer", stored[1].text)
+        assertEquals(120, stored[1].usage.inputTokens)
+        assertEquals(45, stored[1].usage.outputTokens)
+        assertEquals(2300L, stored[1].usage.elapsedMs)
+        assertEquals(0.0012, stored[1].usage.costUsd!!, 1e-9)
+
+        repository.deleteMessage(conversationId, "assistant-1")
+        assertEquals(listOf("user-1"), repository.messages(conversationId).map { it.id })
+        repository.deleteMessage(conversationId, "user-1")
+        assertTrue(repository.messages(conversationId).isEmpty())
+    }
+
+    @Test
     fun marksStreamingMessagesStoppedAndClearsEverything() = runBlocking {
         val conversationId = repository.createConversation(
             title = "Streaming",

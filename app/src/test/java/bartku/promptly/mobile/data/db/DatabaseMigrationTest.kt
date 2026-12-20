@@ -96,6 +96,30 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun migratesVersionTenToVersionElevenAddingUsageAndPricing() {
+        val databaseName = "promptly-migration-10-11.db"
+        helper.createDatabase(databaseName, 10).close()
+
+        helper.runMigrationsAndValidate(
+            databaseName,
+            11,
+            true,
+            PromptlyDatabase.MIGRATION_10_11,
+        ).use { database ->
+            database.query(
+                "SELECT inputTokens, outputTokens, elapsedMs, costUsd FROM messages LIMIT 1",
+            ).use { cursor ->
+                assertTrue(!cursor.moveToFirst())
+            }
+            database.query(
+                "SELECT inputCostPerMillionUsd, outputCostPerMillionUsd FROM models LIMIT 1",
+            ).use { cursor ->
+                assertTrue(!cursor.moveToFirst())
+            }
+        }
+    }
+
+    @Test
     fun migratesVersionNineToVersionTenAddingPinnedConversation() {
         val databaseName = "promptly-migration-9-10.db"
         helper.createDatabase(databaseName, 9).apply {

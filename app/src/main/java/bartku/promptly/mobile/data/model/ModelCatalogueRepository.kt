@@ -111,6 +111,8 @@ class ModelCatalogueRepository(
             }
         },
         defaultEffort = defaultEffort?.name,
+        inputCostPerMillionUsd = inputCostPerMillionUsd,
+        outputCostPerMillionUsd = outputCostPerMillionUsd,
         fetchedAt = fetchedAt,
     )
 
@@ -159,6 +161,8 @@ class ModelCatalogueRepository(
         defaultEffort = defaultEffort?.let { raw ->
             runCatching { EffortLevel.valueOf(raw) }.getOrNull()
         },
+        inputCostPerMillionUsd = inputCostPerMillionUsd,
+        outputCostPerMillionUsd = outputCostPerMillionUsd,
     )
 
     private fun ImageModelInfo.toImageEntity(fetchedAt: Long): ImageModelEntity =

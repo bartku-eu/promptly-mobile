@@ -28,8 +28,10 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +55,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -72,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.feature.chat.LocalConversationImages
+import bartku.promptly.mobile.feature.chat.ShareUtils
 import bartku.promptly.mobile.feature.chat.pdf.PdfDocumentRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -90,6 +94,7 @@ fun MarkdownMessage(
     isUser: Boolean,
     isStreaming: Boolean,
     modifier: Modifier = Modifier,
+    onEditFile: ((String, String) -> Unit)? = null,
 ) {
     val displayText = rememberStreamingSample(text, isStreaming)
     val blocks = remember(displayText) { MarkdownParser.parse(displayText) }
@@ -97,6 +102,23 @@ fun MarkdownMessage(
         blocks = blocks,
         color = color,
         isUser = isUser,
+        modifier = modifier,
+        onEditFile = onEditFile,
+    )
+}
+
+/** Renders Markdown for previews (editor, workspace) without chat callbacks. */
+@Composable
+fun MarkdownPreview(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onBackground,
+) {
+    val blocks = remember(text) { MarkdownParser.parse(text) }
+    MarkdownBlocks(
+        blocks = blocks,
+        color = color,
+        isUser = false,
         modifier = modifier,
     )
 }
@@ -125,13 +147,19 @@ private fun MarkdownBlocks(
     isUser: Boolean,
     modifier: Modifier = Modifier,
     spacing: Dp = 8.dp,
+    onEditFile: ((String, String) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         blocks.forEach { block ->
-            MarkdownBlockView(block = block, color = color, isUser = isUser)
+            MarkdownBlockView(
+                block = block,
+                color = color,
+                isUser = isUser,
+                onEditFile = onEditFile,
+            )
         }
     }
 }
@@ -141,6 +169,7 @@ private fun MarkdownBlockView(
     block: MarkdownBlock,
     color: Color,
     isUser: Boolean,
+    onEditFile: ((String, String) -> Unit)? = null,
 ) {
     when (block) {
         is MarkdownBlock.Paragraph -> MarkdownText(
@@ -159,7 +188,7 @@ private fun MarkdownBlockView(
 
         is MarkdownBlock.CodeBlock -> {
             if (block.code.isNotBlank() || block.closed) {
-                CodeBlockView(block)
+                CodeBlockView(block, onEditFile)
             }
         }
 
@@ -404,7 +433,10 @@ private fun TableRow(
 }
 
 @Composable
-private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
+private fun CodeBlockView(
+    block: MarkdownBlock.CodeBlock,
+    onEditFile: ((String, String) -> Unit)? = null,
+) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -578,6 +610,30 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                     null -> Unit
                 }
                 if (block.closed) {
+                    val isEditableText = isFile && !isPdfFile && (
+                        fileType.mimeType.startsWith("text/") ||
+                            fileType.extension in setOf("md", "txt", "kt", "java", "json", "yaml", "yml", "html", "css", "js", "ts", "py", "xml", "sql", "sh")
+                        )
+                    if (isEditableText && onEditFile != null) {
+                        IconButton(
+                            onClick = {
+                                onEditFile(
+                                    fileName ?: CodeFileTypes.suggestedFileName(block.language),
+                                    block.code,
+                                )
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .testTag("file_card_edit"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = stringResource(R.string.file_card_edit_markdown),
+                                modifier = Modifier.size(18.dp),
+                                tint = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
                     if (isFile && !isPdfFile) {
                         IconButton(
                             onClick = { expanded = !expanded },
@@ -663,6 +719,59 @@ private fun CodeBlockView(block: MarkdownBlock.CodeBlock) {
                                     else -> R.string.code_block_download
                                 },
                             ),
+                            modifier = Modifier.size(18.dp),
+                            tint = colors.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (isFile) {
+                                scope.launch {
+                                    val bytes = if (isPdfFile) {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                PdfDocumentRenderer.render(
+                                                    context = context,
+                                                    markdown = block.code,
+                                                    images = conversationImages,
+                                                )
+                                            }.getOrNull()
+                                        }
+                                    } else {
+                                        block.code.toByteArray(Charsets.UTF_8)
+                                    }
+                                    if (bytes != null) {
+                                        ShareUtils.shareBytes(
+                                            context = context,
+                                            fileName = fileName
+                                                ?: if (isPdfFile) {
+                                                    CodeFileTypes.suggestedFileName("pdf")
+                                                } else {
+                                                    CodeFileTypes.suggestedFileName(block.language)
+                                                },
+                                            mimeType = if (isPdfFile) {
+                                                "application/pdf"
+                                            } else {
+                                                fileType.mimeType
+                                            },
+                                            bytes = bytes,
+                                        )
+                                    }
+                                }
+                            } else {
+                                ShareUtils.shareBytes(
+                                    context = context,
+                                    fileName = CodeFileTypes.suggestedFileName(block.language),
+                                    mimeType = fileType.mimeType,
+                                    bytes = block.code.toByteArray(Charsets.UTF_8),
+                                )
+                            }
+                        },
+                        modifier = if (isFile) Modifier.size(36.dp) else Modifier,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = stringResource(R.string.file_card_share),
                             modifier = Modifier.size(18.dp),
                             tint = colors.onSurfaceVariant,
                         )

@@ -72,10 +72,17 @@ Implemented and checkpointed:
 - Stage 74 — Model sheet provider filter chips with header toggle
 - Stage 75 — Centered overlay web-search notice without layout shift
 - Stage 76 — Conversation search, pinned conversations and history filters
+- Stage 77 — Persistent composer drafts and last-conversation restore
+- Stage 78 — Regenerate last response and edit last user message
+- Stage 79 — Share sheet (images, PDF, files, Markdown) and conversation export
+- Stage 80 — Response tokens, duration and estimated cost
+- Stage 81 — Optional session-only reasoning preview
+- Stage 82 — Markdown editor with preview from file cards and workspace
+- Stage 83 — On-device file workspace with search and sharing
 
-Phase: **RC**. Candidate Build `261220002` (`versionCode` 166) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220002/`
-and `rc-261220002` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261220015` (`versionCode` 179) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220015/`
+and `rc-261220015` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -529,15 +536,99 @@ Status: **implemented** in Build `261216001`.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
 
+## Stage 83 — On-device file workspace with search and sharing
+
+Status: **implemented** in Build `261220015`.
+
+- Added a private on-device Workspace (files) screen reachable from the sidebar
+  drawer. Documents are stored as plain files under `filesDir/workspace`.
+- Document list shows name, size, modification date and an overflow menu with
+  Open, Rename, Share and Delete; new documents open in the Markdown editor.
+- Search filters documents by filename and content, diacritic-insensitively;
+  the search field expands from a magnifying-glass button in the top bar.
+- Workspace editor has Edit/Preview tabs, explicit Save (plus auto-save on
+  back when dirty), sharing and Markdown preview. Clear-local-data also clears
+  the workspace.
+- Sharing uses the Android share sheet through `FileProvider` (`files-path`
+  for workspace, `cache-path` for generated copies).
+
+## Stage 82 — Markdown editor with preview from file cards and workspace
+
+Status: **implemented** in Build `261220015`.
+
+- Added a reusable Markdown editor pane with Edit and Preview tabs using the
+  existing Markdown renderer for preview.
+- Markdown/text file cards in chat expose an Edit action opening the editor
+  with filename editing, sharing and **Save to workspace**.
+- The same editor is used for workspace documents.
+
+## Stage 81 — Optional session-only reasoning preview
+
+Status: **implemented** in Build `261220015`.
+
+- Added Settings → Chat → **Show reasoning preview** (default off).
+- When enabled, provider reasoning deltas (`ReasoningDelta`) appear in an
+  expandable Reasoning panel while/after generating. Reasoning is kept only in
+  memory for the current session, is not persisted to the database and is gone
+  after reloading the conversation. With the setting off, reasoning deltas are
+  ignored.
+
+## Stage 80 — Response tokens, duration and estimated cost
+
+Status: **implemented** in Build `261220015`.
+
+- `ChatStreamEvent.Usage` is now consumed; input/output tokens, response
+  duration and cost are shown under completed assistant messages.
+- Missing data is shown explicitly as **Unavailable** / **niedostępne**
+  (tokens, time and cost independently).
+- Cost uses provider-reported cost when present (OpenRouter) or estimated from
+  per-million input/output pricing (OpenRouter/OpenCode catalogue); providers
+  without pricing show unavailable.
+- Usage is persisted per message (database schema 11; `10→11` migration also
+  adds model pricing columns) and restored with the conversation.
+
+## Stage 79 — Share sheet and conversation export
+
+Status: **implemented** in Build `261220015`.
+
+- Added `ShareUtils` + non-exported `FileProvider` with cache/files paths.
+- Share actions available for generated images (gallery + full-screen viewer),
+  Markdown/PDF/code file cards and workspace documents. PDF file cards render
+  the PDF locally before sharing.
+- Added conversation menu export as Markdown and JSON through the Storage
+  Access Framework; exporter tested for both formats.
+
+## Stage 78 — Regenerate last response and edit last user message
+
+Status: **implemented** in Build `261220015`.
+
+- Last completed assistant message exposes **Regenerate**; it replaces that
+  response without branching.
+- Last user message exposes **Edit**; the dialog edits the text (attachments
+  preserved), replaces the last turn and regenerates the assistant response.
+- Both actions only affect the final turn and work through the same streaming
+  path, persistence, usage metrics and error handling as a normal send.
+
+## Stage 77 — Persistent composer drafts and last-conversation restore
+
+Status: **implemented** in Build `261220015`.
+
+- Chat and graphics composer drafts are stored per conversation (and for a
+  new unsent chat) in DataStore; attachments are intentionally not stored.
+- Drafts are cleared on send, restored when selecting a conversation and on
+  app launch; the last opened conversation is restored automatically unless
+  an explicit conversation/shortcut is opened.
+- Switching/new-chat flows save the current draft before loading the target.
+
 ## Stage 76 — Conversation search, pinned conversations and history filters
 
 Status: **implemented** in Build `261220002`.
 
-- Added a conversation search field in the sidebar drawer; searches both
-  conversation titles and message contents, with Polish diacritic-insensitive
-  normalization.
-- Added `Wszystkie` / `Przypięte` filter chips and a clear empty-state message
-  when no conversations match or none are pinned.
+- Added a conversation search field in the sidebar drawer, expanded from a
+  magnifying-glass button in the drawer header; searches both conversation
+  titles and message contents, with Polish diacritic-insensitive normalization.
+- Added `Wszystkie` / `Przypięte` filter chips (hidden when no conversation is
+  pinned) and a clear empty-state message when no conversations match.
 - Added `Przypnij rozmowę` / `Odepnij rozmowę` action to each conversation
   menu, persisted in the new `conversations.pinned` column; pinned conversations
   sort to the top and show a pin indicator.

@@ -35,6 +35,67 @@
     <string name="unpin_conversation">Unpin conversation</string>
     <string name="pinned_conversation">Pinned conversation</string>
 
+    <string name="history_search_open">Search conversations</string>
+    <string name="history_search_close">Close search</string>
+    <string name="export_markdown">Export as Markdown</string>
+    <string name="export_json">Export as JSON</string>
+    <string name="export_done">Conversation exported.</string>
+    <string name="export_failed">Could not export the conversation.</string>
+    <string name="conversation_exported_snackbar">Exported %1$s</string>
+
+    <string name="workspace">Workspace</string>
+    <string name="workspace_title">Workspace</string>
+    <string name="workspace_search">Search documents</string>
+    <string name="workspace_empty">No documents yet.</string>
+    <string name="workspace_no_results">No documents match your search.</string>
+    <string name="workspace_new">New document</string>
+    <string name="workspace_new_name">Document name</string>
+    <string name="workspace_rename">Rename document</string>
+    <string name="workspace_delete">Delete document?</string>
+    <string name="workspace_delete_body">This removes the document from the workspace on this device.</string>
+    <string name="workspace_saved">Saved to workspace.</string>
+    <string name="workspace_save_failed">Could not save to workspace.</string>
+    <string name="workspace_open">Open</string>
+    <string name="workspace_share">Share</string>
+    <string name="workspace_save">Save</string>
+    <string name="workspace_untitled">Untitled.md</string>
+    <string name="workspace_share_failed">Could not share the file.</string>
+    <string name="workspace_size_updated">%1$s · %2$s</string>
+    <string name="save_to_workspace">Save to workspace</string>
+    <string name="editor_title">Editor</string>
+    <string name="editor_edit">Edit</string>
+    <string name="editor_preview">Preview</string>
+    <string name="editor_preview_empty">Nothing to preview yet.</string>
+    <string name="editor_unsaved">Unsaved changes</string>
+    <string name="editor_share">Share Markdown</string>
+    <string name="editor_save_success">Saved.</string>
+    <string name="editor_save_failed">Could not save the file.</string>
+    <string name="share_sheet_title">Share</string>
+    <string name="share">Share</string>
+    <string name="file_card_edit_markdown">Edit in Markdown editor</string>
+    <string name="file_card_share">Share file</string>
+    <string name="file_card_saved_workspace">Saved to workspace.</string>
+    <string name="file_card_share_failed">Could not share the file.</string>
+
+    <string name="message_regenerate">Regenerate</string>
+    <string name="message_edit">Edit</string>
+    <string name="edit_message_title">Edit last message</string>
+    <string name="edit_message_hint">Message text</string>
+    <string name="edit_message_save">Save and regenerate</string>
+    <string name="message_reasoning">Reasoning</string>
+    <string name="message_reasoning_hide">Hide reasoning</string>
+    <string name="message_reasoning_show">Show reasoning</string>
+    <string name="message_thinking">Thinking…</string>
+    <string name="message_metrics_tokens">Tokens: %1$s</string>
+    <string name="message_metrics_time">Time: %1$s</string>
+    <string name="message_metrics_cost">Cost: %1$s</string>
+    <string name="message_metrics_tokens_value">%1$s → %2$s</string>
+    <string name="message_metrics_unavailable">Unavailable</string>
+    <string name="message_metrics_cost_value">~$%1$s</string>
+    <string name="message_metrics_seconds">%1$s s</string>
+
+    <string name="show_reasoning">Show reasoning preview</string>
+    <string name="show_reasoning_body">Show provider reasoning while a response is generated. Preview is session-only and is never saved to the database. Default: off.</string>
     <string name="welcome_title">How can I help?</string>
     <string name="welcome_subtitle">Ask, plan, or create something together.</string>
 

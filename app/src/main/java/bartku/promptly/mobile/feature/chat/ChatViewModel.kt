@@ -36,6 +36,8 @@ import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.core.domain.ToolDefinition
 import bartku.promptly.mobile.core.domain.WebSource
 import bartku.promptly.mobile.data.account.AccountRepository
+import bartku.promptly.mobile.data.conversation.ConversationExportFormat
+import bartku.promptly.mobile.data.conversation.ConversationExporter
 import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.ConversationRepository
 import bartku.promptly.mobile.data.conversation.ConversationSummary
@@ -43,9 +45,11 @@ import bartku.promptly.mobile.data.conversation.StoredAttachmentInput
 import bartku.promptly.mobile.data.conversation.StoredMessage
 import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
+import bartku.promptly.mobile.data.conversation.StoredMessageUsage
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.data.settings.ComposerMode
+import bartku.promptly.mobile.data.settings.DraftRepository
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
@@ -171,6 +175,7 @@ class ChatViewModel @JvmOverloads constructor(
     imageAdaptersOverride: List<ImageGenerationAdapter>? = null,
     accountsOverride: List<Account>? = null,
     discoveredImageModelsOverride: Map<String, List<ImageModelInfo>>? = null,
+    draftRepositoryOverride: DraftRepository? = null,
 ) : AndroidViewModel(application) {
     private val app = application
     private val container = (application as PromptlyApplication).container
@@ -180,6 +185,8 @@ class ChatViewModel @JvmOverloads constructor(
     private val modelCatalogue: ModelCatalogueRepository = container.modelCatalogueRepository
     private val chatService: ChatService = chatServiceOverride ?: container.chatService
     private val conversationRepository: ConversationRepository = container.conversationRepository
+    private val draftRepository = draftRepositoryOverride ?: container.draftRepository
+    private val workspaceRepository = container.workspaceRepository
     private val attachmentProcessor = container.attachmentProcessor
     private val registry: ProviderRegistry = container.providerRegistry
     private val imageAdapters: List<ImageGenerationAdapter> = imageAdaptersOverride
@@ -187,6 +194,12 @@ class ChatViewModel @JvmOverloads constructor(
     private val failureFormatter = ProviderFailureFormatter(application)
 
     private var historySearchJob: Job? = null
+    private var draftOwnerConversationId: String? = null
+    private var historyLoaded = false
+    private var lastConversationLoaded = false
+    private var initialRestoreHandled = false
+    private var pendingRestoreConversationId: String? = null
+    private val chatStartedAt = mutableMapOf<String, Long>()
     private val _state = MutableStateFlow(ChatUiState())
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
@@ -213,6 +226,7 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             settingsRepository.settings.collect { settings ->
                 settingsValue = settings
+                _state.update { it.copy(showReasoning = settings.showReasoning) }
                 if (effortOverride == null) {
                     _state.update { it.copy(effort = settings.defaultEffort) }
                 }
@@ -260,10 +274,17 @@ class ChatViewModel @JvmOverloads constructor(
                 _state.update { state ->
                     state.copy(history = history.map { it.withConversationKind() })
                 }
+                historyLoaded = true
+                tryRestoreLastConversation()
                 if (_state.value.historySearchQuery.isNotBlank()) {
                     scheduleHistorySearch(_state.value.historySearchQuery, immediate = true)
                 }
             }
+        }
+        viewModelScope.launch {
+            pendingRestoreConversationId = draftRepository.lastConversationId()
+            lastConversationLoaded = true
+            tryRestoreLastConversation()
         }
         viewModelScope.launch {
             conversationRepository.clearEvents.collect {
@@ -277,6 +298,58 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun onDraftChange(value: String) {
         _state.update { it.copy(draft = value) }
+        val owner = draftOwnerConversationId
+        viewModelScope.launch {
+            runCatching { draftRepository.saveChatDraft(owner, value) }
+        }
+    }
+
+    private fun tryRestoreLastConversation() {
+        if (!historyLoaded || !lastConversationLoaded || initialRestoreHandled) return
+        initialRestoreHandled = true
+        val restoreId = pendingRestoreConversationId
+        pendingRestoreConversationId = null
+        if (
+            restoreId != null &&
+            _state.value.selectedConversationId == null &&
+            _state.value.history.any { it.id == restoreId }
+        ) {
+            selectConversation(restoreId, restoringOnLaunch = true)
+        } else {
+            loadDraftsForOwner(null)
+        }
+    }
+
+    private fun loadDraftsForOwner(conversationId: String?) {
+        viewModelScope.launch {
+            val chatDraft = runCatching { draftRepository.chatDraft(conversationId) }
+                .getOrDefault("")
+            val imageDraft = runCatching { draftRepository.imageDraft(conversationId) }
+                .getOrDefault("")
+            if (draftOwnerConversationId == conversationId) {
+                _state.update { state ->
+                    state.copy(draft = chatDraft, imageDraft = imageDraft)
+                }
+                refreshImageIntentPreview()
+            }
+        }
+    }
+
+    private fun saveCurrentDraftsForOwner() {
+        val owner = draftOwnerConversationId
+        val state = _state.value
+        viewModelScope.launch {
+            runCatching {
+                draftRepository.saveChatDraft(owner, state.draft)
+                draftRepository.saveImageDraft(owner, state.imageDraft)
+            }
+        }
+    }
+
+    private fun updateLastConversationId(conversationId: String?) {
+        viewModelScope.launch {
+            runCatching { draftRepository.setLastConversationId(conversationId) }
+        }
     }
 
     fun onAttachmentsPicked(uris: List<Uri>) {
@@ -398,22 +471,20 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-        val conversationImages = ConversationImageReferences.collect(
-            current.messages + UiMessage(
-                id = userMessageId,
-                role = ChatRole.USER,
-                text = text,
-                attachments = pending,
-            ),
-        )
-        val fileInstruction = FileReturnInstruction.forRequest(
-            text = text,
-            attachments = pending,
-            conversationImages = conversationImages,
-        )
+        val previousDraftOwner = draftOwnerConversationId
 
         activeConversationId = conversationId
         activeAssistantId = assistantId
+        draftOwnerConversationId = conversationId
+        updateLastConversationId(conversationId)
+        viewModelScope.launch {
+            runCatching {
+                draftRepository.saveChatDraft(previousDraftOwner, "")
+                if (previousDraftOwner != conversationId) {
+                    draftRepository.saveChatDraft(conversationId, "")
+                }
+            }
+        }
 
         _state.update {
             it.copy(
@@ -436,38 +507,80 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
+        launchChatResponse(
+            conversationId = conversationId,
+            assistantId = assistantId,
+            priorUiMessages = priorUiMessages,
+            userText = text,
+            userAttachments = pending,
+            selection = selection,
+            model = model,
+            effort = current.effort,
+            prepareDatabase = {
+                conversationRepository.ensureConversation(
+                    id = conversationId,
+                    title = title,
+                    providerId = providerId,
+                    accountId = accountId,
+                    modelId = model.modelId,
+                )
+                conversationRepository.updateConversationModel(
+                    conversationId = conversationId,
+                    providerId = providerId,
+                    accountId = accountId,
+                    modelId = model.modelId,
+                )
+                conversationRepository.markChatTurn(conversationId)
+                conversationRepository.appendMessage(
+                    conversationId = conversationId,
+                    messageId = userMessageId,
+                    role = StoredMessageRole.USER,
+                    text = text,
+                    status = StoredMessageStatus.COMPLETE,
+                    attachments = pending.map { it.toStoredInput() },
+                )
+                conversationRepository.appendMessage(
+                    conversationId = conversationId,
+                    messageId = assistantId,
+                    role = StoredMessageRole.ASSISTANT,
+                    text = "",
+                    status = StoredMessageStatus.STREAMING,
+                )
+            },
+        )
+    }
+
+    private fun launchChatResponse(
+        conversationId: String,
+        assistantId: String,
+        priorUiMessages: List<UiMessage>,
+        userText: String,
+        userAttachments: List<UiAttachment>,
+        selection: ModelSelection,
+        model: ModelInfo,
+        effort: EffortLevel,
+        prepareDatabase: suspend () -> Unit,
+    ) {
+        val userUi = UiMessage(
+            id = "pending-user-${System.nanoTime()}",
+            role = ChatRole.USER,
+            text = userText,
+            attachments = userAttachments,
+        )
+        val conversationImages = ConversationImageReferences.collect(
+            priorUiMessages + userUi,
+        )
+        val fileInstruction = FileReturnInstruction.forRequest(
+            text = userText,
+            attachments = userAttachments,
+            conversationImages = conversationImages,
+        )
+        val startedAt = System.currentTimeMillis()
+        chatStartedAt[conversationId] = startedAt
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 try {
-                    conversationRepository.ensureConversation(
-                        id = conversationId,
-                        title = title,
-                        providerId = providerId,
-                        accountId = accountId,
-                        modelId = model.modelId,
-                    )
-                    conversationRepository.updateConversationModel(
-                        conversationId = conversationId,
-                        providerId = providerId,
-                        accountId = accountId,
-                        modelId = model.modelId,
-                    )
-                    conversationRepository.markChatTurn(conversationId)
-                    conversationRepository.appendMessage(
-                        conversationId = conversationId,
-                        messageId = userMessageId,
-                        role = StoredMessageRole.USER,
-                        text = text,
-                        status = StoredMessageStatus.COMPLETE,
-                        attachments = pending.map { it.toStoredInput() },
-                    )
-                    conversationRepository.appendMessage(
-                        conversationId = conversationId,
-                        messageId = assistantId,
-                        role = StoredMessageRole.ASSISTANT,
-                        text = "",
-                        status = StoredMessageStatus.STREAMING,
-                    )
+                    prepareDatabase()
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: Exception) {
@@ -476,6 +589,7 @@ class ChatViewModel @JvmOverloads constructor(
                         assistantId = assistantId,
                         text = "",
                         failureText = app.getString(R.string.error_unknown),
+                        usage = MessageUsage(elapsedMs = System.currentTimeMillis() - startedAt),
                     )
                     return@launch
                 }
@@ -495,10 +609,10 @@ class ChatViewModel @JvmOverloads constructor(
                         },
                     ) + priorMessages + ChatMessage(
                         role = DomainChatRole.USER,
-                        parts = partsFor(text, pending),
+                        parts = partsFor(userText, userAttachments),
                     ),
-                    effort = current.effort,
-                    referenceImages = referenceImagesFrom(pending),
+                    effort = effort,
+                    referenceImages = referenceImagesFrom(userAttachments),
                     initialConversationImages = conversationImages,
                 )
             } finally {
@@ -507,6 +621,130 @@ class ChatViewModel @JvmOverloads constructor(
         }
         registerRunning(conversationId, RunningKind.CHAT, job)
         job.start()
+    }
+
+    fun onRegenerateLastResponse() {
+        val current = _state.value
+        if (current.isGenerating || current.isGeneratingImage) return
+        val messages = current.messages
+        val last = messages.lastOrNull() ?: return
+        if (last.role != ChatRole.ASSISTANT || last.isStreaming) return
+        val userIndex = messages.indexOfLast { it.role == ChatRole.USER }
+        if (userIndex < 0) return
+        val userMessage = messages[userIndex]
+        val conversationId = activeConversationId ?: current.selectedConversationId ?: return
+        val model = activeModel() ?: return
+        val selection = normalizedSelection()
+        val providerId = selection.providerId ?: return
+        val assistantId = UUID.randomUUID().toString()
+        val priorUiMessages = messages.take(userIndex).filter {
+            it.errorText == null && (it.text.isNotBlank() || it.attachments.isNotEmpty())
+        }
+        val oldAssistantId = last.id
+        activeAssistantId = assistantId
+        _state.update {
+            it.copy(
+                messages = messages.take(userIndex + 1) + UiMessage(
+                    id = assistantId,
+                    role = ChatRole.ASSISTANT,
+                    isStreaming = true,
+                ),
+                isGenerating = true,
+                attachmentError = null,
+            )
+        }
+        launchChatResponse(
+            conversationId = conversationId,
+            assistantId = assistantId,
+            priorUiMessages = priorUiMessages,
+            userText = userMessage.text,
+            userAttachments = userMessage.attachments,
+            selection = selection,
+            model = model,
+            effort = current.effort,
+            prepareDatabase = {
+                conversationRepository.updateConversationModel(
+                    conversationId = conversationId,
+                    providerId = providerId,
+                    accountId = selection.accountId,
+                    modelId = model.modelId,
+                )
+                conversationRepository.markChatTurn(conversationId)
+                conversationRepository.deleteMessage(conversationId, oldAssistantId)
+                conversationRepository.appendMessage(
+                    conversationId = conversationId,
+                    messageId = assistantId,
+                    role = StoredMessageRole.ASSISTANT,
+                    text = "",
+                    status = StoredMessageStatus.STREAMING,
+                )
+            },
+        )
+    }
+
+    fun onEditLastUserMessage(messageId: String, newText: String) {
+        val current = _state.value
+        if (current.isGenerating || current.isGeneratingImage) return
+        val messages = current.messages
+        val userIndex = messages.indexOfLast { it.role == ChatRole.USER }
+        if (userIndex < 0 || messages[userIndex].id != messageId) return
+        val userMessage = messages[userIndex]
+        val text = newText.trim()
+        if (text.isEmpty() && userMessage.attachments.isEmpty()) return
+        val conversationId = activeConversationId ?: current.selectedConversationId ?: return
+        val model = activeModel() ?: return
+        val selection = normalizedSelection()
+        val providerId = selection.providerId ?: return
+        val updatedUser = userMessage.copy(text = text)
+        val oldAssistant = messages.drop(userIndex + 1).lastOrNull {
+            it.role == ChatRole.ASSISTANT
+        }
+        val assistantId = UUID.randomUUID().toString()
+        val priorUiMessages = messages.take(userIndex).filter {
+            it.errorText == null && (it.text.isNotBlank() || it.attachments.isNotEmpty())
+        }
+        activeAssistantId = assistantId
+        _state.update {
+            it.copy(
+                messages = messages.take(userIndex) + updatedUser + UiMessage(
+                    id = assistantId,
+                    role = ChatRole.ASSISTANT,
+                    isStreaming = true,
+                ),
+                isGenerating = true,
+                attachmentError = null,
+            )
+        }
+        launchChatResponse(
+            conversationId = conversationId,
+            assistantId = assistantId,
+            priorUiMessages = priorUiMessages,
+            userText = text,
+            userAttachments = userMessage.attachments,
+            selection = selection,
+            model = model,
+            effort = current.effort,
+            prepareDatabase = {
+                conversationRepository.updateConversationModel(
+                    conversationId = conversationId,
+                    providerId = providerId,
+                    accountId = selection.accountId,
+                    modelId = model.modelId,
+                )
+                conversationRepository.markChatTurn(conversationId)
+                conversationRepository.updateUserMessage(conversationId, messageId, text)
+                oldAssistant?.let {
+                    conversationRepository.deleteMessage(conversationId, it.id)
+                }
+                conversationRepository.appendMessage(
+                    conversationId = conversationId,
+                    messageId = assistantId,
+                    role = StoredMessageRole.ASSISTANT,
+                    text = "",
+                    status = StoredMessageStatus.STREAMING,
+                )
+            },
+        )
     }
 
     private suspend fun streamResponse(
@@ -524,6 +762,11 @@ class ChatViewModel @JvmOverloads constructor(
         val conversation = messages.toMutableList()
         val conversationImages = initialConversationImages.toMutableList()
         val sources = mutableListOf<WebSource>()
+        val startedAt = chatStartedAt[conversationId] ?: System.currentTimeMillis()
+        var inputTokens: Int? = null
+        var outputTokens: Int? = null
+        var reportedCostUsd: Double? = null
+        val reasoningBuilder = StringBuilder()
         try {
             while (true) {
                 var roundText = ""
@@ -571,8 +814,35 @@ class ChatViewModel @JvmOverloads constructor(
                                     )
                                 }
                             }
-                            is ChatStreamEvent.ReasoningDelta -> Unit
-                            is ChatStreamEvent.Usage -> Unit
+                            is ChatStreamEvent.ReasoningDelta -> {
+                                if (settingsValue.showReasoning && event.text.isNotEmpty()) {
+                                    reasoningBuilder.append(event.text)
+                                    val reasoningText = reasoningBuilder.toString()
+                                    updateMessageUi(conversationId, assistantId) { message ->
+                                        message.copy(reasoning = reasoningText)
+                                    }
+                                }
+                            }
+                            is ChatStreamEvent.Usage -> {
+                                inputTokens = sumTokenCount(inputTokens, event.inputTokens)
+                                outputTokens = sumTokenCount(outputTokens, event.outputTokens)
+                                event.costUsd?.let { cost ->
+                                    reportedCostUsd = (reportedCostUsd ?: 0.0) + cost
+                                }
+                                val elapsed = (System.currentTimeMillis() - startedAt)
+                                    .coerceAtLeast(0)
+                                val partialCost = reportedCostUsd
+                                    ?: model.estimateCostUsd(inputTokens, outputTokens)
+                                val usage = MessageUsage(
+                                    inputTokens = inputTokens,
+                                    outputTokens = outputTokens,
+                                    elapsedMs = elapsed,
+                                    costUsd = partialCost,
+                                )
+                                updateMessageUi(conversationId, assistantId) { message ->
+                                    message.copy(usage = usage)
+                                }
+                            }
                             is ChatStreamEvent.Sources -> sources += event.sources
                             is ChatStreamEvent.ToolCall -> toolCalls += event
                             ChatStreamEvent.Completed -> completed = true
@@ -600,6 +870,13 @@ class ChatViewModel @JvmOverloads constructor(
                         failureText = failureFormatter.text(providerFailure),
                         retryable = providerFailure.isTransient(),
                         attachments = attachments,
+                        usage = buildMessageUsage(
+                            model = model,
+                            startedAt = startedAt,
+                            inputTokens = inputTokens,
+                            outputTokens = outputTokens,
+                            reportedCostUsd = reportedCostUsd,
+                        ),
                     )
                     return
                 }
@@ -613,6 +890,13 @@ class ChatViewModel @JvmOverloads constructor(
                         assistantId = assistantId,
                         text = appendSources(accumulated, sources),
                         attachments = attachments,
+                        usage = buildMessageUsage(
+                            model = model,
+                            startedAt = startedAt,
+                            inputTokens = inputTokens,
+                            outputTokens = outputTokens,
+                            reportedCostUsd = reportedCostUsd,
+                        ),
                     )
                     return
                 }
@@ -674,6 +958,25 @@ class ChatViewModel @JvmOverloads constructor(
         base.endsWith("\n") -> base + addition
         else -> "$base\n\n$addition"
     }
+
+    private fun sumTokenCount(current: Int?, addition: Int?): Int? = when {
+        addition == null -> current
+        current == null -> addition
+        else -> current + addition
+    }
+
+    private fun buildMessageUsage(
+        model: ModelInfo,
+        startedAt: Long,
+        inputTokens: Int?,
+        outputTokens: Int?,
+        reportedCostUsd: Double?,
+    ): MessageUsage = MessageUsage(
+        inputTokens = inputTokens,
+        outputTokens = outputTokens,
+        elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0),
+        costUsd = reportedCostUsd ?: model.estimateCostUsd(inputTokens, outputTokens),
+    )
 
     private fun referenceImagesFrom(attachments: List<UiAttachment>): List<ContentPart.Image> =
         attachments.filter { it.kind == AttachmentKind.IMAGE }.mapNotNull { attachment ->
@@ -1149,6 +1452,8 @@ class ChatViewModel @JvmOverloads constructor(
                             isStopped = false,
                             errorText = null,
                             canRetry = false,
+                            reasoning = "",
+                            usage = null,
                         )
                     } else {
                         message
@@ -1159,6 +1464,7 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
+        chatStartedAt[conversationId] = System.currentTimeMillis()
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 runCatching {
@@ -1213,6 +1519,9 @@ class ChatViewModel @JvmOverloads constructor(
         pendingImageConfirmations.removeAll { it.conversationId == conversationId }
         removedConfirmations.forEach { it.deferred.complete(false) }
         publishPendingImageConfirmation()
+        val elapsed = (System.currentTimeMillis() - (chatStartedAt[conversationId] ?: System.currentTimeMillis()))
+            .coerceAtLeast(0)
+        val stoppedUsage = (streaming.usage ?: MessageUsage()).copy(elapsedMs = elapsed)
         runningJobs[conversationId]?.job?.cancel()
         unregisterRunning(conversationId)
         activeAssistantId = null
@@ -1221,7 +1530,11 @@ class ChatViewModel @JvmOverloads constructor(
             state.copy(
                 messages = state.messages.map { message ->
                     if (message.isStreaming) {
-                        message.copy(isStreaming = false, isStopped = true)
+                        message.copy(
+                            isStreaming = false,
+                            isStopped = true,
+                            usage = stoppedUsage,
+                        )
                     } else {
                         message
                     }
@@ -1237,6 +1550,7 @@ class ChatViewModel @JvmOverloads constructor(
                     text = streaming.text,
                     status = StoredMessageStatus.STOPPED,
                     errorText = null,
+                    usage = stoppedUsage.toStoredUsage(),
                 )
             }
         }
@@ -1251,12 +1565,17 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     private fun startNewConversation(mode: ComposerMode) {
+        saveCurrentDraftsForOwner()
         imageIntentJob?.cancel()
         imageIntentJob = null
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
+        draftOwnerConversationId = null
+        initialRestoreHandled = true
+        pendingRestoreConversationId = null
+        updateLastConversationId(null)
         effortOverride = null
         lastActiveModelKey = null
         publishGenerationState()
@@ -1287,6 +1606,7 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
         webSearchTouched = false
+        loadDraftsForOwner(null)
         applyDefaultModelsForNewConversation(mode)
         deriveModelState()
         refreshImageIntentPreview()
@@ -1335,12 +1655,27 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onSelectConversation(conversationId: String) {
+        selectConversation(conversationId, restoringOnLaunch = false)
+    }
+
+    private fun selectConversation(conversationId: String, restoringOnLaunch: Boolean) {
+        if (!restoringOnLaunch) {
+            initialRestoreHandled = true
+            pendingRestoreConversationId = null
+        }
+        if (draftOwnerConversationId != conversationId) {
+            saveCurrentDraftsForOwner()
+        }
         imageIntentJob?.cancel()
         imageIntentJob = null
         loadJob?.cancel()
         container.responseNotifier.cancel(conversationId)
         activeConversationId = conversationId
+        draftOwnerConversationId = conversationId
         activeAssistantId = null
+        if (!restoringOnLaunch) {
+            updateLastConversationId(conversationId)
+        }
         val summary = _state.value.history.firstOrNull { it.id == conversationId }
         val selection = if (summary?.providerId != null && summary.modelId != null) {
             ModelSelection(
@@ -1394,6 +1729,7 @@ class ChatViewModel @JvmOverloads constructor(
                 modelNotice = null,
             ).withImageCost()
         }
+        loadDraftsForOwner(conversationId)
         refreshImageIntentPreview()
         loadJob = viewModelScope.launch {
             val stored = runCatching {
@@ -1457,6 +1793,42 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    fun onExportConversation(conversationId: String, format: ConversationExportFormat) {
+        viewModelScope.launch {
+            val summary = runCatching {
+                conversationRepository.conversationSummary(conversationId)
+            }.getOrNull() ?: return@launch
+            val messages = runCatching {
+                conversationRepository.messages(conversationId)
+            }.getOrDefault(emptyList())
+            val export = ConversationExporter.build(summary, messages, format)
+            _state.update { it.copy(pendingExport = export) }
+        }
+    }
+
+    fun onExportConsumed() {
+        _state.update { it.copy(pendingExport = null) }
+    }
+
+    fun onSaveToWorkspace(name: String, content: String) {
+        viewModelScope.launch {
+            val saved = runCatching {
+                workspaceRepository.save(name, content)
+            }.getOrNull() != null
+            _state.update {
+                it.copy(
+                    workspaceNotice = app.getString(
+                        if (saved) R.string.file_card_saved_workspace else R.string.workspace_save_failed,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun onWorkspaceNoticeConsumed() {
+        _state.update { it.copy(workspaceNotice = null) }
+    }
+
     fun onRenameConversation(conversationId: String, title: String) {
         val trimmed = title.trim()
         if (trimmed.isBlank()) return
@@ -1484,6 +1856,8 @@ class ChatViewModel @JvmOverloads constructor(
             loadJob = null
             activeConversationId = null
             activeAssistantId = null
+            draftOwnerConversationId = null
+            updateLastConversationId(null)
             _state.update {
                 it.copy(
                     messages = emptyList(),
@@ -1508,7 +1882,11 @@ class ChatViewModel @JvmOverloads constructor(
             publishGenerationState()
         }
         viewModelScope.launch {
-            runCatching { conversationRepository.deleteConversation(conversationId) }
+            runCatching {
+                conversationRepository.deleteConversation(conversationId)
+                draftRepository.saveChatDraft(conversationId, "")
+                draftRepository.saveImageDraft(conversationId, "")
+            }
         }
     }
 
@@ -1529,6 +1907,10 @@ class ChatViewModel @JvmOverloads constructor(
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
+        draftOwnerConversationId = null
+        initialRestoreHandled = true
+        pendingRestoreConversationId = null
+        updateLastConversationId(null)
         webSearchTouched = false
         publishGenerationState()
         refreshGenerationService()
@@ -1587,6 +1969,10 @@ class ChatViewModel @JvmOverloads constructor(
                 imageError = null,
                 imageIntentNeedsChoice = false,
             )
+        }
+        val owner = draftOwnerConversationId
+        viewModelScope.launch {
+            runCatching { draftRepository.saveImageDraft(owner, value) }
         }
         refreshImageIntentPreview()
     }
@@ -1997,7 +2383,18 @@ class ChatViewModel @JvmOverloads constructor(
             },
         )
 
+        val previousDraftOwner = draftOwnerConversationId
         activeConversationId = conversationId
+        draftOwnerConversationId = conversationId
+        updateLastConversationId(conversationId)
+        viewModelScope.launch {
+            runCatching {
+                draftRepository.saveImageDraft(previousDraftOwner, "")
+                if (previousDraftOwner != conversationId) {
+                    draftRepository.saveImageDraft(conversationId, "")
+                }
+            }
+        }
         _state.update {
             it.copy(
                 messages = it.messages + UiMessage(
@@ -2288,6 +2685,7 @@ class ChatViewModel @JvmOverloads constructor(
         assistantId: String,
         text: String,
         attachments: List<UiAttachment> = emptyList(),
+        usage: MessageUsage = MessageUsage(),
     ) {
         val notificationText = text.ifBlank {
             if (attachments.isNotEmpty()) app.getString(R.string.image_ready) else ""
@@ -2313,6 +2711,7 @@ class ChatViewModel @JvmOverloads constructor(
                 text = text,
                 status = StoredMessageStatus.COMPLETE,
                 errorText = null,
+                usage = usage.toStoredUsage(),
             )
         }
         if (activeConversationId == conversationId) {
@@ -2326,6 +2725,7 @@ class ChatViewModel @JvmOverloads constructor(
                 isStreaming = false,
                 errorText = null,
                 canRetry = false,
+                usage = usage,
             )
         }
         unregisterRunning(conversationId)
@@ -2338,6 +2738,7 @@ class ChatViewModel @JvmOverloads constructor(
         failureText: String,
         retryable: Boolean = false,
         attachments: List<UiAttachment> = emptyList(),
+        usage: MessageUsage = MessageUsage(),
     ) {
         runCatching {
             conversationRepository.completeMessageWithAttachments(
@@ -2347,6 +2748,7 @@ class ChatViewModel @JvmOverloads constructor(
                 text = text,
                 status = StoredMessageStatus.ERROR,
                 errorText = failureText,
+                usage = usage.toStoredUsage(),
             )
         }
         if (activeConversationId == conversationId) {
@@ -2361,6 +2763,7 @@ class ChatViewModel @JvmOverloads constructor(
                 isStopped = false,
                 errorText = failureText,
                 canRetry = retryable,
+                usage = usage,
             )
         }
         unregisterRunning(conversationId)
@@ -2422,6 +2825,23 @@ class ChatViewModel @JvmOverloads constructor(
         isStreaming = status == StoredMessageStatus.STREAMING,
         isStopped = status == StoredMessageStatus.STOPPED,
         errorText = errorText,
+        usage = if (usage.hasAnyData) {
+            MessageUsage(
+                inputTokens = usage.inputTokens,
+                outputTokens = usage.outputTokens,
+                elapsedMs = usage.elapsedMs,
+                costUsd = usage.costUsd,
+            )
+        } else {
+            null
+        },
+    )
+
+    private fun MessageUsage.toStoredUsage(): StoredMessageUsage = StoredMessageUsage(
+        inputTokens = inputTokens,
+        outputTokens = outputTokens,
+        elapsedMs = elapsedMs,
+        costUsd = costUsd,
     )
 
     private fun partsFor(text: String, attachments: List<UiAttachment>): List<ContentPart> =
@@ -2514,6 +2934,7 @@ class ChatViewModel @JvmOverloads constructor(
 
     private fun unregisterRunning(conversationId: String) {
         runningJobs.remove(conversationId)
+        chatStartedAt.remove(conversationId)
         publishGenerationState()
         refreshGenerationService()
     }

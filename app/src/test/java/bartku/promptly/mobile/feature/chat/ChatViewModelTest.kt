@@ -25,13 +25,19 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderRegistry
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.ToolDefinition
+import bartku.promptly.mobile.data.conversation.ConversationExportFormat
 import bartku.promptly.mobile.data.conversation.ConversationKind
 import bartku.promptly.mobile.data.conversation.StoredAttachmentInput
 import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import bartku.promptly.mobile.data.settings.ComposerMode
+import bartku.promptly.mobile.data.settings.DraftRepository
 import bartku.promptly.mobile.data.settings.ModelSelection
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -1949,6 +1955,274 @@ class ChatViewModelTest {
 
         viewModel.onNewChat()
         assertNull(viewModel.state.value.imageError)
+    }
+
+    @Test
+    fun persistsDraftsPerConversationAndRestoresLastConversation() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.conversationRepository.clearAll()
+        val draftScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val draftFile = java.io.File(
+            application.cacheDir,
+            "test-drafts-${System.nanoTime()}.preferences_pb",
+        )
+        val dataStore = PreferenceDataStoreFactory.create(scope = draftScope) { draftFile }
+        val drafts = DraftRepository(application, dataStore)
+        try {
+            val first = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = drafts,
+            )
+            awaitModel(first)
+            delay(100)
+            first.onDraftChange("Szkic nowy")
+            withTimeout(10_000) {
+                while (drafts.chatDraft(null) != "Szkic nowy") delay(10)
+            }
+            first.onSend()
+            awaitIdle(first)
+            val conversationId = first.state.value.selectedConversationId!!
+            first.onDraftChange("Kontynuacja")
+            withTimeout(10_000) {
+                while (drafts.chatDraft(conversationId) != "Kontynuacja") delay(10)
+            }
+
+            val secondId = container.conversationRepository.createConversation(
+                title = "Second",
+                providerId = "test",
+                accountId = null,
+                modelId = "test-model",
+            )
+            withTimeout(10_000) {
+                while (first.state.value.history.none { it.id == secondId }) delay(10)
+            }
+            first.onSelectConversation(secondId)
+            withTimeout(10_000) {
+                while (
+                    first.state.value.selectedConversationId != secondId ||
+                    first.state.value.draft != ""
+                ) {
+                    delay(10)
+                }
+            }
+            first.onDraftChange("Drugi szkic")
+            withTimeout(10_000) {
+                while (drafts.chatDraft(secondId) != "Drugi szkic") delay(10)
+            }
+            first.onSelectConversation(conversationId)
+            withTimeout(10_000) {
+                while (
+                    first.state.value.selectedConversationId != conversationId ||
+                    first.state.value.draft != "Kontynuacja"
+                ) {
+                    delay(10)
+                }
+            }
+            withTimeout(10_000) {
+                while (drafts.lastConversationId() != conversationId) delay(10)
+            }
+
+            val restored = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = drafts,
+            )
+            withTimeout(10_000) {
+                while (
+                    restored.state.value.selectedConversationId != conversationId ||
+                    restored.state.value.draft != "Kontynuacja" ||
+                    restored.state.value.messages.size < 2
+                ) {
+                    delay(10)
+                }
+            }
+            assertEquals(conversationId, restored.state.value.selectedConversationId)
+            assertEquals("Kontynuacja", restored.state.value.draft)
+
+            restored.onNewChat()
+            withTimeout(10_000) {
+                while (
+                    restored.state.value.selectedConversationId != null ||
+                    restored.state.value.draft != ""
+                ) {
+                    delay(10)
+                }
+            }
+        } finally {
+            draftScope.cancel()
+            draftFile.delete()
+            container.conversationRepository.clearAll()
+        }
+    }
+
+    @Test
+    fun regeneratesLastResponseAndEditsLastUserMessage() = runBlocking {
+        val replies = ArrayDeque(listOf("First reply", "Second reply", "Third reply"))
+        var calls = 0
+        val service = object : ChatService(ProviderRegistry(emptyList()), { null }) {
+            override fun stream(
+                selection: ModelSelection,
+                model: ModelInfo,
+                messages: List<ChatMessage>,
+                effort: EffortLevel,
+                webSearch: Boolean,
+                tools: List<ToolDefinition>,
+            ): Flow<ChatStreamEvent> = flow {
+                calls++
+                emit(ChatStreamEvent.Started)
+                emit(ChatStreamEvent.TextDelta(replies.removeFirstOrNull() ?: "Extra reply"))
+                emit(ChatStreamEvent.Completed)
+            }
+        }
+        val container = (application as PromptlyApplication).container
+        val viewModel = ChatViewModel(application, service)
+        awaitModel(viewModel)
+
+        viewModel.onDraftChange("Hello")
+        viewModel.onSend()
+        awaitIdle(viewModel)
+        val conversationId = viewModel.state.value.selectedConversationId!!
+        assertEquals("First reply", viewModel.state.value.messages.last().text)
+
+        viewModel.onRegenerateLastResponse()
+        awaitIdle(viewModel)
+        assertEquals(2, calls)
+        assertEquals(2, viewModel.state.value.messages.size)
+        assertEquals("Second reply", viewModel.state.value.messages.last().text)
+        val regeneratedStored = container.conversationRepository.messages(conversationId)
+        assertEquals(2, regeneratedStored.size)
+        assertEquals("Second reply", regeneratedStored.last().text)
+
+        val userId = viewModel.state.value.messages.first().id
+        viewModel.onEditLastUserMessage(userId, "Edited question")
+        awaitIdle(viewModel)
+        assertEquals(3, calls)
+        assertEquals("Edited question", viewModel.state.value.messages.first().text)
+        assertEquals("Third reply", viewModel.state.value.messages.last().text)
+        val editedStored = container.conversationRepository.messages(conversationId)
+        assertEquals(2, editedStored.size)
+        assertEquals("Edited question", editedStored.first().text)
+        assertEquals("Third reply", editedStored.last().text)
+    }
+
+    @Test
+    fun capturesUsageAndShowsReasoningOnlyWhenEnabled() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        val service = object : ChatService(ProviderRegistry(emptyList()), { null }) {
+            override fun stream(
+                selection: ModelSelection,
+                model: ModelInfo,
+                messages: List<ChatMessage>,
+                effort: EffortLevel,
+                webSearch: Boolean,
+                tools: List<ToolDefinition>,
+            ): Flow<ChatStreamEvent> = flow {
+                emit(ChatStreamEvent.Started)
+                emit(ChatStreamEvent.ReasoningDelta("Analiza kroków"))
+                emit(ChatStreamEvent.TextDelta("Odpowiedź"))
+                emit(ChatStreamEvent.Usage(inputTokens = 120, outputTokens = 40, costUsd = 0.0015))
+                emit(ChatStreamEvent.Completed)
+            }
+        }
+        container.settingsRepository.setShowReasoning(false)
+        try {
+            val viewModel = ChatViewModel(application, service)
+            awaitModel(viewModel)
+            assertFalse(viewModel.state.value.showReasoning)
+
+            viewModel.onDraftChange("Question")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+            val conversationId = viewModel.state.value.selectedConversationId!!
+            val firstAssistant = viewModel.state.value.messages.last()
+            assertEquals("", firstAssistant.reasoning)
+            val usage = firstAssistant.usage
+            assertTrue(usage != null)
+            assertEquals(120, usage?.inputTokens)
+            assertEquals(40, usage?.outputTokens)
+            assertEquals(0.0015, usage?.costUsd!!, 1e-9)
+            assertTrue(usage?.elapsedMs != null && usage!!.elapsedMs!! >= 0)
+
+            container.settingsRepository.setShowReasoning(true)
+            withTimeout(10_000) {
+                while (!viewModel.state.value.showReasoning) delay(10)
+            }
+            viewModel.onNewChat()
+            viewModel.onDraftChange("Second question")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+            val previewAssistant = viewModel.state.value.messages.last()
+            assertEquals("Analiza kroków", previewAssistant.reasoning)
+
+            viewModel.onSelectConversation(conversationId)
+            withTimeout(10_000) {
+                while (
+                    viewModel.state.value.selectedConversationId != conversationId ||
+                    viewModel.state.value.messages.size < 2
+                ) {
+                    delay(10)
+                }
+            }
+            val persistedAssistant = viewModel.state.value.messages.last()
+            assertEquals("", persistedAssistant.reasoning)
+            assertEquals(120, persistedAssistant.usage?.inputTokens)
+            val stored = container.conversationRepository.messages(conversationId).last()
+            assertEquals(120, stored.usage.inputTokens)
+            assertEquals(40, stored.usage.outputTokens)
+        } finally {
+            container.settingsRepository.setShowReasoning(false)
+        }
+    }
+
+    @Test
+    fun exportsConversationAndSavesToWorkspace() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.workspaceRepository.clear()
+        try {
+            val service = CapturingChatService("Export reply")
+            val viewModel = ChatViewModel(application, service)
+            awaitModel(viewModel)
+            viewModel.onDraftChange("Export question")
+            viewModel.onSend()
+            awaitIdle(viewModel)
+            val conversationId = viewModel.state.value.selectedConversationId!!
+
+            viewModel.onExportConversation(conversationId, ConversationExportFormat.MARKDOWN)
+            withTimeout(10_000) {
+                while (viewModel.state.value.pendingExport == null) delay(10)
+            }
+            val markdown = viewModel.state.value.pendingExport!!
+            assertTrue(markdown.fileName.endsWith(".md"))
+            assertTrue(markdown.content.contains("Export question"))
+            assertTrue(markdown.content.contains("Export reply"))
+            viewModel.onExportConsumed()
+            assertTrue(viewModel.state.value.pendingExport == null)
+
+            viewModel.onExportConversation(conversationId, ConversationExportFormat.JSON)
+            withTimeout(10_000) {
+                while (viewModel.state.value.pendingExport == null) delay(10)
+            }
+            val json = viewModel.state.value.pendingExport!!
+            assertTrue(json.fileName.endsWith(".json"))
+            assertTrue(json.content.contains("\"messages\""))
+            assertTrue(json.content.contains("Export question"))
+            viewModel.onExportConsumed()
+
+            viewModel.onSaveToWorkspace("notes.md", "# Notatka")
+            withTimeout(10_000) {
+                while (container.workspaceRepository.read("notes.md") != "# Notatka") delay(10)
+            }
+            withTimeout(10_000) {
+                while (viewModel.state.value.workspaceNotice == null) delay(10)
+            }
+            assertEquals(
+                application.getString(R.string.file_card_saved_workspace),
+                viewModel.state.value.workspaceNotice,
+            )
+        } finally {
+            container.workspaceRepository.clear()
+        }
     }
 
     @Test

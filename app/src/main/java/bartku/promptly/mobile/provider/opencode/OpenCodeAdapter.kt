@@ -789,6 +789,8 @@ class OpenCodeAdapter(
                 },
             ),
             effortValues = if (effortValues.isEmpty()) null else effortValues,
+            inputCostPerMillionUsd = model.cost?.text?.input?.price,
+            outputCostPerMillionUsd = model.cost?.text?.output?.price,
         )
     }
 

@@ -34,6 +34,24 @@ interface MessageDao {
     )
     suspend fun update(id: String, text: String, status: String, errorText: String?)
 
+    @Query("UPDATE messages SET text = :text WHERE id = :id")
+    suspend fun updateText(id: String, text: String)
+
+    @Query(
+        "UPDATE messages SET inputTokens = :inputTokens, outputTokens = :outputTokens, " +
+            "elapsedMs = :elapsedMs, costUsd = :costUsd WHERE id = :id",
+    )
+    suspend fun updateUsage(
+        id: String,
+        inputTokens: Int?,
+        outputTokens: Int?,
+        elapsedMs: Long?,
+        costUsd: Double?,
+    )
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun delete(id: String)
+
     @Query("UPDATE messages SET status = 'STOPPED' WHERE status = 'STREAMING'")
     suspend fun markStreamingAsStopped()
 

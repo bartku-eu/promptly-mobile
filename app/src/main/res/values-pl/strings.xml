@@ -35,6 +35,67 @@
     <string name="unpin_conversation">Odepnij rozmowę</string>
     <string name="pinned_conversation">Przypięta rozmowa</string>
 
+    <string name="history_search_open">Szukaj rozmów</string>
+    <string name="history_search_close">Zamknij wyszukiwanie</string>
+    <string name="export_markdown">Eksportuj jako Markdown</string>
+    <string name="export_json">Eksportuj jako JSON</string>
+    <string name="export_done">Rozmowa została wyeksportowana.</string>
+    <string name="export_failed">Nie udało się wyeksportować rozmowy.</string>
+    <string name="conversation_exported_snackbar">Wyeksportowano %1$s</string>
+
+    <string name="workspace">Pliki</string>
+    <string name="workspace_title">Pliki</string>
+    <string name="workspace_search">Szukaj dokumentów</string>
+    <string name="workspace_empty">Brak dokumentów.</string>
+    <string name="workspace_no_results">Brak dokumentów pasujących do wyszukiwania.</string>
+    <string name="workspace_new">Nowy dokument</string>
+    <string name="workspace_new_name">Nazwa dokumentu</string>
+    <string name="workspace_rename">Zmień nazwę dokumentu</string>
+    <string name="workspace_delete">Usunąć dokument?</string>
+    <string name="workspace_delete_body">Spowoduje to usunięcie dokumentu z plików na tym urządzeniu.</string>
+    <string name="workspace_saved">Zapisano w plikach.</string>
+    <string name="workspace_save_failed">Nie udało się zapisać w plikach.</string>
+    <string name="workspace_open">Otwórz</string>
+    <string name="workspace_share">Udostępnij</string>
+    <string name="workspace_save">Zapisz</string>
+    <string name="workspace_untitled">Dokument.md</string>
+    <string name="workspace_share_failed">Nie udało się udostępnić pliku.</string>
+    <string name="workspace_size_updated">%1$s · %2$s</string>
+    <string name="save_to_workspace">Zapisz do plików</string>
+    <string name="editor_title">Edytor</string>
+    <string name="editor_edit">Edytuj</string>
+    <string name="editor_preview">Podgląd</string>
+    <string name="editor_preview_empty">Nie ma jeszcze treści do podglądu.</string>
+    <string name="editor_unsaved">Niezapisane zmiany</string>
+    <string name="editor_share">Udostępnij Markdown</string>
+    <string name="editor_save_success">Zapisano.</string>
+    <string name="editor_save_failed">Nie udało się zapisać pliku.</string>
+    <string name="share_sheet_title">Udostępnij</string>
+    <string name="share">Udostępnij</string>
+    <string name="file_card_edit_markdown">Edytuj w edytorze Markdown</string>
+    <string name="file_card_share">Udostępnij plik</string>
+    <string name="file_card_saved_workspace">Zapisano w plikach.</string>
+    <string name="file_card_share_failed">Nie udało się udostępnić pliku.</string>
+
+    <string name="message_regenerate">Wygeneruj ponownie</string>
+    <string name="message_edit">Edytuj</string>
+    <string name="edit_message_title">Edytuj ostatnią wiadomość</string>
+    <string name="edit_message_hint">Treść wiadomości</string>
+    <string name="edit_message_save">Zapisz i wygeneruj ponownie</string>
+    <string name="message_reasoning">Rozumowanie</string>
+    <string name="message_reasoning_hide">Ukryj rozumowanie</string>
+    <string name="message_reasoning_show">Pokaż rozumowanie</string>
+    <string name="message_thinking">Myślę…</string>
+    <string name="message_metrics_tokens">Tokeny: %1$s</string>
+    <string name="message_metrics_time">Czas: %1$s</string>
+    <string name="message_metrics_cost">Koszt: %1$s</string>
+    <string name="message_metrics_tokens_value">%1$s → %2$s</string>
+    <string name="message_metrics_unavailable">niedostępne</string>
+    <string name="message_metrics_cost_value">~$%1$s</string>
+    <string name="message_metrics_seconds">%1$s s</string>
+
+    <string name="show_reasoning">Pokaż podgląd rozumowania</string>
+    <string name="show_reasoning_body">Pokazuj rozumowanie providera podczas generowania odpowiedzi. Podgląd jest tylko w sesji i nie jest zapisywany w bazie. Domyślnie wyłączone.</string>
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
 

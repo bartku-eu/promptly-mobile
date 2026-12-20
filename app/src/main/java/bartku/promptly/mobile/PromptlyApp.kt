@@ -10,10 +10,12 @@ import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.feature.chat.ChatRoute
 import bartku.promptly.mobile.feature.settings.SettingsRoute
+import bartku.promptly.mobile.feature.workspace.WorkspaceRoute
 
 private object Routes {
     const val CHAT = "chat"
     const val SETTINGS = "settings"
+    const val WORKSPACE = "workspace"
 }
 
 @Composable
@@ -61,10 +63,16 @@ fun PromptlyApp(
         composable(Routes.CHAT) {
             ChatRoute(
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenWorkspace = { navController.navigate(Routes.WORKSPACE) },
                 openConversationId = openConversationId,
                 onOpenConversationConsumed = onOpenConversationConsumed,
                 shortcutAction = shortcutAction,
                 onShortcutConsumed = onShortcutConsumed,
+            )
+        }
+        composable(Routes.WORKSPACE) {
+            WorkspaceRoute(
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Routes.SETTINGS) {

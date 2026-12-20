@@ -72,6 +72,16 @@ data class StoredAttachmentInput(
     val sourceLabel: String? = null,
 )
 
+data class StoredMessageUsage(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val elapsedMs: Long? = null,
+    val costUsd: Double? = null,
+) {
+    val hasAnyData: Boolean
+        get() = inputTokens != null || outputTokens != null || elapsedMs != null || costUsd != null
+}
+
 data class StoredMessage(
     val id: String,
     val role: StoredMessageRole,
@@ -79,6 +89,7 @@ data class StoredMessage(
     val status: StoredMessageStatus,
     val errorText: String?,
     val attachments: List<StoredAttachment>,
+    val usage: StoredMessageUsage = StoredMessageUsage(),
 )
 
 class ConversationRepository(
@@ -321,6 +332,7 @@ class ConversationRepository(
         text: String = "",
         status: StoredMessageStatus = StoredMessageStatus.COMPLETE,
         errorText: String? = null,
+        usage: StoredMessageUsage = StoredMessageUsage(),
     ) {
         val attachmentEntities = prepareAttachmentEntities(
             conversationId = conversationId,
@@ -333,6 +345,13 @@ class ConversationRepository(
                 text = text,
                 status = status.name,
                 errorText = errorText,
+            )
+            database.messageDao().updateUsage(
+                id = messageId,
+                inputTokens = usage.inputTokens,
+                outputTokens = usage.outputTokens,
+                elapsedMs = usage.elapsedMs,
+                costUsd = usage.costUsd,
             )
             database.attachmentDao().deleteForMessage(messageId)
             if (attachmentEntities.isNotEmpty()) {
@@ -397,7 +416,30 @@ class ConversationRepository(
                     .getOrDefault(StoredMessageStatus.COMPLETE),
                 errorText = message.errorText,
                 attachments = attachments,
+                usage = StoredMessageUsage(
+                    inputTokens = message.inputTokens,
+                    outputTokens = message.outputTokens,
+                    elapsedMs = message.elapsedMs,
+                    costUsd = message.costUsd,
+                ),
             )
+        }
+    }
+
+    suspend fun conversationSummary(conversationId: String): ConversationSummary? =
+        database.conversationDao().find(conversationId)?.toSummary()
+
+    suspend fun updateUserMessage(conversationId: String, messageId: String, text: String) {
+        database.withTransaction {
+            database.messageDao().updateText(messageId, text)
+            database.conversationDao().touch(conversationId, clock())
+        }
+    }
+
+    suspend fun deleteMessage(conversationId: String, messageId: String) {
+        database.withTransaction {
+            database.messageDao().delete(messageId)
+            database.conversationDao().touch(conversationId, clock())
         }
     }
 

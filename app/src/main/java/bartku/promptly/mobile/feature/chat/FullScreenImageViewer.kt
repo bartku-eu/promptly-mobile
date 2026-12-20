@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ fun FullScreenImageViewer(
     image: UiAttachment,
     onClose: () -> Unit,
     onSave: (UiAttachment) -> Unit,
+    onShare: ((UiAttachment) -> Unit)? = null,
     onEdit: ((UiAttachment) -> Unit)? = null,
 ) {
     val bitmap = remember(image.id) { decodeSampledImage(image.imageBytes) }
@@ -158,6 +160,18 @@ fun FullScreenImageViewer(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (onShare != null) {
+                        IconButton(
+                            onClick = { onShare(image) },
+                            modifier = Modifier.testTag("full_screen_share"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = stringResource(R.string.share),
+                                tint = Color.White,
+                            )
+                        }
+                    }
                     IconButton(onClick = { onSave(image) }) {
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,

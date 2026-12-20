@@ -76,7 +76,11 @@ sealed interface ChatStreamEvent {
     data object Started : ChatStreamEvent
     data class TextDelta(val text: String) : ChatStreamEvent
     data class ReasoningDelta(val text: String) : ChatStreamEvent
-    data class Usage(val inputTokens: Int?, val outputTokens: Int?) : ChatStreamEvent
+    data class Usage(
+        val inputTokens: Int?,
+        val outputTokens: Int?,
+        val costUsd: Double? = null,
+    ) : ChatStreamEvent
     data class Sources(val sources: List<WebSource>) : ChatStreamEvent
     data class ToolCall(
         val id: String,

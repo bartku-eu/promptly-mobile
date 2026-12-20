@@ -14,5 +14,7 @@ data class ModelEntity(
     val capabilities: String,
     val effortValues: String? = null,
     val defaultEffort: String? = null,
+    val inputCostPerMillionUsd: Double? = null,
+    val outputCostPerMillionUsd: Double? = null,
     val fetchedAt: Long,
 )

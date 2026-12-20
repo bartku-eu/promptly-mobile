@@ -74,6 +74,7 @@ data class AppSettings(
     val chatImageModelEnabled: Boolean = false,
     val chatImageModel: ModelSelection = ModelSelection(),
     val chatImageToolsEnabled: Boolean = true,
+    val showReasoning: Boolean = false,
     val imageIntentLlmRouterEnabled: Boolean = false,
     val imageRouterModelEnabled: Boolean = false,
     val imageRouterModel: ModelSelection = ModelSelection(),
@@ -121,6 +122,7 @@ class SettingsRepository(context: Context) {
                     accountId = preferences[CHAT_IMAGE_ACCOUNT_KEY],
                 ),
                 chatImageToolsEnabled = preferences[CHAT_IMAGE_TOOLS_KEY] ?: true,
+                showReasoning = preferences[SHOW_REASONING_KEY] ?: false,
                 imageIntentLlmRouterEnabled = preferences[IMAGE_INTENT_LLM_KEY] ?: false,
                 imageRouterModelEnabled = preferences[IMAGE_ROUTER_ENABLED_KEY] ?: false,
                 imageRouterModel = ModelSelection(
@@ -208,6 +210,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setChatImageToolsEnabled(enabled: Boolean) {
         dataStore.edit { it[CHAT_IMAGE_TOOLS_KEY] = enabled }
+    }
+
+    suspend fun setShowReasoning(enabled: Boolean) {
+        dataStore.edit { it[SHOW_REASONING_KEY] = enabled }
     }
 
     suspend fun setImageIntentLlmRouterEnabled(enabled: Boolean) {
@@ -317,6 +323,7 @@ class SettingsRepository(context: Context) {
         val CHAT_IMAGE_MODEL_KEY = stringPreferencesKey("chat_image_model")
         val CHAT_IMAGE_ACCOUNT_KEY = stringPreferencesKey("chat_image_account")
         val CHAT_IMAGE_TOOLS_KEY = booleanPreferencesKey("chat_image_tools_enabled")
+        val SHOW_REASONING_KEY = booleanPreferencesKey("show_reasoning")
         val IMAGE_INTENT_LLM_KEY = booleanPreferencesKey("image_intent_llm_router_enabled")
         val IMAGE_ROUTER_ENABLED_KEY = booleanPreferencesKey("image_router_model_enabled")
         val IMAGE_ROUTER_PROVIDER_KEY = stringPreferencesKey("image_router_provider")

@@ -52,6 +52,7 @@ data class ProviderSettingsState(
     val chatImageModel: ModelSelection = ModelSelection(),
     val chatImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val chatImageToolsEnabled: Boolean = true,
+    val showReasoning: Boolean = false,
     val imageIntentLlmRouterEnabled: Boolean = false,
     val imageRouterModelEnabled: Boolean = false,
     val imageRouterModel: ModelSelection = ModelSelection(),
@@ -324,6 +325,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 conversationRepository.clearAll()
+                container.draftRepository.clearAll()
+                container.workspaceRepository.clear()
                 _state.update {
                     it.copy(
                         busy = false,
@@ -403,6 +406,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 chatImageModel = settings.chatImageModel,
                 chatImageModelOptions = imageOptions,
                 chatImageToolsEnabled = settings.chatImageToolsEnabled,
+                showReasoning = settings.showReasoning,
                 imageIntentLlmRouterEnabled = settings.imageIntentLlmRouterEnabled,
                 imageRouterModelEnabled = settings.imageRouterModelEnabled,
                 imageRouterModel = settings.imageRouterModel,
@@ -464,6 +468,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setChatImageToolsEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setChatImageToolsEnabled(enabled) }
+    }
+
+    fun setShowReasoning(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowReasoning(enabled) }
     }
 
     fun setImageIntentLlmRouterEnabled(enabled: Boolean) {

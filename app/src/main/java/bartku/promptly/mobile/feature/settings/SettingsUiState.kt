@@ -48,6 +48,7 @@ data class SettingsUiState(
     val chatImageModel: ModelSelection = ModelSelection(),
     val chatImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val chatImageToolsEnabled: Boolean = true,
+    val showReasoning: Boolean = false,
     val imageIntentLlmRouterEnabled: Boolean = false,
     val imageRouterModelEnabled: Boolean = false,
     val imageRouterModel: ModelSelection = ModelSelection(),

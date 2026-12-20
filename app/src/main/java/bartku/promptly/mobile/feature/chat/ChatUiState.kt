@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.chat
 import bartku.promptly.mobile.application.attachment.AttachmentKind
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.data.conversation.ConversationExport
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.FavoriteModels
@@ -45,6 +46,13 @@ data class ImageToolConfirmation(
     val resolution: String?,
 )
 
+data class MessageUsage(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val elapsedMs: Long? = null,
+    val costUsd: Double? = null,
+)
+
 data class UiMessage(
     val id: String,
     val role: ChatRole,
@@ -54,6 +62,8 @@ data class UiMessage(
     val isStopped: Boolean = false,
     val errorText: String? = null,
     val canRetry: Boolean = false,
+    val reasoning: String = "",
+    val usage: MessageUsage? = null,
 )
 
 data class ChatUiState(
@@ -70,6 +80,7 @@ data class ChatUiState(
     val supportedEfforts: Set<EffortLevel>? = null,
     val webSearchEnabled: Boolean = false,
     val webSearchSupported: Boolean = false,
+    val showReasoning: Boolean = false,
     val visionUnsupported: Boolean = false,
     val hasDefaultChatModel: Boolean = false,
     val hasDefaultImageModel: Boolean = false,
@@ -102,6 +113,8 @@ data class ChatUiState(
     val attachmentError: String? = null,
     val toolStatus: String? = null,
     val pendingImageToolConfirmation: ImageToolConfirmation? = null,
+    val pendingExport: ConversationExport? = null,
+    val workspaceNotice: String? = null,
 ) {
     val hasConversationImages: Boolean
         get() = messages.any { message ->

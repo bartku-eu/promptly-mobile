@@ -44,6 +44,10 @@ data class MessageEntity(
     val errorText: String?,
     val createdAt: Long,
     val sequence: Long,
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val elapsedMs: Long? = null,
+    val costUsd: Double? = null,
 )
 
 @Entity(
