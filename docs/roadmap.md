@@ -81,10 +81,11 @@ Implemented and checkpointed:
 - Stage 83 — On-device file workspace with search and sharing
 - Stage 84 — Multiple sidebar drafts, message tap/long-press actions and TXTly-style Markdown editor
 - Stage 85 — Editor FAB actions: preview toggle, search, save/export, appearance, favorites, rename and delete
+- Stage 86 — Full-window blur, unified editor background, header search and workspace favorites filter
 
-Phase: **RC**. Candidate Build `261220029` (`versionCode` 193) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220029/`
-and `rc-261220029` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261220034` (`versionCode` 198) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220034/`
+and `rc-261220034` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -537,6 +538,29 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 86 — Full-window blur, unified editor background, header search and workspace favorites filter
+
+Status: **implemented** in Build `261220034`.
+
+- Editor FAB menu state hoisted to the host screen/dialog so opening the menu
+  blurs (8 dp) and dims the entire window content including the top app bar,
+  filename field, search row and editor. The FAB menu stays crisp above the
+  blur and tapping anywhere on the dimmed area closes it.
+- Removed the rounded editor card and outer margins from the Markdown editor
+  and dialog; editor and preview now use the same full-bleed background as the
+  screen, with only readable internal text padding and the floating toolbar/FAB.
+- Search moved out of the editor body into the header as an animated expansion
+  row sharing the header background (full width, no outer card/shadow); it
+  keeps the search field, match counter, previous/next and close actions, and
+  matching highlights in the editor. Dialog hosts the same header search row.
+- Added a star filter button in the `Pliki` / `Workspace` header next to the
+  search icon: outlined when off, filled primary when active, toggling
+  favorites-only view. It combines with text search, re-filters immediately when
+  favorites change, and shows a dedicated `No favorite documents.` empty state.
+- Updated tests for header search bounds/full width, FAB scrim full-window
+  overlay, favorites filter toggling/empty state, ViewModel favorites+search
+  filtering, and refreshed Light/Dark/Polish screenshots.
 
 ## Stage 85 — Editor FAB actions: preview toggle, search, save/export, appearance, favorites, rename and delete
 

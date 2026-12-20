@@ -74,6 +74,21 @@ class WorkspaceViewModelTest {
             it.documents.take(2).map { doc -> doc.name }.toSet() == setOf("a.md", "b.md")
         }
 
+        viewModel.toggleFavoritesOnly()
+        awaitState(viewModel) {
+            it.favoritesOnly &&
+                it.documents.map { doc -> doc.name }.toSet() == setOf("a.md", "b.md")
+        }
+        viewModel.onQueryChange("b.md")
+        awaitState(viewModel) {
+            it.documents.map { doc -> doc.name } == listOf("b.md")
+        }
+        viewModel.onQueryChange("")
+        viewModel.toggleFavoritesOnly()
+        awaitState(viewModel) {
+            !it.favoritesOnly && it.documents.size == 3
+        }
+
         viewModel.onEditorFontSizeChange(18f)
         awaitState(viewModel) { it.editorFontSize == 18f }
         withTimeout(10_000) {

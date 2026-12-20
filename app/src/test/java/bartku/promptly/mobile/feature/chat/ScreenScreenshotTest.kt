@@ -4164,13 +4164,16 @@ $richCode
 
     @Test
     fun markdownEditorToolbarFormatsLinesAndPreviewHidesIt() {
-        var content = "Title"
+        var content by mutableStateOf("Title")
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
-                MarkdownEditorPane(
-                    content = content,
-                    onContentChange = { content = it },
-                    modifier = Modifier.fillMaxSize(),
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = content,
+                        isDirty = true,
+                    ),
+                    onEditorContentChange = { content = it },
                 )
             }
         }
@@ -4211,16 +4214,19 @@ $richCode
 
     @Test
     fun markdownEditorFabSearchAndAppearance() {
-        var content = "jeden dwa jeden"
-        var fontSize = 14f
+        var content by mutableStateOf("jeden dwa jeden")
+        var fontSize by mutableStateOf(14f)
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
-                MarkdownEditorPane(
-                    content = content,
-                    onContentChange = { content = it },
-                    fontSizeSp = fontSize,
-                    onFontSizeChange = { fontSize = it },
-                    modifier = Modifier.fillMaxSize(),
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = content,
+                        editorFontSize = fontSize,
+                        isDirty = true,
+                    ),
+                    onEditorContentChange = { content = it },
+                    onEditorFontSizeChange = { fontSize = it },
                 )
             }
         }
@@ -4231,6 +4237,7 @@ $richCode
         composeRule.onNodeWithTag("editor_action_appearance").assertExists()
         composeRule.onNodeWithTag("editor_action_search").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_header_search_row").assertExists()
         composeRule.onNodeWithTag("editor_search_field").performTextInput("jeden")
         composeRule.waitForIdle()
         composeRule.onNodeWithText("1/2").assertExists()
@@ -4250,6 +4257,31 @@ $richCode
         assertEquals(14f, fontSize)
         composeRule.onNodeWithTag("editor_appearance_close").performClick()
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun editorSearchIsHeaderExtensionAndHeaderIsBlurredBehindMenu() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\nTreść dokumentu",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_search")
+        val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        val searchBounds = composeRule.onNodeWithTag("editor_header_search_row")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(rootWidth, searchBounds.width, 0.5f)
+        composeRule.onNodeWithTag("editor_search_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_fab_scrim").assertExists()
     }
 
     @Test
@@ -4410,13 +4442,16 @@ $richCode
     fun markdownEditorToolbarPastesClipboard() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("test", "Świat"))
-        var content = "Hello "
+        var content by mutableStateOf("Hello ")
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
-                MarkdownEditorPane(
-                    content = content,
-                    onContentChange = { content = it },
-                    modifier = Modifier.fillMaxSize(),
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = content,
+                        isDirty = true,
+                    ),
+                    onEditorContentChange = { content = it },
                 )
             }
         }
@@ -4432,10 +4467,11 @@ $richCode
         val longContent = (1..80).joinToString("\n") { "Linia $it — przykładowy tekst dokumentu." }
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.DARK) {
-                MarkdownEditorPane(
-                    content = longContent,
-                    onContentChange = {},
-                    modifier = Modifier.fillMaxSize(),
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = longContent,
+                    ),
                 )
             }
         }
@@ -4479,6 +4515,98 @@ $richCode
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/workspace-editor-scrolled-light.png",
         )
+    }
+
+    @Test
+    fun workspaceFavoritesFilterTogglesAndShowsEmptyState() {
+        var toggled = false
+        var state by mutableStateOf(
+            sampleWorkspaceState().copy(
+                favorites = setOf("notes.md"),
+                favoritesOnly = false,
+            ),
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = state,
+                    onToggleFavoritesOnly = {
+                        toggled = true
+                        state = state.copy(favoritesOnly = !state.favoritesOnly)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_favorites_filter").performClick()
+        composeRule.waitForIdle()
+        assertTrue(toggled)
+        assertTrue(state.favoritesOnly)
+        composeRule.onNodeWithTag("workspace_favorites_filter")
+            .assertExists()
+    }
+
+    @Test
+    fun workspaceFavoritesEmptyState() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        documents = emptyList(),
+                        favoritesOnly = true,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.workspace_no_favorites))
+            .assertExists()
+    }
+
+    @Test
+    fun workspaceFavoritesFilterLight() {
+        capture("workspace-favorites-filter-light", ThemeMode.LIGHT) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    documents = listOf(
+                        WorkspaceDocument("notes.md", 512, 1710000000000L),
+                    ),
+                    favorites = setOf("notes.md"),
+                    favoritesOnly = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun workspaceFavoritesFilterDark() {
+        capture("workspace-favorites-filter-dark", ThemeMode.DARK) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    documents = listOf(
+                        WorkspaceDocument("notes.md", 512, 1710000000000L),
+                    ),
+                    favorites = setOf("notes.md"),
+                    favoritesOnly = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun workspaceFavoritesFilterPolishDark() {
+        capture("workspace-favorites-filter-pl-dark", ThemeMode.DARK) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    documents = listOf(
+                        WorkspaceDocument("notatki.md", 512, 1710000000000L),
+                    ),
+                    favorites = setOf("notatki.md"),
+                    favoritesOnly = true,
+                ),
+            )
+        }
     }
 
     @Test

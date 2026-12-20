@@ -140,6 +140,9 @@
     <string name="editor_export_failed">Nie udało się wyeksportować dokumentu.</string>
     <string name="editor_toggle_preview">Podgląd</string>
     <string name="editor_toggle_edit">Edytuj</string>
+    <string name="workspace_show_favorites">Pokaż tylko ulubione</string>
+    <string name="workspace_show_all">Pokaż wszystkie dokumenty</string>
+    <string name="workspace_no_favorites">Brak ulubionych dokumentów.</string>
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
 

@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.workspace
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -39,6 +41,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,6 +63,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -71,8 +76,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.data.workspace.WorkspaceDocument
+import bartku.promptly.mobile.feature.chat.MarkdownEditorFabOverlay
 import bartku.promptly.mobile.feature.chat.MarkdownEditorMenuAction
 import bartku.promptly.mobile.feature.chat.MarkdownEditorPane
+import bartku.promptly.mobile.feature.chat.MarkdownEditorSearchRow
+import bartku.promptly.mobile.feature.chat.MarkdownEditorState
 import bartku.promptly.mobile.feature.chat.MarkdownExportSheet
 import bartku.promptly.mobile.feature.chat.ShareUtils
 import bartku.promptly.mobile.feature.chat.pdf.PdfDocumentRenderer
@@ -101,6 +109,7 @@ fun WorkspaceRoute(
         onSave = viewModel::saveDocument,
         onEditorFontSizeChange = viewModel::onEditorFontSizeChange,
         onToggleFavorite = viewModel::toggleFavorite,
+        onToggleFavoritesOnly = viewModel::toggleFavoritesOnly,
         onRename = viewModel::renameDocument,
         onDelete = viewModel::deleteDocument,
         onShare = { name ->
@@ -127,6 +136,7 @@ fun WorkspaceScreen(
     onSave: () -> Unit = {},
     onEditorFontSizeChange: (Float) -> Unit = {},
     onToggleFavorite: (String) -> Unit = {},
+    onToggleFavoritesOnly: () -> Unit = {},
     onRename: (String, String) -> Unit = { _, _ -> },
     onDelete: (String) -> Unit = {},
     onShare: (String) -> Unit = {},
@@ -191,105 +201,148 @@ fun WorkspaceScreen(
     if (state.editingName != null) {
         val editingName = state.editingName!!
         val isFavorite = editingName in state.favorites
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                text = editingName,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (state.isDirty) {
-                                Text(
-                                    text = stringResource(R.string.editor_unsaved),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
+        val editorState = remember(editingName) { MarkdownEditorState(state.editingContent) }
+        val actionsAfterSearch = listOf(
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.workspace_save),
+                icon = Icons.Outlined.Save,
+                onClick = onSave,
+                testTag = "editor_action_save",
+            ),
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.editor_save_as),
+                icon = Icons.Outlined.Description,
+                onClick = {
+                    val targetName = if (editingName.contains('.')) {
+                        editingName
+                    } else {
+                        "$editingName.md"
+                    }
+                    pendingSaveAsContent = state.editingContent
+                    saveAsLauncher.launch(targetName)
+                },
+                testTag = "editor_action_save_as",
+            ),
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.editor_export),
+                icon = Icons.Outlined.FileDownload,
+                onClick = { showExportSheet = true },
+                testTag = "editor_action_export",
+            ),
+        )
+        val actionsAfterAppearance = listOf(
+            MarkdownEditorMenuAction(
+                label = stringResource(
+                    if (isFavorite) {
+                        R.string.editor_favorite_remove
+                    } else {
+                        R.string.editor_favorite_add
+                    },
+                ),
+                icon = Icons.Outlined.Star,
+                onClick = { onToggleFavorite(editingName) },
+                testTag = "editor_action_favorite",
+            ),
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.editor_rename),
+                icon = Icons.Outlined.Edit,
+                onClick = { renameTarget = editingName },
+                testTag = "editor_action_rename",
+            ),
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.editor_delete),
+                icon = Icons.Outlined.Delete,
+                onClick = { deleteTarget = editingName },
+                testTag = "editor_action_delete",
+                destructive = true,
+            ),
+        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (editorState.menuExpanded) {
+                            Modifier.blur(8.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    topBar = {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                        ) {
+                            Column {
+                                TopAppBar(
+                                    title = {
+                                        Column {
+                                            Text(
+                                                text = editingName,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (state.isDirty) {
+                                                Text(
+                                                    text = stringResource(R.string.editor_unsaved),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    navigationIcon = {
+                                        IconButton(
+                                            onClick = onCloseEditor,
+                                            modifier = Modifier.testTag("workspace_editor_back"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                                contentDescription = stringResource(R.string.back),
+                                            )
+                                        }
+                                    },
+                                    colors = TopAppBarDefaults.topAppBarColors(
+                                        containerColor = Color.Transparent,
+                                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                )
+                                AnimatedVisibility(
+                                    visible = editorState.searchOpen && !editorState.preview,
+                                ) {
+                                    MarkdownEditorSearchRow(state = editorState)
+                                }
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                        .copy(alpha = 0.45f),
                                 )
                             }
                         }
                     },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = onCloseEditor,
-                            modifier = Modifier.testTag("workspace_editor_back"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                            )
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            MarkdownEditorPane(
-                content = state.editingContent,
-                onContentChange = onEditorContentChange,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) { innerPadding ->
+                    MarkdownEditorPane(
+                        content = state.editingContent,
+                        onContentChange = onEditorContentChange,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                        state = editorState,
+                        fontSizeSp = state.editorFontSize,
+                        onFontSizeChange = onEditorFontSizeChange,
+                    )
+                }
+            }
+            MarkdownEditorFabOverlay(
+                state = editorState,
                 fontSizeSp = state.editorFontSize,
                 onFontSizeChange = onEditorFontSizeChange,
-                actionsAfterSearch = listOf(
-                    MarkdownEditorMenuAction(
-                        label = stringResource(R.string.workspace_save),
-                        icon = Icons.Outlined.Save,
-                        onClick = onSave,
-                        testTag = "editor_action_save",
-                    ),
-                    MarkdownEditorMenuAction(
-                        label = stringResource(R.string.editor_save_as),
-                        icon = Icons.Outlined.Description,
-                        onClick = {
-                            val targetName = if (editingName.contains('.')) {
-                                editingName
-                            } else {
-                                "$editingName.md"
-                            }
-                            pendingSaveAsContent = state.editingContent
-                            saveAsLauncher.launch(targetName)
-                        },
-                        testTag = "editor_action_save_as",
-                    ),
-                    MarkdownEditorMenuAction(
-                        label = stringResource(R.string.editor_export),
-                        icon = Icons.Outlined.FileDownload,
-                        onClick = { showExportSheet = true },
-                        testTag = "editor_action_export",
-                    ),
-                ),
-                actionsAfterAppearance = listOf(
-                    MarkdownEditorMenuAction(
-                        label = stringResource(
-                            if (isFavorite) {
-                                R.string.editor_favorite_remove
-                            } else {
-                                R.string.editor_favorite_add
-                            },
-                        ),
-                        icon = Icons.Outlined.Star,
-                        onClick = { onToggleFavorite(editingName) },
-                        testTag = "editor_action_favorite",
-                    ),
-                    MarkdownEditorMenuAction(
-                        label = stringResource(R.string.editor_rename),
-                        icon = Icons.Outlined.Edit,
-                        onClick = { renameTarget = editingName },
-                        testTag = "editor_action_rename",
-                    ),
-                    MarkdownEditorMenuAction(
-                        label = stringResource(R.string.editor_delete),
-                        icon = Icons.Outlined.Delete,
-                        onClick = { deleteTarget = editingName },
-                        testTag = "editor_action_delete",
-                        destructive = true,
-                    ),
-                ),
+                actionsAfterSearch = actionsAfterSearch,
+                actionsAfterAppearance = actionsAfterAppearance,
             )
         }
         if (showExportSheet) {
@@ -375,6 +428,30 @@ fun WorkspaceScreen(
                 },
                 actions = {
                     IconButton(
+                        onClick = onToggleFavoritesOnly,
+                        modifier = Modifier.testTag("workspace_favorites_filter"),
+                    ) {
+                        Icon(
+                            imageVector = if (state.favoritesOnly) {
+                                Icons.Filled.Star
+                            } else {
+                                Icons.Outlined.Star
+                            },
+                            contentDescription = stringResource(
+                                if (state.favoritesOnly) {
+                                    R.string.workspace_show_all
+                                } else {
+                                    R.string.workspace_show_favorites
+                                },
+                            ),
+                            tint = if (state.favoritesOnly) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                        )
+                    }
+                    IconButton(
                         onClick = { searchExpanded = !searchExpanded },
                         modifier = Modifier.testTag("workspace_search_toggle"),
                     ) {
@@ -446,10 +523,10 @@ fun WorkspaceScreen(
                 ) {
                     Text(
                         text = stringResource(
-                            if (state.query.isBlank()) {
-                                R.string.workspace_empty
-                            } else {
-                                R.string.workspace_no_results
+                            when {
+                                state.query.isNotBlank() -> R.string.workspace_no_results
+                                state.favoritesOnly -> R.string.workspace_no_favorites
+                                else -> R.string.workspace_empty
                             },
                         ),
                         style = MaterialTheme.typography.bodyMedium,

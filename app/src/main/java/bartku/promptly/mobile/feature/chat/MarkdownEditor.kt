@@ -7,16 +7,14 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,7 +71,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -136,63 +136,120 @@ data class MarkdownEditorMenuAction(
     val destructive: Boolean = false,
 )
 
+@Stable
+class MarkdownEditorState(
+    initialContent: String,
+    initialPreview: Boolean = false,
+) {
+    var preview by mutableStateOf(initialPreview)
+    var searchOpen by mutableStateOf(false)
+    var searchQuery by mutableStateOf("")
+    var currentMatch by mutableStateOf(0)
+    var menuExpanded by mutableStateOf(false)
+    var showAppearance by mutableStateOf(false)
+    var fieldValue by mutableStateOf(
+        TextFieldValue(
+            text = initialContent,
+            selection = TextRange(initialContent.length),
+        ),
+    )
+    val editorFocusRequester = FocusRequester()
+
+    internal fun syncContent(content: String) {
+        if (fieldValue.text != content) {
+            fieldValue = TextFieldValue(
+                text = content,
+                selection = TextRange(content.length.coerceAtLeast(0)),
+            )
+        }
+    }
+
+    fun openSearch() {
+        if (preview) preview = false
+        searchOpen = true
+    }
+
+    fun closeSearch() {
+        searchOpen = false
+        searchQuery = ""
+        currentMatch = 0
+    }
+
+    fun goToMatch(delta: Int) {
+        val list = findMatches(
+            text = fieldValue.text,
+            query = searchQuery,
+            active = searchOpen,
+        )
+        if (list.isEmpty()) return
+        currentMatch = ((currentMatch + delta) % list.size + list.size) % list.size
+        val range = list[currentMatch]
+        fieldValue = fieldValue.copy(
+            selection = TextRange(
+                range.first,
+                (range.last + 1).coerceAtMost(fieldValue.text.length),
+            ),
+        )
+        runCatching { editorFocusRequester.requestFocus() }
+    }
+}
+
+private fun findMatches(
+    text: String,
+    query: String,
+    active: Boolean = true,
+): List<IntRange> {
+    if (!active || query.isEmpty() || text.isEmpty()) return emptyList()
+    val result = mutableListOf<IntRange>()
+    var index = 0
+    while (index <= text.length) {
+        val found = text.indexOf(query, startIndex = index, ignoreCase = true)
+        if (found < 0) break
+        result += found until (found + query.length)
+        index = found + query.length.coerceAtLeast(1)
+    }
+    return result
+}
+
+@Composable
+fun rememberMarkdownEditorState(
+    initialContent: String,
+    initialPreview: Boolean = false,
+): MarkdownEditorState = remember { MarkdownEditorState(initialContent, initialPreview) }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MarkdownEditorPane(
     content: String,
     onContentChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    state: MarkdownEditorState? = null,
     initialPreview: Boolean = false,
     fontSizeSp: Float = DEFAULT_EDITOR_FONT_SIZE,
     onFontSizeChange: (Float) -> Unit = {},
-    actionsAfterSearch: List<MarkdownEditorMenuAction> = emptyList(),
-    actionsAfterAppearance: List<MarkdownEditorMenuAction> = emptyList(),
 ) {
-    var preview by rememberSaveable { mutableStateOf(initialPreview) }
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var currentMatch by remember { mutableStateOf(0) }
-    var menuExpanded by remember { mutableStateOf(false) }
-    var showAppearance by remember { mutableStateOf(false) }
-    var fieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = content,
-                selection = TextRange(content.length),
-            ),
-        )
-    }
+    val editorState = state ?: remember { MarkdownEditorState(content, initialPreview) }
     val context = LocalContext.current
     val clipboard = remember(context) {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     }
     val density = LocalDensity.current
-    val editorFocusRequester = remember { FocusRequester() }
-    val searchFocusRequester = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     val safeFontSize = fontSizeSp.coerceIn(12f, 24f)
     val lineHeightSp = safeFontSize * 1.45f
     val lineHeightDp = with(density) { lineHeightSp.sp.toDp() }
     val topInsetLines = ceil(60.dp / lineHeightDp).toInt().coerceAtLeast(2)
     val topInsetDp = lineHeightDp * topInsetLines
-    val matches = remember(searchOpen, searchQuery, fieldValue.text) {
-        if (!searchOpen || searchQuery.isEmpty()) {
-            emptyList()
-        } else {
-            buildList {
-                var index = 0
-                while (index <= fieldValue.text.length) {
-                    val found = fieldValue.text.indexOf(
-                        searchQuery,
-                        startIndex = index,
-                        ignoreCase = true,
-                    )
-                    if (found < 0) break
-                    add(found until (found + searchQuery.length))
-                    index = found + searchQuery.length.coerceAtLeast(1)
-                }
-            }
-        }
+    val matches = remember(
+        editorState.searchOpen,
+        editorState.searchQuery,
+        editorState.fieldValue.text,
+    ) {
+        findMatches(
+            text = editorState.fieldValue.text,
+            query = editorState.searchQuery,
+            active = editorState.searchOpen,
+        )
     }
     val transformation = remember(
         colors.primary,
@@ -201,7 +258,7 @@ fun MarkdownEditorPane(
         colors.onSurfaceVariant,
         topInsetLines,
         matches,
-        currentMatch,
+        editorState.currentMatch,
     ) {
         MarkdownEditorVisualTransformation(
             topInsetLines = topInsetLines,
@@ -211,38 +268,31 @@ fun MarkdownEditorPane(
             linkColor = colors.primary,
             mutedColor = colors.onSurfaceVariant,
             matches = matches,
-            currentMatch = currentMatch,
+            currentMatch = editorState.currentMatch,
         )
     }
 
     LaunchedEffect(content) {
-        if (fieldValue.text != content) {
-            fieldValue = TextFieldValue(
-                text = content,
-                selection = TextRange(content.length.coerceAtLeast(0)),
-            )
-        }
+        editorState.syncContent(content)
     }
     LaunchedEffect(matches.size) {
-        if (currentMatch >= matches.size) currentMatch = 0
-    }
-    LaunchedEffect(searchOpen) {
-        if (searchOpen && !preview) {
-            delay(60)
-            runCatching { searchFocusRequester.requestFocus() }
-        }
+        if (editorState.currentMatch >= matches.size) editorState.currentMatch = 0
     }
 
     fun updateText(newText: String, selection: TextRange) {
-        fieldValue = TextFieldValue(text = newText, selection = selection)
+        editorState.fieldValue = TextFieldValue(text = newText, selection = selection)
         onContentChange(newText)
     }
 
     fun selectionBounds(): Pair<Int, Int> {
-        val start = minOf(fieldValue.selection.start, fieldValue.selection.end)
-            .coerceIn(0, fieldValue.text.length)
-        val end = maxOf(fieldValue.selection.start, fieldValue.selection.end)
-            .coerceIn(0, fieldValue.text.length)
+        val start = minOf(
+            editorState.fieldValue.selection.start,
+            editorState.fieldValue.selection.end,
+        ).coerceIn(0, editorState.fieldValue.text.length)
+        val end = maxOf(
+            editorState.fieldValue.selection.start,
+            editorState.fieldValue.selection.end,
+        ).coerceIn(0, editorState.fieldValue.text.length)
         return start to end
     }
 
@@ -258,7 +308,7 @@ fun MarkdownEditorPane(
         clipboard?.setPrimaryClip(
             ClipData.newPlainText(
                 "Promptly",
-                fieldValue.text.substring(start, end),
+                editorState.fieldValue.text.substring(start, end),
             ),
         )
     }
@@ -267,7 +317,7 @@ fun MarkdownEditorPane(
         val (start, end) = selectionBounds()
         if (start == end) return
         copySelection()
-        val text = fieldValue.text
+        val text = editorState.fieldValue.text
         updateText(
             text.substring(0, start) + text.substring(end),
             TextRange(start),
@@ -277,13 +327,13 @@ fun MarkdownEditorPane(
     fun pasteClipboard() {
         val pasted = clipboardText() ?: return
         val (start, end) = selectionBounds()
-        val text = fieldValue.text
+        val text = editorState.fieldValue.text
         val newText = text.substring(0, start) + pasted + text.substring(end)
         updateText(newText, TextRange(start + pasted.length))
     }
 
     fun wrapSelection(prefix: String, suffix: String) {
-        val text = fieldValue.text
+        val text = editorState.fieldValue.text
         val (start, end) = selectionBounds()
         val newText = if (start == end) {
             text.substring(0, start) + prefix + suffix + text.substring(end)
@@ -300,7 +350,7 @@ fun MarkdownEditorPane(
     }
 
     fun transformSelectedLines(transform: (List<String>) -> List<String>) {
-        val text = fieldValue.text
+        val text = editorState.fieldValue.text
         val (start, end) = selectionBounds()
         val lineStart = if (start == 0) 0 else text.lastIndexOf('\n', start - 1) + 1
         val nextBreak = text.indexOf('\n', end.coerceAtMost(text.length))
@@ -369,7 +419,7 @@ fun MarkdownEditorPane(
     }
 
     fun insertLink() {
-        val text = fieldValue.text
+        val text = editorState.fieldValue.text
         val (start, end) = selectionBounds()
         val label = if (start == end) "text" else text.substring(start, end)
         val url = "url"
@@ -380,7 +430,7 @@ fun MarkdownEditorPane(
     }
 
     fun insertCodeBlock() {
-        val text = fieldValue.text
+        val text = editorState.fieldValue.text
         val (start, end) = selectionBounds()
         val prefix = "```\n"
         val suffix = "\n```"
@@ -395,377 +445,229 @@ fun MarkdownEditorPane(
         updateText(newText, selection)
     }
 
-    fun goToMatch(delta: Int) {
-        val count = matches.size
-        if (count == 0) return
-        currentMatch = ((currentMatch + delta) % count + count) % count
-        val range = matches[currentMatch]
-        fieldValue = fieldValue.copy(
-            selection = TextRange(range.first, (range.last + 1).coerceAtMost(fieldValue.text.length)),
-        )
-        runCatching { editorFocusRequester.requestFocus() }
-    }
-
-    fun openSearch() {
-        if (preview) preview = false
-        searchOpen = true
-    }
-
-    fun closeSearch() {
-        searchOpen = false
-        searchQuery = ""
-        currentMatch = 0
-    }
-
-    val actions = buildList {
-        add(
-            MarkdownEditorMenuAction(
-                label = stringResource(
-                    if (preview) R.string.editor_toggle_edit else R.string.editor_toggle_preview,
-                ),
-                icon = if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
-                onClick = { preview = !preview },
-                testTag = "editor_action_toggle_preview",
-            ),
-        )
-        add(
-            MarkdownEditorMenuAction(
-                label = stringResource(R.string.editor_search),
-                icon = Icons.Outlined.Search,
-                onClick = ::openSearch,
-                testTag = "editor_action_search",
-            ),
-        )
-        addAll(actionsAfterSearch)
-        add(
-            MarkdownEditorMenuAction(
-                label = stringResource(R.string.editor_appearance),
-                icon = Icons.Outlined.Tune,
-                onClick = { showAppearance = true },
-                testTag = "editor_action_appearance",
-            ),
-        )
-        addAll(actionsAfterAppearance)
-    }
-
     Box(modifier = modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (menuExpanded) Modifier.blur(6.dp) else Modifier),
-        ) {
-            AnimatedVisibility(
-                visible = searchOpen && !preview,
-                enter = expandVertically(animationSpec = androidx.compose.animation.core.tween(150)) +
-                    fadeIn(androidx.compose.animation.core.tween(150)),
-                exit = shrinkVertically(
-                    animationSpec = androidx.compose.animation.core.tween(120),
-                ) + fadeOut(androidx.compose.animation.core.tween(120)),
-            ) {
-                EditorSearchBar(
-                    query = searchQuery,
-                    onQueryChange = {
-                        searchQuery = it
-                        currentMatch = 0
-                    },
-                    matchCount = matches.size,
-                    currentMatch = currentMatch,
-                    onPrevious = { goToMatch(-1) },
-                    onNext = { goToMatch(1) },
-                    onClose = ::closeSearch,
-                    searchFocusRequester = searchFocusRequester,
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .background(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(14.dp),
+        if (editorState.preview) {
+            if (content.isBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    Text(
+                        text = stringResource(R.string.editor_preview_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                val baseFontScale = density.fontScale
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = density.density,
+                        fontScale = baseFontScale * (safeFontSize / DEFAULT_EDITOR_FONT_SIZE),
                     ),
-            ) {
-                if (preview) {
-                    if (content.isBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                            contentAlignment = Alignment.TopStart,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.editor_preview_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        val baseFontScale = density.fontScale
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            LocalDensity provides Density(
-                                density = density.density,
-                                fontScale = baseFontScale * (safeFontSize / DEFAULT_EDITOR_FONT_SIZE),
-                            ),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(16.dp)
-                                    .testTag("markdown_preview"),
-                            ) {
-                                MarkdownPreview(text = content)
-                            }
-                        }
-                    }
-                } else {
-                    val hasSelection = fieldValue.selection.start != fieldValue.selection.end
-                    BasicTextField(
-                        value = fieldValue,
-                        onValueChange = { updated ->
-                            fieldValue = updated
-                            onContentChange(updated.text)
-                        },
+                ) {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 14.dp)
-                            .padding(bottom = 16.dp)
-                            .focusRequester(editorFocusRequester)
-                            .testTag("markdown_editor_input"),
-                        textStyle = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = safeFontSize.sp,
-                            lineHeight = lineHeightSp.sp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        visualTransformation = transformation,
-                        decorationBox = { innerTextField ->
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                if (fieldValue.text.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.editor_placeholder),
-                                        style = TextStyle(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = safeFontSize.sp,
-                                            lineHeight = lineHeightSp.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                        modifier = Modifier.padding(top = topInsetDp),
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        },
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(horizontal = 8.dp)
-                            .padding(top = 8.dp)
-                            .zIndex(2f)
-                            .testTag("markdown_format_toolbar"),
-                        shape = RoundedCornerShape(26.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 8.dp,
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                        ),
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
+                            .testTag("markdown_preview"),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.ContentCut,
-                                description = stringResource(R.string.editor_cut),
-                                tag = "editor_toolbar_cut",
-                                enabled = hasSelection,
-                                onClick = ::cutSelection,
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.ContentCopy,
-                                description = stringResource(R.string.editor_copy),
-                                tag = "editor_toolbar_copy",
-                                enabled = hasSelection,
-                                onClick = ::copySelection,
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.ContentPaste,
-                                description = stringResource(R.string.editor_paste),
-                                tag = "editor_toolbar_paste",
-                                onClick = ::pasteClipboard,
-                            )
-                            EditorToolbarDivider()
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.FormatBold,
-                                description = stringResource(R.string.editor_bold),
-                                tag = "editor_toolbar_bold",
-                                onClick = { wrapSelection("**", "**") },
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.FormatItalic,
-                                description = stringResource(R.string.editor_italic),
-                                tag = "editor_toolbar_italic",
-                                onClick = { wrapSelection("*", "*") },
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.Title,
-                                description = stringResource(R.string.editor_heading),
-                                tag = "editor_toolbar_heading",
-                                onClick = ::toggleHeading,
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.FormatListBulleted,
-                                description = stringResource(R.string.editor_bullet_list),
-                                tag = "editor_toolbar_bullet",
-                                onClick = {
-                                    applyLinePrefix(BULLET_PREFIX) { "- " }
-                                },
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.Code,
-                                description = stringResource(R.string.editor_inline_code),
-                                tag = "editor_toolbar_inline_code",
-                                onClick = { wrapSelection("`", "`") },
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.Link,
-                                description = stringResource(R.string.editor_link),
-                                tag = "editor_toolbar_link",
-                                onClick = ::insertLink,
-                            )
-                            EditorToolbarDivider()
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.FormatStrikethrough,
-                                description = stringResource(R.string.editor_strikethrough),
-                                tag = "editor_toolbar_strikethrough",
-                                onClick = { wrapSelection("~~", "~~") },
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.FormatListNumbered,
-                                description = stringResource(R.string.editor_numbered_list),
-                                tag = "editor_toolbar_numbered",
-                                onClick = {
-                                    applyLinePrefix(NUMBERED_PREFIX) { index -> "$index. " }
-                                },
-                            )
-                            EditorToolbarIcon(
-                                icon = Icons.Outlined.FormatQuote,
-                                description = stringResource(R.string.editor_quote),
-                                tag = "editor_toolbar_quote",
-                                onClick = {
-                                    applyLinePrefix(QUOTE_PREFIX) { "> " }
-                                },
-                            )
-                            EditorToolbarCodeBlockButton(
-                                description = stringResource(R.string.editor_code_block),
-                                onClick = ::insertCodeBlock,
+                        MarkdownPreview(text = content)
+                    }
+                }
+            }
+        } else {
+            val hasSelection = editorState.fieldValue.selection.start !=
+                editorState.fieldValue.selection.end
+            BasicTextField(
+                value = editorState.fieldValue,
+                onValueChange = { updated ->
+                    editorState.fieldValue = updated
+                    onContentChange(updated.text)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp)
+                    .focusRequester(editorState.editorFocusRequester)
+                    .testTag("markdown_editor_input"),
+                textStyle = TextStyle(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = safeFontSize.sp,
+                    lineHeight = lineHeightSp.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                visualTransformation = transformation,
+                decorationBox = { innerTextField ->
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (editorState.fieldValue.text.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.editor_placeholder),
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = safeFontSize.sp,
+                                    lineHeight = lineHeightSp.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
+                                modifier = Modifier.padding(top = topInsetDp),
                             )
                         }
+                        innerTextField()
                     }
-                }
-            }
-        }
-
-        if (menuExpanded) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(Color.Black.copy(alpha = 0.32f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { menuExpanded = false }
-                    .testTag("editor_fab_scrim"),
+                },
             )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AnimatedVisibility(
-                visible = menuExpanded,
-                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
-                exit = fadeOut(androidx.compose.animation.core.tween(100)),
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    actions.forEach { action ->
-                        EditorFabActionRow(
-                            action = action,
-                            onClick = {
-                                menuExpanded = false
-                                action.onClick()
-                            },
-                        )
-                    }
-                }
-            }
             Surface(
-                onClick = { menuExpanded = !menuExpanded },
                 modifier = Modifier
-                    .size(56.dp)
-                    .testTag("markdown_editor_fab"),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shadowElevation = 6.dp,
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 8.dp)
+                    .padding(top = 8.dp)
+                    .zIndex(2f)
+                    .testTag("markdown_format_toolbar"),
+                shape = RoundedCornerShape(26.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                ),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (menuExpanded) Icons.Outlined.Close else Icons.Outlined.Menu,
-                        contentDescription = stringResource(
-                            if (menuExpanded) R.string.close else R.string.more_options,
-                        ),
-                        modifier = Modifier.size(26.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.ContentCut,
+                        description = stringResource(R.string.editor_cut),
+                        tag = "editor_toolbar_cut",
+                        enabled = hasSelection,
+                        onClick = ::cutSelection,
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.ContentCopy,
+                        description = stringResource(R.string.editor_copy),
+                        tag = "editor_toolbar_copy",
+                        enabled = hasSelection,
+                        onClick = ::copySelection,
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.ContentPaste,
+                        description = stringResource(R.string.editor_paste),
+                        tag = "editor_toolbar_paste",
+                        onClick = ::pasteClipboard,
+                    )
+                    EditorToolbarDivider()
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.FormatBold,
+                        description = stringResource(R.string.editor_bold),
+                        tag = "editor_toolbar_bold",
+                        onClick = { wrapSelection("**", "**") },
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.FormatItalic,
+                        description = stringResource(R.string.editor_italic),
+                        tag = "editor_toolbar_italic",
+                        onClick = { wrapSelection("*", "*") },
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.Title,
+                        description = stringResource(R.string.editor_heading),
+                        tag = "editor_toolbar_heading",
+                        onClick = ::toggleHeading,
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.FormatListBulleted,
+                        description = stringResource(R.string.editor_bullet_list),
+                        tag = "editor_toolbar_bullet",
+                        onClick = {
+                            applyLinePrefix(BULLET_PREFIX) { "- " }
+                        },
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.Code,
+                        description = stringResource(R.string.editor_inline_code),
+                        tag = "editor_toolbar_inline_code",
+                        onClick = { wrapSelection("`", "`") },
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.Link,
+                        description = stringResource(R.string.editor_link),
+                        tag = "editor_toolbar_link",
+                        onClick = ::insertLink,
+                    )
+                    EditorToolbarDivider()
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.FormatStrikethrough,
+                        description = stringResource(R.string.editor_strikethrough),
+                        tag = "editor_toolbar_strikethrough",
+                        onClick = { wrapSelection("~~", "~~") },
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.FormatListNumbered,
+                        description = stringResource(R.string.editor_numbered_list),
+                        tag = "editor_toolbar_numbered",
+                        onClick = {
+                            applyLinePrefix(NUMBERED_PREFIX) { index -> "$index. " }
+                        },
+                    )
+                    EditorToolbarIcon(
+                        icon = Icons.Outlined.FormatQuote,
+                        description = stringResource(R.string.editor_quote),
+                        tag = "editor_toolbar_quote",
+                        onClick = {
+                            applyLinePrefix(QUOTE_PREFIX) { "> " }
+                        },
+                    )
+                    EditorToolbarCodeBlockButton(
+                        description = stringResource(R.string.editor_code_block),
+                        onClick = ::insertCodeBlock,
                     )
                 }
             }
         }
-    }
-
-    if (showAppearance) {
-        EditorAppearanceSheet(
-            fontSizeSp = safeFontSize,
-            onFontSizeChange = onFontSizeChange,
-            onDismiss = { showAppearance = false },
-        )
     }
 }
 
 @Composable
-private fun EditorSearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    matchCount: Int,
-    currentMatch: Int,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onClose: () -> Unit,
-    searchFocusRequester: FocusRequester,
+fun MarkdownEditorSearchRow(
+    state: MarkdownEditorState,
+    modifier: Modifier = Modifier,
 ) {
+    val matches = remember(
+        state.searchOpen,
+        state.searchQuery,
+        state.fieldValue.text,
+    ) {
+        findMatches(
+            text = state.fieldValue.text,
+            query = state.searchQuery,
+            active = state.searchOpen,
+        )
+    }
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(60)
+        runCatching { searchFocusRequester.requestFocus() }
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("editor_header_search_row"),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -779,8 +681,11 @@ private fun EditorSearchBar(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = state.searchQuery,
+                    onValueChange = {
+                        state.searchQuery = it
+                        state.currentMatch = 0
+                    },
                     singleLine = true,
                     textStyle = TextStyle(
                         fontSize = 14.sp,
@@ -810,7 +715,7 @@ private fun EditorSearchBar(
                                 modifier = Modifier.weight(1f),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
-                                if (query.isEmpty()) {
+                                if (state.searchQuery.isEmpty()) {
                                     Text(
                                         text = stringResource(R.string.editor_search_placeholder),
                                         fontSize = 14.sp,
@@ -823,16 +728,16 @@ private fun EditorSearchBar(
                     },
                 )
             }
-            if (query.isNotEmpty()) {
+            if (state.searchQuery.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (matchCount == 0) {
+                    text = if (matches.isEmpty()) {
                         stringResource(R.string.editor_search_no_results)
                     } else {
                         stringResource(
                             R.string.editor_search_count,
-                            currentMatch + 1,
-                            matchCount,
+                            state.currentMatch + 1,
+                            matches.size,
                         )
                     },
                     style = MaterialTheme.typography.labelSmall,
@@ -841,8 +746,8 @@ private fun EditorSearchBar(
                 )
             }
             IconButton(
-                onClick = onPrevious,
-                enabled = matchCount > 0,
+                onClick = { state.goToMatch(-1) },
+                enabled = matches.isNotEmpty(),
                 modifier = Modifier.size(36.dp).testTag("editor_search_previous"),
             ) {
                 Icon(
@@ -852,8 +757,8 @@ private fun EditorSearchBar(
                 )
             }
             IconButton(
-                onClick = onNext,
-                enabled = matchCount > 0,
+                onClick = { state.goToMatch(1) },
+                enabled = matches.isNotEmpty(),
                 modifier = Modifier.size(36.dp).testTag("editor_search_next"),
             ) {
                 Icon(
@@ -863,7 +768,7 @@ private fun EditorSearchBar(
                 )
             }
             IconButton(
-                onClick = onClose,
+                onClick = { state.closeSearch() },
                 modifier = Modifier.size(36.dp).testTag("editor_search_close"),
             ) {
                 Icon(
@@ -873,6 +778,122 @@ private fun EditorSearchBar(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MarkdownEditorFabOverlay(
+    state: MarkdownEditorState,
+    modifier: Modifier = Modifier,
+    fontSizeSp: Float = DEFAULT_EDITOR_FONT_SIZE,
+    onFontSizeChange: (Float) -> Unit = {},
+    actionsAfterSearch: List<MarkdownEditorMenuAction> = emptyList(),
+    actionsAfterAppearance: List<MarkdownEditorMenuAction> = emptyList(),
+) {
+    val safeFontSize = fontSizeSp.coerceIn(12f, 24f)
+    val actions = buildList {
+        add(
+            MarkdownEditorMenuAction(
+                label = stringResource(
+                    if (state.preview) R.string.editor_toggle_edit else R.string.editor_toggle_preview,
+                ),
+                icon = if (state.preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
+                onClick = {
+                    state.preview = !state.preview
+                    if (state.preview) state.closeSearch()
+                },
+                testTag = "editor_action_toggle_preview",
+            ),
+        )
+        add(
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.editor_search),
+                icon = Icons.Outlined.Search,
+                onClick = { state.openSearch() },
+                testTag = "editor_action_search",
+            ),
+        )
+        addAll(actionsAfterSearch)
+        add(
+            MarkdownEditorMenuAction(
+                label = stringResource(R.string.editor_appearance),
+                icon = Icons.Outlined.Tune,
+                onClick = { state.showAppearance = true },
+                testTag = "editor_action_appearance",
+            ),
+        )
+        addAll(actionsAfterAppearance)
+    }
+    Box(modifier = modifier.fillMaxSize()) {
+        if (state.menuExpanded) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { state.menuExpanded = false }
+                    .testTag("editor_fab_scrim"),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AnimatedVisibility(
+                visible = state.menuExpanded,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { it / 3 }),
+                exit = fadeOut(androidx.compose.animation.core.tween(100)),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    actions.forEach { action ->
+                        EditorFabActionRow(
+                            action = action,
+                            onClick = {
+                                state.menuExpanded = false
+                                action.onClick()
+                            },
+                        )
+                    }
+                }
+            }
+            Surface(
+                onClick = { state.menuExpanded = !state.menuExpanded },
+                modifier = Modifier
+                    .size(56.dp)
+                    .testTag("markdown_editor_fab"),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 6.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (state.menuExpanded) Icons.Outlined.Close else Icons.Outlined.Menu,
+                        contentDescription = stringResource(
+                            if (state.menuExpanded) R.string.close else R.string.more_options,
+                        ),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+        }
+    }
+    if (state.showAppearance) {
+        EditorAppearanceSheet(
+            fontSizeSp = safeFontSize,
+            onFontSizeChange = onFontSizeChange,
+            onDismiss = { state.showAppearance = false },
+        )
     }
 }
 
@@ -1268,6 +1289,7 @@ fun MarkdownEditorDialog(
     var showExportSheet by remember { mutableStateOf(false) }
     var pendingSaveAsContent by remember { mutableStateOf<String?>(null) }
     var pendingPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
+    val editorState = remember { MarkdownEditorState(initialContent) }
     val safeName = name.ifBlank { "dokument.md" }
     val documentExists = isWorkspaceDocument(safeName)
     val favorite = isFavorite(safeName)
@@ -1360,53 +1382,79 @@ fun MarkdownEditorDialog(
         ),
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("markdown_editor_close"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.close),
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (editorState.menuExpanded) {
+                                Modifier.blur(8.dp)
+                            } else {
+                                Modifier
+                            },
                         )
+                        .statusBarsPadding()
+                        .navigationBarsPadding(),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = onDismiss,
+                                    modifier = Modifier.testTag("markdown_editor_close"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.close),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.editor_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .testTag("markdown_editor_name"),
+                                label = { Text(stringResource(R.string.workspace_new_name)) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                            )
+                            AnimatedVisibility(
+                                visible = editorState.searchOpen && !editorState.preview,
+                            ) {
+                                MarkdownEditorSearchRow(state = editorState)
+                            }
+                        }
                     }
-                    Text(
-                        text = stringResource(R.string.editor_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    MarkdownEditorPane(
+                        content = content,
+                        onContentChange = { content = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        state = editorState,
+                        fontSizeSp = fontSizeSp,
+                        onFontSizeChange = onFontSizeChange,
                     )
                 }
-                Spacer(Modifier.width(4.dp))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                        .testTag("markdown_editor_name"),
-                    label = { Text(stringResource(R.string.workspace_new_name)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                )
-                MarkdownEditorPane(
-                    content = content,
-                    onContentChange = { content = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(top = 4.dp),
+                MarkdownEditorFabOverlay(
+                    state = editorState,
                     fontSizeSp = fontSizeSp,
                     onFontSizeChange = onFontSizeChange,
                     actionsAfterSearch = actionsAfterSearch,

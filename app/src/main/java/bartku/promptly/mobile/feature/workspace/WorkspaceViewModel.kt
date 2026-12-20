@@ -24,6 +24,7 @@ data class WorkspaceUiState(
     val isDirty: Boolean = false,
     val notice: String? = null,
     val favorites: Set<String> = emptySet(),
+    val favoritesOnly: Boolean = false,
     val editorFontSize: Float = 14f,
 )
 
@@ -45,9 +46,9 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                     state.copy(
                         favorites = favorites,
                         editorFontSize = settings.editorFontSize,
-                        documents = sortDocuments(state.documents, favorites),
                     )
                 }
+                refresh()
             }
         }
         refresh()
@@ -64,13 +65,22 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refresh() {
         viewModelScope.launch {
-            val query = _state.value.query
+            val current = _state.value
             val docs = runCatching {
-                if (query.isBlank()) repository.listDocuments() else repository.search(query)
+                if (current.query.isBlank()) {
+                    repository.listDocuments()
+                } else {
+                    repository.search(current.query)
+                }
             }.getOrDefault(emptyList())
+            val visible = if (current.favoritesOnly) {
+                docs.filter { it.name in favorites }
+            } else {
+                docs
+            }
             _state.update {
                 it.copy(
-                    documents = sortDocuments(docs, favorites),
+                    documents = sortDocuments(visible, favorites),
                     isLoading = false,
                 )
             }
@@ -79,6 +89,11 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun onQueryChange(query: String) {
         _state.update { it.copy(query = query) }
+        refresh()
+    }
+
+    fun toggleFavoritesOnly() {
+        _state.update { it.copy(favoritesOnly = !it.favoritesOnly) }
         refresh()
     }
 

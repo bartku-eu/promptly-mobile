@@ -140,6 +140,9 @@
     <string name="editor_export_failed">Could not export the document.</string>
     <string name="editor_toggle_preview">Preview</string>
     <string name="editor_toggle_edit">Edit</string>
+    <string name="workspace_show_favorites">Show favorites only</string>
+    <string name="workspace_show_all">Show all documents</string>
+    <string name="workspace_no_favorites">No favorite documents.</string>
     <string name="welcome_title">How can I help?</string>
     <string name="welcome_subtitle">Ask, plan, or create something together.</string>
 
