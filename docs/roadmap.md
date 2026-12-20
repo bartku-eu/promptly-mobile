@@ -82,10 +82,11 @@ Implemented and checkpointed:
 - Stage 84 — Multiple sidebar drafts, message tap/long-press actions and TXTly-style Markdown editor
 - Stage 85 — Editor FAB actions: preview toggle, search, save/export, appearance, favorites, rename and delete
 - Stage 86 — Full-window blur, unified editor background, header search and workspace favorites filter
+- Stage 87 — Editor formatting toolbar: snapping scroll, pinned settings gear and two-row layout
 
-Phase: **RC**. Candidate Build `261220034` (`versionCode` 198) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220034/`
-and `rc-261220034` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261220053` (`versionCode` 217) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220053/`
+and `rc-261220053` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -538,6 +539,28 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 87 — Editor formatting toolbar: snapping scroll, pinned settings gear and two-row layout
+
+Status: **implemented** in Build `261220053`.
+
+- Reworked the Markdown formatting toolbar into fixed-width action slots. In the
+  default scrollable layout the viewport shows only whole slots, clips the next
+  action completely beyond the edge and snaps the offset to a slot boundary
+  after drag/fling, so no icon is left half-cut under the toolbar edge. The gear
+  button is pinned to the right, outside the scrolling area and separated by a
+  divider.
+- Added a gear button on the toolbar that opens a `Formatting bar` bottom sheet
+  to choose between `Scrollable` (default) and `Two rows`. The same option is
+  available in Settings → Editor → `Formatting bar`; the choice is persisted in
+  DataStore and applies immediately to both workspace and file-card editors.
+- Two-row layout splits the 13 formatting actions across two rows with the gear
+  at the end of the second row. The two-row layout fits down to 320 dp width and
+  the editor's top clearance grows so content starts below the taller toolbar.
+- Added tests for full-icon clipping and slot alignment after drag/scroll,
+  pinned gear bounds, switching layouts from the gear sheet, narrow 320 dp
+  two-row fit, Settings toggle and persistence; added Light/Dark/Polish
+  two-row and toolbar settings sheet screenshots.
 
 ## Stage 86 — Full-window blur, unified editor background, header search and workspace favorites filter
 

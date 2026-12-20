@@ -108,6 +108,7 @@ fun WorkspaceRoute(
         onCloseEditor = viewModel::closeEditor,
         onSave = viewModel::saveDocument,
         onEditorFontSizeChange = viewModel::onEditorFontSizeChange,
+        onEditorToolbarLayoutChange = viewModel::onEditorToolbarLayoutChange,
         onToggleFavorite = viewModel::toggleFavorite,
         onToggleFavoritesOnly = viewModel::toggleFavoritesOnly,
         onRename = viewModel::renameDocument,
@@ -135,6 +136,7 @@ fun WorkspaceScreen(
     onCloseEditor: () -> Unit = {},
     onSave: () -> Unit = {},
     onEditorFontSizeChange: (Float) -> Unit = {},
+    onEditorToolbarLayoutChange: (bartku.promptly.mobile.data.settings.EditorToolbarLayout) -> Unit = {},
     onToggleFavorite: (String) -> Unit = {},
     onToggleFavoritesOnly: () -> Unit = {},
     onRename: (String, String) -> Unit = { _, _ -> },
@@ -334,6 +336,8 @@ fun WorkspaceScreen(
                         state = editorState,
                         fontSizeSp = state.editorFontSize,
                         onFontSizeChange = onEditorFontSizeChange,
+                        toolbarLayout = state.editorToolbarLayout,
+                        onToolbarLayoutChange = onEditorToolbarLayoutChange,
                     )
                 }
             }

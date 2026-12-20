@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.workspace
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import bartku.promptly.mobile.PromptlyApplication
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -34,6 +35,7 @@ class WorkspaceViewModelTest {
             container.workspaceRepository.clear()
             container.settingsRepository.clearWorkspaceFavorites()
             container.settingsRepository.setEditorFontSize(14f)
+            container.settingsRepository.setEditorToolbarLayout(EditorToolbarLayout.SCROLL)
         }
     }
 
@@ -43,6 +45,7 @@ class WorkspaceViewModelTest {
             container.workspaceRepository.clear()
             container.settingsRepository.clearWorkspaceFavorites()
             container.settingsRepository.setEditorFontSize(14f)
+            container.settingsRepository.setEditorToolbarLayout(EditorToolbarLayout.SCROLL)
         }
         Dispatchers.resetMain()
     }
@@ -93,6 +96,17 @@ class WorkspaceViewModelTest {
         awaitState(viewModel) { it.editorFontSize == 18f }
         withTimeout(10_000) {
             while (container.settingsRepository.settings.first().editorFontSize != 18f) {
+                delay(10)
+            }
+        }
+
+        viewModel.onEditorToolbarLayoutChange(EditorToolbarLayout.TWO_ROWS)
+        awaitState(viewModel) { it.editorToolbarLayout == EditorToolbarLayout.TWO_ROWS }
+        withTimeout(10_000) {
+            while (
+                container.settingsRepository.settings.first().editorToolbarLayout !=
+                EditorToolbarLayout.TWO_ROWS
+            ) {
                 delay(10)
             }
         }

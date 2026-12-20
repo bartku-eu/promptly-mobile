@@ -31,5 +31,6 @@ class SettingsMappingTest {
         assertEquals(false, settings.showReasoning)
         assertEquals(emptySet<String>(), settings.workspaceFavorites)
         assertEquals(14f, settings.editorFontSize)
+        assertEquals(EditorToolbarLayout.SCROLL, settings.editorToolbarLayout)
     }
 }

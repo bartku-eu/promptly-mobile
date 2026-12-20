@@ -67,6 +67,7 @@ import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.DraftRecord
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
@@ -4199,7 +4200,7 @@ $richCode
         assertEquals("> Item", content)
 
         composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("")
-        composeRule.onNodeWithTag("editor_toolbar_bold").performClick()
+        composeRule.onNodeWithTag("editor_toolbar_bold").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("markdown_editor_input").performTextInput("abc")
         composeRule.waitForIdle()
@@ -4351,6 +4352,290 @@ $richCode
         composeRule.onNodeWithText(context.getString(R.string.editor_favorite_add)).performClick()
         composeRule.waitForIdle()
         assertEquals("plan.md", toggled)
+    }
+
+    @Test
+    fun editorToolbarScrollShowsWholeIconsAndPinnedGear() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = "test",
+                        editorToolbarLayout = EditorToolbarLayout.SCROLL,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val toolbarTags = listOf(
+            "editor_toolbar_cut",
+            "editor_toolbar_copy",
+            "editor_toolbar_paste",
+            "editor_toolbar_bold",
+            "editor_toolbar_italic",
+            "editor_toolbar_heading",
+            "editor_toolbar_bullet",
+            "editor_toolbar_inline_code",
+            "editor_toolbar_link",
+            "editor_toolbar_strikethrough",
+            "editor_toolbar_numbered",
+            "editor_toolbar_quote",
+            "editor_toolbar_code_block",
+        )
+        val fullButtonWidth = composeRule.onNodeWithTag("editor_toolbar_bullet")
+            .fetchSemanticsNode().boundsInRoot.width
+        fun assertNoPartialIcons(phase: String) {
+            val viewport = composeRule.onNodeWithTag("editor_toolbar_scroll")
+                .fetchSemanticsNode().boundsInRoot
+            toolbarTags.forEach { tag ->
+                val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                val fullyVisible = kotlin.math.abs(bounds.width - fullButtonWidth) <= 0.5f &&
+                    bounds.left >= viewport.left - 0.5f &&
+                    bounds.right <= viewport.right + 0.5f
+                val fullyHidden = bounds.width <= 0.5f
+                assertTrue(
+                    "$phase $tag partially visible: $bounds vs $viewport",
+                    fullyVisible || fullyHidden,
+                )
+            }
+        }
+        val scrollBounds = composeRule.onNodeWithTag("editor_toolbar_scroll")
+            .fetchSemanticsNode().boundsInRoot
+        val inlineCodeBounds = composeRule.onNodeWithTag("editor_toolbar_inline_code")
+            .fetchSemanticsNode().boundsInRoot
+        val linkBounds = composeRule.onNodeWithTag("editor_toolbar_link")
+            .fetchSemanticsNode().boundsInRoot
+        val gearBounds = composeRule.onNodeWithTag("editor_toolbar_settings")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(inlineCodeBounds.right <= scrollBounds.right + 0.5f)
+        assertTrue(linkBounds.width <= 0.5f)
+        assertTrue(gearBounds.left >= scrollBounds.right)
+        assertNoPartialIcons("initial")
+
+        composeRule.onNodeWithTag("editor_toolbar_scroll").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-180f, 0f), delayMillis = 250)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1_500)
+        composeRule.waitForIdle()
+        assertNoPartialIcons("after drag")
+
+        composeRule.onNodeWithTag("editor_toolbar_code_block").performScrollTo()
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(1_500)
+        composeRule.waitForIdle()
+        val endScrollBounds = composeRule.onNodeWithTag("editor_toolbar_scroll")
+            .fetchSemanticsNode().boundsInRoot
+        val codeBlockBounds = composeRule.onNodeWithTag("editor_toolbar_code_block")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(codeBlockBounds.width > 0.5f)
+        assertTrue(codeBlockBounds.right <= endScrollBounds.right + 0.5f)
+        assertTrue(codeBlockBounds.left >= endScrollBounds.left)
+        assertNoPartialIcons("at end")
+    }
+
+    @Test
+    fun editorToolbarGearSwitchesBetweenScrollAndTwoRows() {
+        var layout by mutableStateOf(EditorToolbarLayout.SCROLL)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = "test",
+                        editorToolbarLayout = layout,
+                    ),
+                    onEditorToolbarLayoutChange = { layout = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
+        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_toolbar_layout_two_rows").performClick()
+        composeRule.waitForIdle()
+        assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
+        composeRule.onNodeWithTag("editor_toolbar_scroll").assertDoesNotExist()
+        listOf(
+            "editor_toolbar_cut",
+            "editor_toolbar_copy",
+            "editor_toolbar_paste",
+            "editor_toolbar_bold",
+            "editor_toolbar_italic",
+            "editor_toolbar_heading",
+            "editor_toolbar_bullet",
+            "editor_toolbar_inline_code",
+            "editor_toolbar_link",
+            "editor_toolbar_strikethrough",
+            "editor_toolbar_numbered",
+            "editor_toolbar_quote",
+            "editor_toolbar_code_block",
+            "editor_toolbar_settings",
+        ).forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertExists()
+        }
+        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_toolbar_layout_scroll").performClick()
+        composeRule.waitForIdle()
+        assertEquals(EditorToolbarLayout.SCROLL, layout)
+        composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
+    }
+
+    @Test
+    fun editorToolbarSettingsSheetLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Pierwszy krok",
+                        editorToolbarLayout = EditorToolbarLayout.SCROLL,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-toolbar-sheet-light.png",
+        )
+    }
+
+    @Test
+    fun editorToolbarSettingsSheetDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Pierwszy krok",
+                        editorToolbarLayout = EditorToolbarLayout.SCROLL,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-toolbar-sheet-dark.png",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+    fun editorToolbarTwoRowsFitsNarrowScreen() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "doc.md",
+                        editingContent = "test",
+                        editorToolbarLayout = EditorToolbarLayout.TWO_ROWS,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val toolbarBounds = composeRule.onNodeWithTag("markdown_format_toolbar")
+            .fetchSemanticsNode().boundsInRoot
+        listOf(
+            "editor_toolbar_cut",
+            "editor_toolbar_copy",
+            "editor_toolbar_paste",
+            "editor_toolbar_bold",
+            "editor_toolbar_italic",
+            "editor_toolbar_heading",
+            "editor_toolbar_bullet",
+            "editor_toolbar_inline_code",
+            "editor_toolbar_link",
+            "editor_toolbar_strikethrough",
+            "editor_toolbar_numbered",
+            "editor_toolbar_quote",
+            "editor_toolbar_code_block",
+            "editor_toolbar_settings",
+        ).forEach { tag ->
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag out of toolbar: $bounds vs $toolbarBounds", bounds.width > 0.5f)
+            assertTrue(
+                "$tag clipped: $bounds vs $toolbarBounds",
+                bounds.left >= toolbarBounds.left - 0.5f &&
+                    bounds.right <= toolbarBounds.right + 0.5f,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    fun settingsEditorToolbarLayoutToggleChangesLayout() {
+        var layout by mutableStateOf(EditorToolbarLayout.SCROLL)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(
+                        editorToolbarLayout = layout,
+                    ),
+                    onEditorToolbarLayoutChange = { layout = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.editor_toolbar_scroll))
+            .assertExists()
+        composeRule.onNodeWithTag("editor_toolbar_layout_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.editor_toolbar_two_rows))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
+        composeRule.onNodeWithText(context.getString(R.string.editor_toolbar_two_rows))
+            .assertExists()
+    }
+
+    @Test
+    fun workspaceEditorTwoRowsLight() {
+        capture("workspace-editor-two-rows-light", ThemeMode.LIGHT) {
+            WorkspaceScreen(
+                state = WorkspaceUiState(
+                    editingName = "plan.md",
+                    editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                    editorToolbarLayout = EditorToolbarLayout.TWO_ROWS,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun workspaceEditorTwoRowsDark() {
+        capture("workspace-editor-two-rows-dark", ThemeMode.DARK) {
+            WorkspaceScreen(
+                state = WorkspaceUiState(
+                    editingName = "plan.md",
+                    editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                    editorToolbarLayout = EditorToolbarLayout.TWO_ROWS,
+                ),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun workspaceEditorTwoRowsPolishDark() {
+        capture("workspace-editor-two-rows-pl-dark", ThemeMode.DARK) {
+            WorkspaceScreen(
+                state = WorkspaceUiState(
+                    editingName = "plan.md",
+                    editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                    editorToolbarLayout = EditorToolbarLayout.TWO_ROWS,
+                ),
+            )
+        }
     }
 
     @Test

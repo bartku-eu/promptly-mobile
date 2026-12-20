@@ -277,6 +277,7 @@ fun ChatRoute(
         isWorkspaceDocument = viewModel::isWorkspaceDocument,
         onToggleWorkspaceFavorite = viewModel::onToggleWorkspaceFavorite,
         onEditorFontSizeChange = viewModel::onEditorFontSizeChange,
+        onEditorToolbarLayoutChange = viewModel::onEditorToolbarLayoutChange,
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onWebSearchChange = viewModel::onToggleWebSearch,
@@ -332,6 +333,7 @@ fun ChatScreen(
     isWorkspaceDocument: (String) -> Boolean = { false },
     onToggleWorkspaceFavorite: (String) -> Unit = {},
     onEditorFontSizeChange: (Float) -> Unit = {},
+    onEditorToolbarLayoutChange: (bartku.promptly.mobile.data.settings.EditorToolbarLayout) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onWebSearchChange: () -> Unit = {},
@@ -1106,6 +1108,8 @@ fun ChatScreen(
             isWorkspaceDocument = isWorkspaceDocument,
             isFavorite = { name -> name in state.workspaceFavoriteNames },
             onToggleFavorite = onToggleWorkspaceFavorite,
+            toolbarLayout = state.editorToolbarLayout,
+            onToolbarLayoutChange = onEditorToolbarLayoutChange,
             conversationImages = conversationImages,
         )
     }

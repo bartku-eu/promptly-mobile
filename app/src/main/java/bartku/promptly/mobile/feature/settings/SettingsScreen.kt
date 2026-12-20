@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
@@ -128,6 +129,7 @@ fun SettingsScreen(
     onDefaultImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
     onChatImageToolsEnabledChange: (Boolean) -> Unit = {},
     onShowReasoningChange: (Boolean) -> Unit = {},
+    onEditorToolbarLayoutChange: (EditorToolbarLayout) -> Unit = {},
     onImageIntentLlmRouterEnabledChange: (Boolean) -> Unit = {},
     onChatImageModelEnabledChange: (Boolean) -> Unit = {},
     onChatImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
@@ -142,6 +144,7 @@ fun SettingsScreen(
     var showChatImagePicker by rememberSaveable { mutableStateOf(false) }
     var showImageRouterPicker by rememberSaveable { mutableStateOf(false) }
     var effortExpanded by rememberSaveable { mutableStateOf(false) }
+    var toolbarLayoutExpanded by rememberSaveable { mutableStateOf(false) }
     var themeExpanded by rememberSaveable { mutableStateOf(false) }
     var languageExpanded by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -439,6 +442,49 @@ fun SettingsScreen(
                             onSelectClick = { showImageRouterPicker = true },
                             switchModifier = Modifier.testTag("image_router_model_switch"),
                         )
+                    }
+                }
+            }
+
+            item { SectionHeader(stringResource(R.string.section_editor)) }
+            item {
+                SettingsCard {
+                    Column {
+                        ExpandableChoiceRow(
+                            selectedLabel = stringResource(R.string.editor_toolbar_layout),
+                            subtitle = stringResource(R.string.editor_toolbar_settings),
+                            trailingValue = stringResource(
+                                when (state.editorToolbarLayout) {
+                                    EditorToolbarLayout.SCROLL ->
+                                        R.string.editor_toolbar_scroll
+                                    EditorToolbarLayout.TWO_ROWS ->
+                                        R.string.editor_toolbar_two_rows
+                                },
+                            ),
+                            expanded = toolbarLayoutExpanded,
+                            onToggle = { toolbarLayoutExpanded = !toolbarLayoutExpanded },
+                            modifier = Modifier.testTag("editor_toolbar_layout_toggle"),
+                        )
+                        if (toolbarLayoutExpanded) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SettingsRadioRow(
+                                label = stringResource(R.string.editor_toolbar_scroll),
+                                selected = state.editorToolbarLayout == EditorToolbarLayout.SCROLL,
+                                onClick = {
+                                    onEditorToolbarLayoutChange(EditorToolbarLayout.SCROLL)
+                                    toolbarLayoutExpanded = false
+                                },
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            SettingsRadioRow(
+                                label = stringResource(R.string.editor_toolbar_two_rows),
+                                selected = state.editorToolbarLayout == EditorToolbarLayout.TWO_ROWS,
+                                onClick = {
+                                    onEditorToolbarLayoutChange(EditorToolbarLayout.TWO_ROWS)
+                                    toolbarLayoutExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
             }

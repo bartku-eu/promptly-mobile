@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Title
@@ -66,6 +68,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,9 +84,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -112,12 +118,17 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.feature.chat.markdown.MarkdownPreview
 import bartku.promptly.mobile.feature.chat.pdf.PdfDocumentRenderer
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -134,6 +145,15 @@ data class MarkdownEditorMenuAction(
     val onClick: () -> Unit,
     val testTag: String,
     val destructive: Boolean = false,
+)
+
+private data class EditorToolbarAction(
+    val description: String,
+    val testTag: String,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val icon: ImageVector? = null,
+    val text: String? = null,
 )
 
 @Stable
@@ -227,8 +247,11 @@ fun MarkdownEditorPane(
     initialPreview: Boolean = false,
     fontSizeSp: Float = DEFAULT_EDITOR_FONT_SIZE,
     onFontSizeChange: (Float) -> Unit = {},
+    toolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
+    onToolbarLayoutChange: (EditorToolbarLayout) -> Unit = {},
 ) {
     val editorState = state ?: remember { MarkdownEditorState(content, initialPreview) }
+    var showToolbarSettings by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val clipboard = remember(context) {
         context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -238,7 +261,8 @@ fun MarkdownEditorPane(
     val safeFontSize = fontSizeSp.coerceIn(12f, 24f)
     val lineHeightSp = safeFontSize * 1.45f
     val lineHeightDp = with(density) { lineHeightSp.sp.toDp() }
-    val topInsetLines = ceil(60.dp / lineHeightDp).toInt().coerceAtLeast(2)
+    val toolbarClearance = if (toolbarLayout == EditorToolbarLayout.TWO_ROWS) 112.dp else 60.dp
+    val topInsetLines = ceil(toolbarClearance / lineHeightDp).toInt().coerceAtLeast(2)
     val topInsetDp = lineHeightDp * topInsetLines
     val matches = remember(
         editorState.searchOpen,
@@ -482,6 +506,94 @@ fun MarkdownEditorPane(
         } else {
             val hasSelection = editorState.fieldValue.selection.start !=
                 editorState.fieldValue.selection.end
+            val toolbarActions = listOf(
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_cut),
+                    testTag = "editor_toolbar_cut",
+                    onClick = ::cutSelection,
+                    enabled = hasSelection,
+                    icon = Icons.Outlined.ContentCut,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_copy),
+                    testTag = "editor_toolbar_copy",
+                    onClick = ::copySelection,
+                    enabled = hasSelection,
+                    icon = Icons.Outlined.ContentCopy,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_paste),
+                    testTag = "editor_toolbar_paste",
+                    onClick = ::pasteClipboard,
+                    icon = Icons.Outlined.ContentPaste,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_bold),
+                    testTag = "editor_toolbar_bold",
+                    onClick = { wrapSelection("**", "**") },
+                    icon = Icons.Outlined.FormatBold,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_italic),
+                    testTag = "editor_toolbar_italic",
+                    onClick = { wrapSelection("*", "*") },
+                    icon = Icons.Outlined.FormatItalic,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_heading),
+                    testTag = "editor_toolbar_heading",
+                    onClick = ::toggleHeading,
+                    icon = Icons.Outlined.Title,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_bullet_list),
+                    testTag = "editor_toolbar_bullet",
+                    onClick = { applyLinePrefix(BULLET_PREFIX) { "- " } },
+                    icon = Icons.Outlined.FormatListBulleted,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_inline_code),
+                    testTag = "editor_toolbar_inline_code",
+                    onClick = { wrapSelection("`", "`") },
+                    icon = Icons.Outlined.Code,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_link),
+                    testTag = "editor_toolbar_link",
+                    onClick = ::insertLink,
+                    icon = Icons.Outlined.Link,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_strikethrough),
+                    testTag = "editor_toolbar_strikethrough",
+                    onClick = { wrapSelection("~~", "~~") },
+                    icon = Icons.Outlined.FormatStrikethrough,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_numbered_list),
+                    testTag = "editor_toolbar_numbered",
+                    onClick = { applyLinePrefix(NUMBERED_PREFIX) { index -> "$index. " } },
+                    icon = Icons.Outlined.FormatListNumbered,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_quote),
+                    testTag = "editor_toolbar_quote",
+                    onClick = { applyLinePrefix(QUOTE_PREFIX) { "> " } },
+                    icon = Icons.Outlined.FormatQuote,
+                ),
+                EditorToolbarAction(
+                    description = stringResource(R.string.editor_code_block),
+                    testTag = "editor_toolbar_code_block",
+                    onClick = ::insertCodeBlock,
+                    text = "```",
+                ),
+            )
+            val toolbarGearAction = EditorToolbarAction(
+                description = stringResource(R.string.editor_toolbar_settings),
+                testTag = "editor_toolbar_settings",
+                onClick = { showToolbarSettings = true },
+                icon = Icons.Outlined.Settings,
+            )
             BasicTextField(
                 value = editorState.fieldValue,
                 onValueChange = { updated ->
@@ -520,118 +632,27 @@ fun MarkdownEditorPane(
                     }
                 },
             )
-            Surface(
+            MarkdownFormattingToolbar(
+                actions = toolbarActions,
+                gearAction = toolbarGearAction,
+                layout = toolbarLayout,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(horizontal = 8.dp)
                     .padding(top = 8.dp)
-                    .zIndex(2f)
-                    .testTag("markdown_format_toolbar"),
-                shape = RoundedCornerShape(26.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                tonalElevation = 0.dp,
-                shadowElevation = 8.dp,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                ),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.ContentCut,
-                        description = stringResource(R.string.editor_cut),
-                        tag = "editor_toolbar_cut",
-                        enabled = hasSelection,
-                        onClick = ::cutSelection,
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.ContentCopy,
-                        description = stringResource(R.string.editor_copy),
-                        tag = "editor_toolbar_copy",
-                        enabled = hasSelection,
-                        onClick = ::copySelection,
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.ContentPaste,
-                        description = stringResource(R.string.editor_paste),
-                        tag = "editor_toolbar_paste",
-                        onClick = ::pasteClipboard,
-                    )
-                    EditorToolbarDivider()
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.FormatBold,
-                        description = stringResource(R.string.editor_bold),
-                        tag = "editor_toolbar_bold",
-                        onClick = { wrapSelection("**", "**") },
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.FormatItalic,
-                        description = stringResource(R.string.editor_italic),
-                        tag = "editor_toolbar_italic",
-                        onClick = { wrapSelection("*", "*") },
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.Title,
-                        description = stringResource(R.string.editor_heading),
-                        tag = "editor_toolbar_heading",
-                        onClick = ::toggleHeading,
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.FormatListBulleted,
-                        description = stringResource(R.string.editor_bullet_list),
-                        tag = "editor_toolbar_bullet",
-                        onClick = {
-                            applyLinePrefix(BULLET_PREFIX) { "- " }
-                        },
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.Code,
-                        description = stringResource(R.string.editor_inline_code),
-                        tag = "editor_toolbar_inline_code",
-                        onClick = { wrapSelection("`", "`") },
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.Link,
-                        description = stringResource(R.string.editor_link),
-                        tag = "editor_toolbar_link",
-                        onClick = ::insertLink,
-                    )
-                    EditorToolbarDivider()
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.FormatStrikethrough,
-                        description = stringResource(R.string.editor_strikethrough),
-                        tag = "editor_toolbar_strikethrough",
-                        onClick = { wrapSelection("~~", "~~") },
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.FormatListNumbered,
-                        description = stringResource(R.string.editor_numbered_list),
-                        tag = "editor_toolbar_numbered",
-                        onClick = {
-                            applyLinePrefix(NUMBERED_PREFIX) { index -> "$index. " }
-                        },
-                    )
-                    EditorToolbarIcon(
-                        icon = Icons.Outlined.FormatQuote,
-                        description = stringResource(R.string.editor_quote),
-                        tag = "editor_toolbar_quote",
-                        onClick = {
-                            applyLinePrefix(QUOTE_PREFIX) { "> " }
-                        },
-                    )
-                    EditorToolbarCodeBlockButton(
-                        description = stringResource(R.string.editor_code_block),
-                        onClick = ::insertCodeBlock,
-                    )
-                }
-            }
+                    .zIndex(2f),
+            )
         }
+    }
+    if (showToolbarSettings) {
+        EditorToolbarSettingsSheet(
+            current = toolbarLayout,
+            onSelect = { layout ->
+                onToolbarLayoutChange(layout)
+                showToolbarSettings = false
+            },
+            onDismiss = { showToolbarSettings = false },
+        )
     }
 }
 
@@ -1129,48 +1150,156 @@ fun MarkdownExportSheet(
 }
 
 @Composable
-private fun EditorToolbarIcon(
-    icon: ImageVector,
-    description: String,
-    tag: String,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
+private fun MarkdownFormattingToolbar(
+    actions: List<EditorToolbarAction>,
+    gearAction: EditorToolbarAction,
+    layout: EditorToolbarLayout,
+    modifier: Modifier = Modifier,
 ) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .size(38.dp)
-            .testTag(tag),
+    val scrollState = rememberScrollState()
+    val slotWidth = 40.dp
+    val gearWidth = 40.dp
+    val dividerWidth = 7.dp
+    val density = LocalDensity.current
+    val slotPx = with(density) { slotWidth.toPx() }
+    LaunchedEffect(layout, scrollState) {
+        if (layout == EditorToolbarLayout.SCROLL) {
+            snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+                .filter { (_, inProgress) -> !inProgress }
+                .collect {
+                    delay(40)
+                    if (scrollState.isScrollInProgress) return@collect
+                    val max = scrollState.maxValue
+                    if (max <= 0) return@collect
+                    val target = ((scrollState.value / slotPx).roundToInt() * slotPx)
+                        .coerceIn(0f, max.toFloat())
+                        .toInt()
+                    if (kotlin.math.abs(target - scrollState.value) > 1) {
+                        try {
+                            scrollState.animateScrollTo(target)
+                        } catch (_: CancellationException) {
+                            currentCoroutineContext().ensureActive()
+                        }
+                    }
+                }
+        }
+    }
+    Surface(
+        modifier = modifier.testTag("markdown_format_toolbar"),
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        ),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
+            if (layout == EditorToolbarLayout.TWO_ROWS) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        actions.take(7).forEach { action ->
+                            EditorToolbarSlot(action = action, modifier = Modifier.size(40.dp))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        actions.drop(7).forEach { action ->
+                            EditorToolbarSlot(action = action, modifier = Modifier.size(40.dp))
+                        }
+                        EditorToolbarSlot(action = gearAction, modifier = Modifier.size(40.dp))
+                    }
+                }
+            } else {
+                val scrollAvailable = (innerWidth - gearWidth - dividerWidth).coerceAtLeast(slotWidth)
+                val visibleSlots = (scrollAvailable / slotWidth).toInt().coerceAtLeast(1)
+                val viewportWidth = slotWidth * visibleSlots
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(viewportWidth)
+                            .height(40.dp)
+                            .clipToBounds()
+                            .testTag("editor_toolbar_scroll"),
+                    ) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(scrollState),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            actions.forEach { action ->
+                                EditorToolbarSlot(
+                                    action = action,
+                                    modifier = Modifier
+                                        .width(slotWidth)
+                                        .height(40.dp),
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    EditorToolbarDivider()
+                    EditorToolbarSlot(
+                        action = gearAction,
+                        modifier = Modifier
+                            .width(gearWidth)
+                            .height(40.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun EditorToolbarCodeBlockButton(
-    description: String,
-    onClick: () -> Unit,
+private fun EditorToolbarSlot(
+    action: EditorToolbarAction,
+    modifier: Modifier = Modifier,
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier
-            .size(38.dp)
-            .testTag("editor_toolbar_code_block"),
-    ) {
-        Text(
-            text = "```",
-            style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-        )
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        IconButton(
+            onClick = action.onClick,
+            enabled = action.enabled,
+            modifier = Modifier
+                .size(38.dp)
+                .testTag(action.testTag),
+        ) {
+            if (action.icon != null) {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = action.description,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                Text(
+                    text = action.text ?: "",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -1183,6 +1312,87 @@ private fun EditorToolbarDivider() {
             .height(20.dp)
             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorToolbarSettingsSheet(
+    current: EditorToolbarLayout,
+    onSelect: (EditorToolbarLayout) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.editor_toolbar_settings),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.editor_toolbar_layout),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ToolbarLayoutOption(
+                label = stringResource(R.string.editor_toolbar_scroll),
+                description = stringResource(R.string.editor_toolbar_scroll_desc),
+                selected = current == EditorToolbarLayout.SCROLL,
+                testTag = "editor_toolbar_layout_scroll",
+                onClick = { onSelect(EditorToolbarLayout.SCROLL) },
+            )
+            ToolbarLayoutOption(
+                label = stringResource(R.string.editor_toolbar_two_rows),
+                description = stringResource(R.string.editor_toolbar_two_rows_desc),
+                selected = current == EditorToolbarLayout.TWO_ROWS,
+                testTag = "editor_toolbar_layout_two_rows",
+                onClick = { onSelect(EditorToolbarLayout.TWO_ROWS) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolbarLayoutOption(
+    label: String,
+    description: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 10.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 private class MarkdownEditorVisualTransformation(
@@ -1280,6 +1490,8 @@ fun MarkdownEditorDialog(
     isWorkspaceDocument: (String) -> Boolean = { false },
     isFavorite: (String) -> Boolean = { false },
     onToggleFavorite: (String) -> Unit = {},
+    toolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
+    onToolbarLayoutChange: (EditorToolbarLayout) -> Unit = {},
     conversationImages: Map<Int, ByteArray> = emptyMap(),
 ) {
     val context = LocalContext.current
@@ -1451,6 +1663,8 @@ fun MarkdownEditorDialog(
                         state = editorState,
                         fontSizeSp = fontSizeSp,
                         onFontSizeChange = onFontSizeChange,
+                        toolbarLayout = toolbarLayout,
+                        onToolbarLayoutChange = onToolbarLayoutChange,
                     )
                 }
                 MarkdownEditorFabOverlay(

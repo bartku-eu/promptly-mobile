@@ -143,6 +143,13 @@
     <string name="workspace_show_favorites">Pokaż tylko ulubione</string>
     <string name="workspace_show_all">Pokaż wszystkie dokumenty</string>
     <string name="workspace_no_favorites">Brak ulubionych dokumentów.</string>
+    <string name="section_editor">Edytor</string>
+    <string name="editor_toolbar_settings">Pasek formatowania</string>
+    <string name="editor_toolbar_layout">Układ paska</string>
+    <string name="editor_toolbar_scroll">Przewijany</string>
+    <string name="editor_toolbar_scroll_desc">Przesuwaj w poziomie; ikony dosuwają się do pełnych przycisków.</string>
+    <string name="editor_toolbar_two_rows">Dwa wiersze</string>
+    <string name="editor_toolbar_two_rows_desc">Pokaż wszystkie akcje formatowania bez przewijania.</string>
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
 

@@ -52,6 +52,16 @@ enum class ComposerMode(val storageKey: String) {
     }
 }
 
+enum class EditorToolbarLayout(val storageKey: String) {
+    SCROLL("scroll"),
+    TWO_ROWS("two_rows");
+
+    companion object {
+        fun fromStorage(value: String?): EditorToolbarLayout =
+            entries.firstOrNull { it.storageKey == value } ?: SCROLL
+    }
+}
+
 enum class NotificationContentMode(val storageKey: String) {
     GENERIC("generic"),
     CONVERSATION("conversation"),
@@ -86,6 +96,7 @@ data class AppSettings(
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
     val workspaceFavorites: Set<String> = emptySet(),
     val editorFontSize: Float = 14f,
+    val editorToolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "promptly_settings")
@@ -151,6 +162,9 @@ class SettingsRepository(context: Context) {
                 workspaceFavorites = preferences[WORKSPACE_FAVORITES_KEY].orEmpty(),
                 editorFontSize = (preferences[EDITOR_FONT_SIZE_KEY] ?: 14f)
                     .coerceIn(12f, 24f),
+                editorToolbarLayout = EditorToolbarLayout.fromStorage(
+                    preferences[EDITOR_TOOLBAR_LAYOUT_KEY],
+                ),
             )
         }
 
@@ -252,6 +266,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setEditorFontSize(size: Float) {
         dataStore.edit { it[EDITOR_FONT_SIZE_KEY] = size.coerceIn(12f, 24f) }
+    }
+
+    suspend fun setEditorToolbarLayout(layout: EditorToolbarLayout) {
+        dataStore.edit { it[EDITOR_TOOLBAR_LAYOUT_KEY] = layout.storageKey }
     }
 
     suspend fun toggleWorkspaceFavorite(name: String) {
@@ -390,5 +408,6 @@ class SettingsRepository(context: Context) {
         val NOTIFICATION_CONTENT_KEY = stringPreferencesKey("notification_content")
         val WORKSPACE_FAVORITES_KEY = stringSetPreferencesKey("workspace_favorites")
         val EDITOR_FONT_SIZE_KEY = floatPreferencesKey("editor_font_size")
+        val EDITOR_TOOLBAR_LAYOUT_KEY = stringPreferencesKey("editor_toolbar_layout")
     }
 }

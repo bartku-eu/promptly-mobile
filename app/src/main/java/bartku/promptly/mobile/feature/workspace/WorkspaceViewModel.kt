@@ -5,10 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import bartku.promptly.mobile.PromptlyApplication
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.data.workspace.WorkspaceDocument
 import bartku.promptly.mobile.data.workspace.WorkspaceRepository
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +29,7 @@ data class WorkspaceUiState(
     val favorites: Set<String> = emptySet(),
     val favoritesOnly: Boolean = false,
     val editorFontSize: Float = 14f,
+    val editorToolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
 )
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
@@ -37,6 +41,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     private val _state = MutableStateFlow(WorkspaceUiState())
     val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
     private var favorites: Set<String> = emptySet()
+    private var refreshJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -46,6 +51,7 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
                     state.copy(
                         favorites = favorites,
                         editorFontSize = settings.editorFontSize,
+                        editorToolbarLayout = settings.editorToolbarLayout,
                     )
                 }
                 refresh()
@@ -64,15 +70,20 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     )
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val current = _state.value
-            val docs = runCatching {
+            val docs = try {
                 if (current.query.isBlank()) {
                     repository.listDocuments()
                 } else {
                     repository.search(current.query)
                 }
-            }.getOrDefault(emptyList())
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                emptyList()
+            }
             val visible = if (current.favoritesOnly) {
                 docs.filter { it.name in favorites }
             } else {
@@ -218,6 +229,13 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(editorFontSize = clamped) }
         viewModelScope.launch {
             runCatching { settingsRepository.setEditorFontSize(clamped) }
+        }
+    }
+
+    fun onEditorToolbarLayoutChange(layout: EditorToolbarLayout) {
+        _state.update { it.copy(editorToolbarLayout = layout) }
+        viewModelScope.launch {
+            runCatching { settingsRepository.setEditorToolbarLayout(layout) }
         }
     }
 

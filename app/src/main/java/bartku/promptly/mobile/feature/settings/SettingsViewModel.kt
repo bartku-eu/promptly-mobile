@@ -20,6 +20,7 @@ import bartku.promptly.mobile.data.account.AccountRepository
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.application.notification.ResponseNotifier
 import bartku.promptly.mobile.data.settings.AppSettings
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.SettingsRepository
@@ -53,6 +54,7 @@ data class ProviderSettingsState(
     val chatImageModelOptions: List<DefaultModelOptionUi> = emptyList(),
     val chatImageToolsEnabled: Boolean = true,
     val showReasoning: Boolean = false,
+    val editorToolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
     val imageIntentLlmRouterEnabled: Boolean = false,
     val imageRouterModelEnabled: Boolean = false,
     val imageRouterModel: ModelSelection = ModelSelection(),
@@ -408,6 +410,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 chatImageModelOptions = imageOptions,
                 chatImageToolsEnabled = settings.chatImageToolsEnabled,
                 showReasoning = settings.showReasoning,
+                editorToolbarLayout = settings.editorToolbarLayout,
                 imageIntentLlmRouterEnabled = settings.imageIntentLlmRouterEnabled,
                 imageRouterModelEnabled = settings.imageRouterModelEnabled,
                 imageRouterModel = settings.imageRouterModel,
@@ -473,6 +476,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setShowReasoning(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setShowReasoning(enabled) }
+    }
+
+    fun setEditorToolbarLayout(layout: EditorToolbarLayout) {
+        viewModelScope.launch { settingsRepository.setEditorToolbarLayout(layout) }
     }
 
     fun setImageIntentLlmRouterEnabled(enabled: Boolean) {

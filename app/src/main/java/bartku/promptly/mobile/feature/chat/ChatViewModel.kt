@@ -51,6 +51,7 @@ import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.DraftRepository
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.SettingsRepository
@@ -234,6 +235,7 @@ class ChatViewModel @JvmOverloads constructor(
                         showReasoning = settings.showReasoning,
                         workspaceFavoriteNames = settings.workspaceFavorites,
                         editorFontSize = settings.editorFontSize,
+                        editorToolbarLayout = settings.editorToolbarLayout,
                     )
                 }
                 if (effortOverride == null) {
@@ -2052,6 +2054,13 @@ class ChatViewModel @JvmOverloads constructor(
         _state.update { it.copy(editorFontSize = clamped) }
         viewModelScope.launch {
             runCatching { settingsRepository.setEditorFontSize(clamped) }
+        }
+    }
+
+    fun onEditorToolbarLayoutChange(layout: EditorToolbarLayout) {
+        _state.update { it.copy(editorToolbarLayout = layout) }
+        viewModelScope.launch {
+            runCatching { settingsRepository.setEditorToolbarLayout(layout) }
         }
     }
 

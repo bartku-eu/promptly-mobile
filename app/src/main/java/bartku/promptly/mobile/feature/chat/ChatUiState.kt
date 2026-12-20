@@ -7,6 +7,7 @@ import bartku.promptly.mobile.data.conversation.ConversationExport
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.DraftRecord
+import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 
@@ -121,6 +122,7 @@ data class ChatUiState(
     val workspaceNotice: String? = null,
     val workspaceFavoriteNames: Set<String> = emptySet(),
     val editorFontSize: Float = 14f,
+    val editorToolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
 ) {
     val hasConversationImages: Boolean
         get() = messages.any { message ->
