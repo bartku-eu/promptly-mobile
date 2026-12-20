@@ -54,6 +54,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import bartku.promptly.mobile.BuildConfig
 import bartku.promptly.mobile.AppShortcutAction
 import bartku.promptly.mobile.R
@@ -567,6 +568,13 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/screenshots/$name.png")
+    }
+
+    private fun clickEditorFabAction(tag: String) {
+        composeRule.onNodeWithTag("markdown_editor_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(tag).performClick()
+        composeRule.waitForIdle()
     }
 
     @Test
@@ -4107,14 +4115,11 @@ $richCode
         composeRule.onNodeWithTag("file_card_edit").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("markdown_editor_input").assertExists()
-        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
-        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onNodeWithTag("markdown_preview").assertExists()
-        composeRule.onNodeWithTag("markdown_editor_tab_edit").performClick()
-        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("# Edited plan")
-        composeRule.onNodeWithTag("markdown_editor_save").performClick()
-        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_save")
         assertEquals("notes.md", savedName)
         assertEquals("# Edited plan", savedContent)
     }
@@ -4132,8 +4137,7 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("file_card_edit").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
-        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/markdown-editor-preview-light.png",
         )
@@ -4152,8 +4156,7 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("file_card_edit").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
-        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/markdown-editor-preview-dark.png",
         )
@@ -4199,13 +4202,208 @@ $richCode
         composeRule.waitForIdle()
         assertEquals("**abc**", content)
 
-        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
-        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
         composeRule.onNodeWithTag("markdown_preview").assertExists()
-        composeRule.onNodeWithTag("markdown_editor_tab_edit").performClick()
+        clickEditorFabAction("editor_action_toggle_preview")
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+    }
+
+    @Test
+    fun markdownEditorFabSearchAndAppearance() {
+        var content = "jeden dwa jeden"
+        var fontSize = 14f
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                MarkdownEditorPane(
+                    content = content,
+                    onContentChange = { content = it },
+                    fontSizeSp = fontSize,
+                    onFontSizeChange = { fontSize = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_action_search").assertExists()
+        composeRule.onNodeWithTag("editor_action_appearance").assertExists()
+        composeRule.onNodeWithTag("editor_action_search").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_search_field").performTextInput("jeden")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1/2").assertExists()
+        composeRule.onNodeWithTag("editor_search_next").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2/2").assertExists()
+        composeRule.onNodeWithTag("editor_search_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("editor_search_field").assertDoesNotExist()
+
+        clickEditorFabAction("editor_action_appearance")
+        composeRule.onNodeWithTag("editor_font_increase").performClick()
+        composeRule.waitForIdle()
+        assertEquals(15f, fontSize)
+        composeRule.onNodeWithTag("editor_font_reset").performClick()
+        composeRule.waitForIdle()
+        assertEquals(14f, fontSize)
+        composeRule.onNodeWithTag("editor_appearance_close").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun workspaceEditorFabActionsCallCallbacks() {
+        var saved = false
+        var favorite: String? = null
+        var renamed: Pair<String, String>? = null
+        var deleted: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        editingName = "plan.md",
+                        editingContent = "# Plan",
+                        isDirty = true,
+                        favorites = setOf("plan.md"),
+                    ),
+                    onSave = { saved = true },
+                    onToggleFavorite = { favorite = it },
+                    onRename = { old, new -> renamed = old to new },
+                    onDelete = { deleted = it },
+                )
+            }
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+        composeRule.onNodeWithTag("workspace_editor_save").assertDoesNotExist()
+        clickEditorFabAction("editor_action_save")
+        assertTrue(saved)
+
+        clickEditorFabAction("editor_action_favorite")
+        assertEquals("plan.md", favorite)
+
+        clickEditorFabAction("editor_action_export")
+        composeRule.onNodeWithTag("editor_export_pdf").assertExists()
+        composeRule.onNodeWithTag("editor_export_share_md").assertExists()
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+
+        clickEditorFabAction("editor_action_rename")
+        composeRule.onNodeWithTag("workspace_rename_field").performTextReplacement("nowy.md")
+        composeRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("plan.md" to "nowy.md", renamed)
+
+        clickEditorFabAction("editor_action_delete")
+        composeRule.onNodeWithText(context.getString(R.string.delete)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("plan.md", deleted)
+    }
+
+    @Test
+    fun workspaceListFavoriteActionCallsCallback() {
+        var toggled: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(favorites = setOf("notes.md")),
+                    onToggleFavorite = { toggled = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_favorite_notes.md", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("workspace_menu_plan.md").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.editor_favorite_add)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("plan.md", toggled)
+    }
+
+    @Test
+    fun workspaceEditorFabLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                        favorites = setOf("plan.md"),
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-fab-light.png",
+        )
+    }
+
+    @Test
+    fun workspaceEditorFabDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                        favorites = setOf("plan.md"),
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-fab-dark.png",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun workspaceEditorFabPolishDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                        favorites = setOf("plan.md"),
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_fab").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-fab-pl-dark.png",
+        )
+    }
+
+    @Test
+    fun workspaceEditorSearchLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Krok pierwszy\n- Krok drugi\n- Krok trzeci",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_search")
+        composeRule.onNodeWithTag("editor_search_field").performTextInput("Krok")
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-search-light.png",
+        )
     }
 
     @Test

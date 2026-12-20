@@ -229,7 +229,13 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             settingsRepository.settings.collect { settings ->
                 settingsValue = settings
-                _state.update { it.copy(showReasoning = settings.showReasoning) }
+                _state.update {
+                    it.copy(
+                        showReasoning = settings.showReasoning,
+                        workspaceFavoriteNames = settings.workspaceFavorites,
+                        editorFontSize = settings.editorFontSize,
+                    )
+                }
                 if (effortOverride == null) {
                     _state.update { it.copy(effort = settings.defaultEffort) }
                 }
@@ -2029,6 +2035,24 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun onWorkspaceNoticeConsumed() {
         _state.update { it.copy(workspaceNotice = null) }
+    }
+
+    fun isWorkspaceDocument(name: String): Boolean =
+        workspaceRepository.fileFor(name)?.isFile == true
+
+    fun onToggleWorkspaceFavorite(name: String) {
+        val safeName = workspaceRepository.sanitizeFileName(name)
+        viewModelScope.launch {
+            runCatching { settingsRepository.toggleWorkspaceFavorite(safeName) }
+        }
+    }
+
+    fun onEditorFontSizeChange(size: Float) {
+        val clamped = size.coerceIn(12f, 24f)
+        _state.update { it.copy(editorFontSize = clamped) }
+        viewModelScope.launch {
+            runCatching { settingsRepository.setEditorFontSize(clamped) }
+        }
     }
 
     fun onRenameConversation(conversationId: String, title: String) {

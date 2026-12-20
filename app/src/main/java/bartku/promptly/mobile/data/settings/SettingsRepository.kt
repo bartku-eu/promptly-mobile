@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -83,6 +84,8 @@ data class AppSettings(
     val favoriteModelKeys: Set<String> = emptySet(),
     val responseNotificationsEnabled: Boolean = false,
     val notificationContentMode: NotificationContentMode = NotificationContentMode.GENERIC,
+    val workspaceFavorites: Set<String> = emptySet(),
+    val editorFontSize: Float = 14f,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "promptly_settings")
@@ -145,6 +148,9 @@ class SettingsRepository(context: Context) {
                 notificationContentMode = NotificationContentMode.fromStorage(
                     preferences[NOTIFICATION_CONTENT_KEY],
                 ),
+                workspaceFavorites = preferences[WORKSPACE_FAVORITES_KEY].orEmpty(),
+                editorFontSize = (preferences[EDITOR_FONT_SIZE_KEY] ?: 14f)
+                    .coerceIn(12f, 24f),
             )
         }
 
@@ -244,6 +250,50 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[NOTIFICATION_CONTENT_KEY] = mode.storageKey }
     }
 
+    suspend fun setEditorFontSize(size: Float) {
+        dataStore.edit { it[EDITOR_FONT_SIZE_KEY] = size.coerceIn(12f, 24f) }
+    }
+
+    suspend fun toggleWorkspaceFavorite(name: String) {
+        dataStore.edit { preferences ->
+            val favorites = preferences[WORKSPACE_FAVORITES_KEY].orEmpty().toMutableSet()
+            if (!favorites.add(name)) {
+                favorites.remove(name)
+            }
+            if (favorites.isEmpty()) {
+                preferences.remove(WORKSPACE_FAVORITES_KEY)
+            } else {
+                preferences[WORKSPACE_FAVORITES_KEY] = favorites
+            }
+        }
+    }
+
+    suspend fun renameWorkspaceFavorite(oldName: String, newName: String) {
+        dataStore.edit { preferences ->
+            val favorites = preferences[WORKSPACE_FAVORITES_KEY].orEmpty()
+            if (oldName !in favorites) return@edit
+            val next = favorites - oldName + newName
+            preferences[WORKSPACE_FAVORITES_KEY] = next
+        }
+    }
+
+    suspend fun removeWorkspaceFavorite(name: String) {
+        dataStore.edit { preferences ->
+            val favorites = preferences[WORKSPACE_FAVORITES_KEY].orEmpty()
+            if (name !in favorites) return@edit
+            val next = favorites - name
+            if (next.isEmpty()) {
+                preferences.remove(WORKSPACE_FAVORITES_KEY)
+            } else {
+                preferences[WORKSPACE_FAVORITES_KEY] = next
+            }
+        }
+    }
+
+    suspend fun clearWorkspaceFavorites() {
+        dataStore.edit { it.remove(WORKSPACE_FAVORITES_KEY) }
+    }
+
     suspend fun toggleFavoriteModel(key: String) {
         dataStore.edit { preferences ->
             val favorites = preferences[FAVORITE_MODELS_KEY].orEmpty().toMutableSet()
@@ -338,5 +388,7 @@ class SettingsRepository(context: Context) {
         val FAVORITE_MODELS_KEY = stringSetPreferencesKey("favorite_models")
         val RESPONSE_NOTIFICATIONS_KEY = booleanPreferencesKey("response_notifications")
         val NOTIFICATION_CONTENT_KEY = stringPreferencesKey("notification_content")
+        val WORKSPACE_FAVORITES_KEY = stringSetPreferencesKey("workspace_favorites")
+        val EDITOR_FONT_SIZE_KEY = floatPreferencesKey("editor_font_size")
     }
 }

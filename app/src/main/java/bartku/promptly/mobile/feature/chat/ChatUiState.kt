@@ -119,6 +119,8 @@ data class ChatUiState(
     val pendingImageToolConfirmation: ImageToolConfirmation? = null,
     val pendingExport: ConversationExport? = null,
     val workspaceNotice: String? = null,
+    val workspaceFavoriteNames: Set<String> = emptySet(),
+    val editorFontSize: Float = 14f,
 ) {
     val hasConversationImages: Boolean
         get() = messages.any { message ->

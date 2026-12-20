@@ -327,6 +327,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 conversationRepository.clearAll()
                 container.draftRepository.clearAll()
                 container.workspaceRepository.clear()
+                settingsRepository.clearWorkspaceFavorites()
                 _state.update {
                     it.copy(
                         busy = false,

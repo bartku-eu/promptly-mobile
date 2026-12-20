@@ -29,5 +29,7 @@ class SettingsMappingTest {
         assertEquals(false, settings.chatImageModelEnabled)
         assertEquals(false, settings.imageRouterModelEnabled)
         assertEquals(false, settings.showReasoning)
+        assertEquals(emptySet<String>(), settings.workspaceFavorites)
+        assertEquals(14f, settings.editorFontSize)
     }
 }

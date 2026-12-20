@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.FileProvider
 import bartku.promptly.mobile.R
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Shares cached copies of generated files through the Android share sheet.
@@ -64,6 +67,16 @@ object ShareUtils {
             true
         }.getOrDefault(false)
     }
+
+    suspend fun writeBytesToUri(context: Context, uri: Uri, bytes: ByteArray): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = context.contentResolver.openOutputStream(uri)
+                    ?: return@runCatching false
+                stream.use { it.write(bytes) }
+                true
+            }.getOrDefault(false)
+        }
 
     fun sanitizeName(raw: String): String {
         val cleaned = raw

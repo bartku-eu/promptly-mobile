@@ -1,6 +1,8 @@
 package bartku.promptly.mobile.feature.workspace
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,10 +26,12 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -66,8 +71,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.data.workspace.WorkspaceDocument
+import bartku.promptly.mobile.feature.chat.MarkdownEditorMenuAction
 import bartku.promptly.mobile.feature.chat.MarkdownEditorPane
+import bartku.promptly.mobile.feature.chat.MarkdownExportSheet
 import bartku.promptly.mobile.feature.chat.ShareUtils
+import bartku.promptly.mobile.feature.chat.pdf.PdfDocumentRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,6 +99,8 @@ fun WorkspaceRoute(
         onEditorContentChange = viewModel::onEditorContentChange,
         onCloseEditor = viewModel::closeEditor,
         onSave = viewModel::saveDocument,
+        onEditorFontSizeChange = viewModel::onEditorFontSizeChange,
+        onToggleFavorite = viewModel::toggleFavorite,
         onRename = viewModel::renameDocument,
         onDelete = viewModel::deleteDocument,
         onShare = { name ->
@@ -112,6 +125,8 @@ fun WorkspaceScreen(
     onEditorContentChange: (String) -> Unit = {},
     onCloseEditor: () -> Unit = {},
     onSave: () -> Unit = {},
+    onEditorFontSizeChange: (Float) -> Unit = {},
+    onToggleFavorite: (String) -> Unit = {},
     onRename: (String, String) -> Unit = { _, _ -> },
     onDelete: (String) -> Unit = {},
     onShare: (String) -> Unit = {},
@@ -119,11 +134,51 @@ fun WorkspaceScreen(
     onShareFailed: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
-    var renameTarget by remember { mutableStateOf<WorkspaceDocument?>(null) }
-    var deleteTarget by remember { mutableStateOf<WorkspaceDocument?>(null) }
+    var renameTarget by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
     var menuForName by remember { mutableStateOf<String?>(null) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var pendingSaveAsContent by remember { mutableStateOf<String?>(null) }
+    var pendingPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/markdown"),
+    ) { uri ->
+        val pending = pendingSaveAsContent
+        pendingSaveAsContent = null
+        if (uri != null && pending != null) {
+            scope.launch {
+                val saved = ShareUtils.writeBytesToUri(
+                    context = context,
+                    uri = uri,
+                    bytes = pending.toByteArray(Charsets.UTF_8),
+                )
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.editor_saved else R.string.editor_save_failed,
+                    ),
+                )
+            }
+        }
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf"),
+    ) { uri ->
+        val bytes = pendingPdfBytes
+        pendingPdfBytes = null
+        if (uri != null && bytes != null) {
+            scope.launch {
+                val saved = ShareUtils.writeBytesToUri(context, uri, bytes)
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (saved) R.string.editor_export_done else R.string.editor_export_failed,
+                    ),
+                )
+            }
+        }
+    }
 
     LaunchedEffect(state.notice) {
         val notice = state.notice ?: return@LaunchedEffect
@@ -134,6 +189,8 @@ fun WorkspaceScreen(
     BackHandler(enabled = state.editingName != null) { onCloseEditor() }
 
     if (state.editingName != null) {
+        val editingName = state.editingName!!
+        val isFavorite = editingName in state.favorites
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -142,7 +199,7 @@ fun WorkspaceScreen(
                     title = {
                         Column {
                             Text(
-                                text = state.editingName.orEmpty(),
+                                text = editingName,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -166,36 +223,6 @@ fun WorkspaceScreen(
                             )
                         }
                     },
-                    actions = {
-                        val name = state.editingName.orEmpty()
-                        IconButton(
-                            onClick = {
-                                val shared = ShareUtils.shareBytes(
-                                    context = context,
-                                    fileName = name,
-                                    mimeType = ShareUtils.mimeTypeFor(name),
-                                    bytes = state.editingContent.toByteArray(Charsets.UTF_8),
-                                )
-                                if (!shared) onShareFailed()
-                            },
-                            modifier = Modifier.testTag("workspace_editor_share"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Share,
-                                contentDescription = stringResource(R.string.workspace_share),
-                            )
-                        }
-                        IconButton(
-                            onClick = onSave,
-                            enabled = state.isDirty,
-                            modifier = Modifier.testTag("workspace_editor_save"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Save,
-                                contentDescription = stringResource(R.string.workspace_save),
-                            )
-                        }
-                    },
                 )
             },
         ) { innerPadding ->
@@ -206,6 +233,119 @@ fun WorkspaceScreen(
                     .fillMaxSize()
                     .padding(innerPadding)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
+                fontSizeSp = state.editorFontSize,
+                onFontSizeChange = onEditorFontSizeChange,
+                actionsAfterSearch = listOf(
+                    MarkdownEditorMenuAction(
+                        label = stringResource(R.string.workspace_save),
+                        icon = Icons.Outlined.Save,
+                        onClick = onSave,
+                        testTag = "editor_action_save",
+                    ),
+                    MarkdownEditorMenuAction(
+                        label = stringResource(R.string.editor_save_as),
+                        icon = Icons.Outlined.Description,
+                        onClick = {
+                            val targetName = if (editingName.contains('.')) {
+                                editingName
+                            } else {
+                                "$editingName.md"
+                            }
+                            pendingSaveAsContent = state.editingContent
+                            saveAsLauncher.launch(targetName)
+                        },
+                        testTag = "editor_action_save_as",
+                    ),
+                    MarkdownEditorMenuAction(
+                        label = stringResource(R.string.editor_export),
+                        icon = Icons.Outlined.FileDownload,
+                        onClick = { showExportSheet = true },
+                        testTag = "editor_action_export",
+                    ),
+                ),
+                actionsAfterAppearance = listOf(
+                    MarkdownEditorMenuAction(
+                        label = stringResource(
+                            if (isFavorite) {
+                                R.string.editor_favorite_remove
+                            } else {
+                                R.string.editor_favorite_add
+                            },
+                        ),
+                        icon = Icons.Outlined.Star,
+                        onClick = { onToggleFavorite(editingName) },
+                        testTag = "editor_action_favorite",
+                    ),
+                    MarkdownEditorMenuAction(
+                        label = stringResource(R.string.editor_rename),
+                        icon = Icons.Outlined.Edit,
+                        onClick = { renameTarget = editingName },
+                        testTag = "editor_action_rename",
+                    ),
+                    MarkdownEditorMenuAction(
+                        label = stringResource(R.string.editor_delete),
+                        icon = Icons.Outlined.Delete,
+                        onClick = { deleteTarget = editingName },
+                        testTag = "editor_action_delete",
+                        destructive = true,
+                    ),
+                ),
+            )
+        }
+        if (showExportSheet) {
+            MarkdownExportSheet(
+                onDismiss = { showExportSheet = false },
+                onExportPdf = {
+                    scope.launch {
+                        val bytes = withContext(Dispatchers.IO) {
+                            runCatching {
+                                PdfDocumentRenderer.render(
+                                    context = context,
+                                    markdown = state.editingContent,
+                                    images = emptyMap(),
+                                )
+                            }.getOrNull()
+                        }
+                        if (bytes == null) {
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.editor_export_failed),
+                            )
+                        } else {
+                            pendingPdfBytes = bytes
+                            val base = editingName.substringBeforeLast('.', editingName)
+                            pdfLauncher.launch("$base.pdf")
+                        }
+                    }
+                },
+                onShareMarkdown = {
+                    val shared = ShareUtils.shareBytes(
+                        context = context,
+                        fileName = editingName,
+                        mimeType = ShareUtils.mimeTypeFor(editingName),
+                        bytes = state.editingContent.toByteArray(Charsets.UTF_8),
+                    )
+                    if (!shared) onShareFailed()
+                },
+            )
+        }
+        renameTarget?.let { targetName ->
+            RenameWorkspaceDialog(
+                name = targetName,
+                onDismiss = { renameTarget = null },
+                onRename = { newName ->
+                    onRename(targetName, newName)
+                    renameTarget = null
+                },
+            )
+        }
+        deleteTarget?.let { targetName ->
+            DeleteWorkspaceDialog(
+                name = targetName,
+                onDismiss = { deleteTarget = null },
+                onConfirm = {
+                    onDelete(targetName)
+                    deleteTarget = null
+                },
             )
         }
         return
@@ -332,6 +472,7 @@ fun WorkspaceScreen(
                     items(state.documents, key = { it.name }) { document ->
                         WorkspaceRow(
                             document = document,
+                            isFavorite = document.name in state.favorites,
                             onClick = { onOpenDocument(document.name) },
                             menuExpanded = menuForName == document.name,
                             onMenu = { menuForName = document.name },
@@ -340,9 +481,13 @@ fun WorkspaceScreen(
                                 menuForName = null
                                 onOpenDocument(document.name)
                             },
+                            onToggleFavorite = {
+                                menuForName = null
+                                onToggleFavorite(document.name)
+                            },
                             onRename = {
                                 menuForName = null
-                                renameTarget = document
+                                renameTarget = document.name
                             },
                             onShare = {
                                 menuForName = null
@@ -350,7 +495,7 @@ fun WorkspaceScreen(
                             },
                             onDelete = {
                                 menuForName = null
-                                deleteTarget = document
+                                deleteTarget = document.name
                             },
                         )
                     }
@@ -359,39 +504,24 @@ fun WorkspaceScreen(
         }
     }
 
-    renameTarget?.let { target ->
+    renameTarget?.let { targetName ->
         RenameWorkspaceDialog(
-            target = target,
+            name = targetName,
             onDismiss = { renameTarget = null },
             onRename = { newName ->
-                onRename(target.name, newName)
+                onRename(targetName, newName)
                 renameTarget = null
             },
         )
     }
 
-    deleteTarget?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.workspace_delete)) },
-            text = { Text(stringResource(R.string.workspace_delete_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDelete(target.name)
-                        deleteTarget = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
+    deleteTarget?.let { targetName ->
+        DeleteWorkspaceDialog(
+            name = targetName,
+            onDismiss = { deleteTarget = null },
+            onConfirm = {
+                onDelete(targetName)
+                deleteTarget = null
             },
         )
     }
@@ -400,11 +530,13 @@ fun WorkspaceScreen(
 @Composable
 private fun WorkspaceRow(
     document: WorkspaceDocument,
+    isFavorite: Boolean,
     onClick: () -> Unit,
     menuExpanded: Boolean,
     onMenu: () -> Unit,
     onDismissMenu: () -> Unit,
     onOpen: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -443,6 +575,17 @@ private fun WorkspaceRow(
                     maxLines = 1,
                 )
             }
+            if (isFavorite) {
+                Icon(
+                    imageVector = Icons.Outlined.Star,
+                    contentDescription = stringResource(R.string.editor_favorite_remove),
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .size(18.dp)
+                        .testTag("workspace_favorite_${document.name}"),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
             IconButton(
                 onClick = onMenu,
                 modifier = Modifier.testTag("workspace_menu_${document.name}"),
@@ -466,6 +609,21 @@ private fun WorkspaceRow(
                 onClick = onOpen,
             )
             DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            if (isFavorite) {
+                                R.string.editor_favorite_remove
+                            } else {
+                                R.string.editor_favorite_add
+                            },
+                        ),
+                    )
+                },
+                leadingIcon = { Icon(Icons.Outlined.Star, contentDescription = null) },
+                onClick = onToggleFavorite,
+            )
+            DropdownMenuItem(
                 text = { Text(stringResource(R.string.rename)) },
                 leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                 onClick = onRename,
@@ -486,11 +644,11 @@ private fun WorkspaceRow(
 
 @Composable
 private fun RenameWorkspaceDialog(
-    target: WorkspaceDocument,
+    name: String,
     onDismiss: () -> Unit,
     onRename: (String) -> Unit,
 ) {
-    var name by rememberSaveable(target.name) { mutableStateOf(target.name) }
+    var fieldName by rememberSaveable(name) { mutableStateOf(name) }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -518,8 +676,8 @@ private fun RenameWorkspaceDialog(
                     )
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
+                        value = fieldName,
+                        onValueChange = { fieldName = it },
                         label = { Text(stringResource(R.string.workspace_new_name)) },
                         singleLine = true,
                         modifier = Modifier
@@ -536,8 +694,8 @@ private fun RenameWorkspaceDialog(
                         }
                         Spacer(Modifier.width(4.dp))
                         TextButton(
-                            onClick = { onRename(name) },
-                            enabled = name.isNotBlank(),
+                            onClick = { onRename(fieldName) },
+                            enabled = fieldName.isNotBlank(),
                         ) {
                             Text(stringResource(R.string.save))
                         }
@@ -546,6 +704,34 @@ private fun RenameWorkspaceDialog(
             }
         }
     }
+}
+
+@Composable
+private fun DeleteWorkspaceDialog(
+    name: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.workspace_delete)) },
+        text = { Text(stringResource(R.string.workspace_delete_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.delete))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 private fun formatSize(bytes: Long): String = when {

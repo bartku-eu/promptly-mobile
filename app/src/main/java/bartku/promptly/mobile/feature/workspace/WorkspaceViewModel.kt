@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import bartku.promptly.mobile.PromptlyApplication
 import bartku.promptly.mobile.R
+import bartku.promptly.mobile.data.settings.SettingsRepository
 import bartku.promptly.mobile.data.workspace.WorkspaceDocument
 import bartku.promptly.mobile.data.workspace.WorkspaceRepository
 import java.io.File
@@ -22,19 +23,44 @@ data class WorkspaceUiState(
     val editingContent: String = "",
     val isDirty: Boolean = false,
     val notice: String? = null,
+    val favorites: Set<String> = emptySet(),
+    val editorFontSize: Float = 14f,
 )
 
 class WorkspaceViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
-    private val repository: WorkspaceRepository =
-        (application as PromptlyApplication).container.workspaceRepository
+    private val container = (application as PromptlyApplication).container
+    private val repository: WorkspaceRepository = container.workspaceRepository
+    private val settingsRepository: SettingsRepository = container.settingsRepository
 
     private val _state = MutableStateFlow(WorkspaceUiState())
     val state: StateFlow<WorkspaceUiState> = _state.asStateFlow()
+    private var favorites: Set<String> = emptySet()
 
     init {
+        viewModelScope.launch {
+            settingsRepository.settings.collect { settings ->
+                favorites = settings.workspaceFavorites
+                _state.update { state ->
+                    state.copy(
+                        favorites = favorites,
+                        editorFontSize = settings.editorFontSize,
+                        documents = sortDocuments(state.documents, favorites),
+                    )
+                }
+            }
+        }
         refresh()
     }
+
+    private fun sortDocuments(
+        docs: List<WorkspaceDocument>,
+        favorites: Set<String>,
+    ): List<WorkspaceDocument> = docs.sortedWith(
+        compareByDescending<WorkspaceDocument> { it.name in favorites }
+            .thenByDescending { it.updatedAt }
+            .thenBy { it.name.lowercase() },
+    )
 
     fun refresh() {
         viewModelScope.launch {
@@ -42,7 +68,12 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
             val docs = runCatching {
                 if (query.isBlank()) repository.listDocuments() else repository.search(query)
             }.getOrDefault(emptyList())
-            _state.update { it.copy(documents = docs, isLoading = false) }
+            _state.update {
+                it.copy(
+                    documents = sortDocuments(docs, favorites),
+                    isLoading = false,
+                )
+            }
         }
     }
 
@@ -118,10 +149,18 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun renameDocument(oldName: String, newName: String) {
         viewModelScope.launch {
             val renamed = runCatching { repository.rename(oldName, newName) }.getOrNull()
+            if (renamed != null && oldName in favorites) {
+                runCatching { settingsRepository.renameWorkspaceFavorite(oldName, renamed) }
+            }
             _state.update { state ->
                 if (renamed != null) {
                     state.copy(
                         editingName = if (state.editingName == oldName) renamed else state.editingName,
+                        favorites = if (oldName in state.favorites) {
+                            state.favorites - oldName + renamed
+                        } else {
+                            state.favorites
+                        },
                         notice = app.getString(R.string.workspace_saved),
                     )
                 } else {
@@ -135,14 +174,35 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     fun deleteDocument(name: String) {
         viewModelScope.launch {
             runCatching { repository.delete(name) }
+            runCatching { settingsRepository.removeWorkspaceFavorite(name) }
             _state.update { state ->
-                if (state.editingName == name) {
-                    state.copy(editingName = null, editingContent = "", isDirty = false)
+                val updated = if (state.editingName == name) {
+                    state.copy(
+                        editingName = null,
+                        editingContent = "",
+                        isDirty = false,
+                        favorites = state.favorites - name,
+                    )
                 } else {
-                    state
+                    state.copy(favorites = state.favorites - name)
                 }
+                updated
             }
             refresh()
+        }
+    }
+
+    fun toggleFavorite(name: String) {
+        viewModelScope.launch {
+            runCatching { settingsRepository.toggleWorkspaceFavorite(name) }
+        }
+    }
+
+    fun onEditorFontSizeChange(size: Float) {
+        val clamped = size.coerceIn(12f, 24f)
+        _state.update { it.copy(editorFontSize = clamped) }
+        viewModelScope.launch {
+            runCatching { settingsRepository.setEditorFontSize(clamped) }
         }
     }
 

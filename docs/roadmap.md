@@ -80,10 +80,11 @@ Implemented and checkpointed:
 - Stage 82 — Markdown editor with preview from file cards and workspace
 - Stage 83 — On-device file workspace with search and sharing
 - Stage 84 — Multiple sidebar drafts, message tap/long-press actions and TXTly-style Markdown editor
+- Stage 85 — Editor FAB actions: preview toggle, search, save/export, appearance, favorites, rename and delete
 
-Phase: **RC**. Candidate Build `261220024` (`versionCode` 188) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220024/`
-and `rc-261220024` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261220029` (`versionCode` 193) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220029/`
+and `rc-261220029` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -536,6 +537,40 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 85 — Editor FAB actions: preview toggle, search, save/export, appearance, favorites, rename and delete
+
+Status: **implemented** in Build `261220029`.
+
+- Removed the `Edytuj` / `Podgląd` tabs above the formatting toolbar. The
+  Markdown editor now has a Txtly-style bottom-right FAB that expands an
+  actions menu over a dimmed, blurred background. In edit mode the first action
+  is `Podgląd` (eye); in preview it becomes `Edytuj`; the formatting toolbar is
+  only present in edit mode.
+- Added built-in editor actions:
+  - **Szukaj** — inline search bar with case-insensitive match highlighting
+    (current match distinct), `1/N` counter, previous/next navigation and close;
+    searching from preview switches to edit mode.
+  - **Wygląd** — bottom sheet with 12–24 sp font size slider, `−`/`+`, reset
+    and close; persisted in settings and applied to both editor and preview.
+- Context actions supplied by the workspace editor and file-card editor dialog:
+  - **Zapisz** — saves the workspace document, or saves to workspace from the
+    file-card editor.
+  - **Zapisz jako…** — saves a copy through SAF (`text/markdown`).
+  - **Eksportuj** — bottom sheet with **Zapisz PDF** (local PDFBox rendering
+    and SAF save; conversation images embedded when available) and
+    **Udostępnij Markdown** through the share sheet.
+  - **Ulubione** — add/remove from favorites; favorites sort first in the
+    workspace list, show a star indicator, and are persisted in settings.
+  - **Zmień nazwę** and **Usuń dokument** (with confirmation) in the workspace
+    editor; renaming preserves favorite status, deleting removes it.
+- Editor top bars now show only back/title (plus unsaved indicator); the old
+  top-bar share/save icons were moved into the FAB menu. File-card editor keeps
+  its filename field and shows the favorites action once the document exists
+  in the workspace.
+- Added tests for FAB actions, search navigation/highlight count, appearance
+  controls, workspace favorite sorting/persistence/rename/delete, export sheet
+  labels and refreshed Light/Dark/Polish screenshots.
 
 ## Stage 84 — Multiple sidebar drafts, message tap/long-press actions and TXTly-style Markdown editor
 

@@ -274,6 +274,9 @@ fun ChatRoute(
         onSaveToWorkspace = viewModel::onSaveToWorkspace,
         onWorkspaceNoticeConsumed = viewModel::onWorkspaceNoticeConsumed,
         onOpenWorkspace = onOpenWorkspace,
+        isWorkspaceDocument = viewModel::isWorkspaceDocument,
+        onToggleWorkspaceFavorite = viewModel::onToggleWorkspaceFavorite,
+        onEditorFontSizeChange = viewModel::onEditorFontSizeChange,
         onEffortChange = viewModel::onEffortChange,
         onEffortNoticeConsumed = viewModel::onEffortNoticeConsumed,
         onWebSearchChange = viewModel::onToggleWebSearch,
@@ -326,6 +329,9 @@ fun ChatScreen(
     onSaveToWorkspace: (String, String) -> Unit = { _, _ -> },
     onWorkspaceNoticeConsumed: () -> Unit = {},
     onOpenWorkspace: () -> Unit = {},
+    isWorkspaceDocument: (String) -> Boolean = { false },
+    onToggleWorkspaceFavorite: (String) -> Unit = {},
+    onEditorFontSizeChange: (Float) -> Unit = {},
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onWebSearchChange: () -> Unit = {},
@@ -1095,6 +1101,12 @@ fun ChatScreen(
                     )
                 }
             },
+            fontSizeSp = state.editorFontSize,
+            onFontSizeChange = onEditorFontSizeChange,
+            isWorkspaceDocument = isWorkspaceDocument,
+            isFavorite = { name -> name in state.workspaceFavoriteNames },
+            onToggleFavorite = onToggleWorkspaceFavorite,
+            conversationImages = conversationImages,
         )
     }
 
