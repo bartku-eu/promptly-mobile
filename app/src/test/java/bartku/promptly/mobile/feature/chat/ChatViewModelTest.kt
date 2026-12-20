@@ -32,6 +32,7 @@ import bartku.promptly.mobile.data.conversation.StoredMessageRole
 import bartku.promptly.mobile.data.conversation.StoredMessageStatus
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import bartku.promptly.mobile.data.settings.ComposerMode
+import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.DraftRepository
 import bartku.promptly.mobile.data.settings.ModelSelection
 import kotlinx.coroutines.CoroutineScope
@@ -1957,101 +1958,216 @@ class ChatViewModelTest {
         assertNull(viewModel.state.value.imageError)
     }
 
-    @Test
-    fun persistsDraftsPerConversationAndRestoresLastConversation() = runBlocking {
-        val container = (application as PromptlyApplication).container
-        container.conversationRepository.clearAll()
-        val draftScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val draftFile = java.io.File(
+    private class TestDraftStore(
+        val scope: CoroutineScope,
+        val file: java.io.File,
+        val repository: DraftRepository,
+    )
+
+    private fun createTestDraftStore(): TestDraftStore {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val file = java.io.File(
             application.cacheDir,
             "test-drafts-${System.nanoTime()}.preferences_pb",
         )
-        val dataStore = PreferenceDataStoreFactory.create(scope = draftScope) { draftFile }
-        val drafts = DraftRepository(application, dataStore)
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
+        return TestDraftStore(scope, file, DraftRepository(application, dataStore))
+    }
+
+    private suspend fun awaitDraftRecords(
+        drafts: DraftRepository,
+        predicate: (List<DraftRecord>) -> Boolean,
+    ): List<DraftRecord> {
+        var result: List<DraftRecord> = emptyList()
+        withTimeout(10_000) {
+            while (true) {
+                result = drafts.drafts()
+                if (predicate(result)) break
+                delay(10)
+            }
+        }
+        return result
+    }
+
+    @Test
+    fun createsMultipleDraftsRestoresLastDraftAndConvertsOnSend() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.conversationRepository.clearAll()
+        val store = createTestDraftStore()
         try {
             val first = ChatViewModel(
                 application,
                 chatService,
-                draftRepositoryOverride = drafts,
+                draftRepositoryOverride = store.repository,
             )
             awaitModel(first)
             delay(100)
-            first.onDraftChange("Szkic nowy")
-            withTimeout(10_000) {
-                while (drafts.chatDraft(null) != "Szkic nowy") delay(10)
+            val firstDraftId = first.state.value.activeDraftId!!
+            first.onDraftChange("Pierwszy szkic")
+            val afterFirst = awaitDraftRecords(store.repository) { list ->
+                list.any { it.id == firstDraftId && it.chatText == "Pierwszy szkic" }
             }
-            first.onSend()
-            awaitIdle(first)
-            val conversationId = first.state.value.selectedConversationId!!
-            first.onDraftChange("Kontynuacja")
+            assertEquals(1, afterFirst.size)
+            assertEquals("Pierwszy szkic", afterFirst.single().title)
             withTimeout(10_000) {
-                while (drafts.chatDraft(conversationId) != "Kontynuacja") delay(10)
+                while (first.state.value.drafts.none { it.id == firstDraftId }) delay(10)
             }
 
+            first.onNewChat()
+            val secondDraftId = first.state.value.activeDraftId!!
+            assertTrue(secondDraftId != firstDraftId)
+            assertEquals("", first.state.value.draft)
+            assertEquals(1, store.repository.drafts().size)
+
+            first.onDraftChange("Drugi szkic")
+            val afterSecond = awaitDraftRecords(store.repository) { it.size == 2 }
+            assertEquals(
+                setOf(firstDraftId, secondDraftId),
+                afterSecond.map { it.id }.toSet(),
+            )
+            withTimeout(10_000) {
+                while (store.repository.lastDraftId() != secondDraftId) delay(10)
+            }
+
+            first.onSelectDraft(firstDraftId)
+            withTimeout(10_000) {
+                while (
+                    first.state.value.activeDraftId != firstDraftId ||
+                    first.state.value.draft != "Pierwszy szkic"
+                ) {
+                    delay(10)
+                }
+            }
+            assertNull(first.state.value.selectedConversationId)
+            withTimeout(10_000) {
+                while (store.repository.lastDraftId() != firstDraftId) delay(10)
+            }
+
+            val restored = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            withTimeout(10_000) {
+                while (
+                    restored.state.value.activeDraftId != firstDraftId ||
+                    restored.state.value.draft != "Pierwszy szkic"
+                ) {
+                    delay(10)
+                }
+            }
+
+            restored.onSelectDraft(secondDraftId)
+            withTimeout(10_000) {
+                while (
+                    restored.state.value.activeDraftId != secondDraftId ||
+                    restored.state.value.draft != "Drugi szkic"
+                ) {
+                    delay(10)
+                }
+            }
+            restored.onSend()
+            awaitIdle(restored)
+            val remaining = awaitDraftRecords(store.repository) { list ->
+                list.none { it.id == secondDraftId }
+            }
+            assertEquals(listOf(firstDraftId), remaining.map { it.id })
+            val conversationId = restored.state.value.selectedConversationId!!
+            assertTrue(conversationId in restored.state.value.history.map { it.id })
+            restored.onSelectDraft(firstDraftId)
+            withTimeout(10_000) {
+                while (restored.state.value.activeDraftId != firstDraftId) delay(10)
+            }
+            restored.onDeleteDraft(firstDraftId)
+            awaitDraftRecords(store.repository) { it.isEmpty() }
+            val freshDraftId = restored.state.value.activeDraftId
+            assertTrue(freshDraftId != null && freshDraftId != firstDraftId)
+            assertEquals("", restored.state.value.draft)
+        } finally {
+            store.scope.cancel()
+            store.file.delete()
+            container.conversationRepository.clearAll()
+        }
+    }
+
+    @Test
+    fun preservesConversationDraftsWhenSwitchingAndDeletesThemIndividually() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.conversationRepository.clearAll()
+        val store = createTestDraftStore()
+        try {
+            val firstId = container.conversationRepository.createConversation(
+                title = "First",
+                providerId = "test",
+                accountId = null,
+                modelId = "test-model",
+            )
             val secondId = container.conversationRepository.createConversation(
                 title = "Second",
                 providerId = "test",
                 accountId = null,
                 modelId = "test-model",
             )
-            withTimeout(10_000) {
-                while (first.state.value.history.none { it.id == secondId }) delay(10)
-            }
-            first.onSelectConversation(secondId)
-            withTimeout(10_000) {
-                while (
-                    first.state.value.selectedConversationId != secondId ||
-                    first.state.value.draft != ""
-                ) {
-                    delay(10)
-                }
-            }
-            first.onDraftChange("Drugi szkic")
-            withTimeout(10_000) {
-                while (drafts.chatDraft(secondId) != "Drugi szkic") delay(10)
-            }
-            first.onSelectConversation(conversationId)
-            withTimeout(10_000) {
-                while (
-                    first.state.value.selectedConversationId != conversationId ||
-                    first.state.value.draft != "Kontynuacja"
-                ) {
-                    delay(10)
-                }
-            }
-            withTimeout(10_000) {
-                while (drafts.lastConversationId() != conversationId) delay(10)
-            }
-
-            val restored = ChatViewModel(
+            val viewModel = ChatViewModel(
                 application,
                 chatService,
-                draftRepositoryOverride = drafts,
+                draftRepositoryOverride = store.repository,
             )
+            awaitModel(viewModel)
             withTimeout(10_000) {
-                while (
-                    restored.state.value.selectedConversationId != conversationId ||
-                    restored.state.value.draft != "Kontynuacja" ||
-                    restored.state.value.messages.size < 2
-                ) {
-                    delay(10)
-                }
+                while (viewModel.state.value.history.size < 2) delay(10)
             }
-            assertEquals(conversationId, restored.state.value.selectedConversationId)
-            assertEquals("Kontynuacja", restored.state.value.draft)
 
-            restored.onNewChat()
+            viewModel.onSelectConversation(firstId)
+            withTimeout(10_000) {
+                while (viewModel.state.value.selectedConversationId != firstId) delay(10)
+            }
+            viewModel.onDraftChange("Szkic pierwszej")
+            withTimeout(10_000) {
+                while (store.repository.chatDraft(firstId) != "Szkic pierwszej") delay(10)
+            }
+            withTimeout(10_000) {
+                while (firstId !in viewModel.state.value.conversationDraftIds) delay(10)
+            }
+            assertTrue(firstId in viewModel.state.value.conversationDraftIds)
+
+            viewModel.onSelectConversation(secondId)
             withTimeout(10_000) {
                 while (
-                    restored.state.value.selectedConversationId != null ||
-                    restored.state.value.draft != ""
+                    viewModel.state.value.selectedConversationId != secondId ||
+                    viewModel.state.value.draft != ""
                 ) {
                     delay(10)
                 }
             }
+            viewModel.onDraftChange("Szkic drugiej")
+            withTimeout(10_000) {
+                while (store.repository.chatDraft(secondId) != "Szkic drugiej") delay(10)
+            }
+
+            viewModel.onSelectConversation(firstId)
+            withTimeout(10_000) {
+                while (
+                    viewModel.state.value.selectedConversationId != firstId ||
+                    viewModel.state.value.draft != "Szkic pierwszej"
+                ) {
+                    delay(10)
+                }
+            }
+            viewModel.onDeleteConversationDraft(firstId)
+            withTimeout(10_000) {
+                while (
+                    viewModel.state.value.draft != "" ||
+                    !store.repository.chatDraft(firstId).isNullOrBlank()
+                ) {
+                    delay(10)
+                }
+            }
+            assertNull(store.repository.chatDraft(firstId).takeIf { it.isNotBlank() })
+            assertEquals("Szkic drugiej", store.repository.chatDraft(secondId))
         } finally {
-            draftScope.cancel()
-            draftFile.delete()
+            store.scope.cancel()
+            store.file.delete()
             container.conversationRepository.clearAll()
         }
     }

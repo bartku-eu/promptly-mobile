@@ -79,10 +79,11 @@ Implemented and checkpointed:
 - Stage 81 — Optional session-only reasoning preview
 - Stage 82 — Markdown editor with preview from file cards and workspace
 - Stage 83 — On-device file workspace with search and sharing
+- Stage 84 — Multiple sidebar drafts, message tap/long-press actions and TXTly-style Markdown editor
 
-Phase: **RC**. Candidate Build `261220015` (`versionCode` 179) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220015/`
-and `rc-261220015` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261220024` (`versionCode` 188) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220024/`
+and `rc-261220024` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -535,6 +536,40 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 84 — Multiple sidebar drafts, message tap/long-press actions and TXTly-style Markdown editor
+
+Status: **implemented** in Build `261220024`.
+
+- Reworked drafts into multiple independent unsent chats stored in DataStore
+  and shown in a clearly marked `Szkice` / `Drafts` sidebar section above the
+  history. Drafts have a title preview, can be reopened, and have a `⋮` menu
+  with `Usuń szkic` / `Delete draft`; empty drafts are not listed. `Nowy chat`
+  and `Nowa grafika` always create a fresh empty draft without overwriting
+  existing ones. Sending a draft converts it into a regular conversation and
+  removes the draft row. Existing conversations keep their own drafts and show
+  a `Szkic` badge plus a delete-draft menu option. The legacy single new draft
+  is migrated automatically, and the last opened conversation or draft is
+  restored on launch.
+- Removed inline `Edytuj` / `Wygeneruj ponownie` buttons from message bubbles.
+  Metrics (tokens, time, cost) are hidden by default; a single tap on a
+  completed assistant response smoothly expands or collapses its metrics bubble
+  (only one expanded at a time). Long-press opens a contextual menu with
+  `Kopiuj wiadomość`, `Wygeneruj ponownie` (last completed assistant response),
+  and `Edytuj` (last user message in the final turn), preserving tap actions of
+  links, images and file buttons.
+- Redesigned the Markdown editor after Txtly: fixed top app bar, tabs
+  `Edytuj` / `Podgląd`, full-size borderless editor with Markdown syntax
+  coloring, and a floating translucent rounded toolbar with shadow overlaying
+  the text area (`zIndex`). Text starts below the toolbar (3-line inset with
+  offset mapping) and scrolls behind it. The toolbar is horizontally scrollable
+  and provides Cut/Copy/Paste plus Bold, Italic, Heading, bullet list, inline
+  code, link, strikethrough, numbered list, quote and code block; it is hidden
+  in Preview. Works in both workspace and file-card editor dialog.
+- Updated unit, repository, ViewModel and Compose tests (draft lifecycle,
+  context menu, copy to clipboard, tap-to-expand metrics, toolbar formatting
+  and paste, fixed toolbar while scrolling) and refreshed Light/Dark/Polish
+  screenshots.
 
 ## Stage 83 — On-device file workspace with search and sharing
 

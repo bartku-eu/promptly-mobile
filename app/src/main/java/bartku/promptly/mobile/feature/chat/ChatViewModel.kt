@@ -49,6 +49,7 @@ import bartku.promptly.mobile.data.conversation.StoredMessageUsage
 import bartku.promptly.mobile.data.model.ModelCatalogueRepository
 import bartku.promptly.mobile.data.settings.AppSettings
 import bartku.promptly.mobile.data.settings.ComposerMode
+import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.DraftRepository
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
@@ -194,13 +195,15 @@ class ChatViewModel @JvmOverloads constructor(
     private val failureFormatter = ProviderFailureFormatter(application)
 
     private var historySearchJob: Job? = null
-    private var draftOwnerConversationId: String? = null
     private var historyLoaded = false
-    private var lastConversationLoaded = false
+    private var lastTargetLoaded = false
     private var initialRestoreHandled = false
     private var pendingRestoreConversationId: String? = null
+    private var pendingRestoreDraftId: String? = null
+    private var lastRecordedTargetKey: String? = null
+    private var activeDraftId: String? = UUID.randomUUID().toString()
     private val chatStartedAt = mutableMapOf<String, Long>()
-    private val _state = MutableStateFlow(ChatUiState())
+    private val _state = MutableStateFlow(ChatUiState(activeDraftId = activeDraftId))
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
     private var settingsValue = AppSettings()
@@ -275,16 +278,41 @@ class ChatViewModel @JvmOverloads constructor(
                     state.copy(history = history.map { it.withConversationKind() })
                 }
                 historyLoaded = true
-                tryRestoreLastConversation()
+                tryRestoreLastTarget()
                 if (_state.value.historySearchQuery.isNotBlank()) {
                     scheduleHistorySearch(_state.value.historySearchQuery, immediate = true)
                 }
             }
         }
         viewModelScope.launch {
-            pendingRestoreConversationId = draftRepository.lastConversationId()
-            lastConversationLoaded = true
-            tryRestoreLastConversation()
+            draftRepository.observeDrafts().collect { drafts ->
+                _state.update { it.copy(drafts = drafts) }
+            }
+        }
+        viewModelScope.launch {
+            draftRepository.observeConversationDraftIds().collect { ids ->
+                _state.update { it.copy(conversationDraftIds = ids) }
+            }
+        }
+        viewModelScope.launch {
+            val migratedDraftId = runCatching {
+                draftRepository.migrateLegacyNewDraft()
+            }.getOrNull()
+            pendingRestoreConversationId = runCatching {
+                draftRepository.lastConversationId()
+            }.getOrNull()
+            pendingRestoreDraftId = runCatching {
+                draftRepository.lastDraftId()
+            }.getOrNull()
+            if (
+                pendingRestoreConversationId == null &&
+                pendingRestoreDraftId == null &&
+                migratedDraftId != null
+            ) {
+                pendingRestoreDraftId = migratedDraftId
+            }
+            lastTargetLoaded = true
+            tryRestoreLastTarget()
         }
         viewModelScope.launch {
             conversationRepository.clearEvents.collect {
@@ -298,35 +326,86 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun onDraftChange(value: String) {
         _state.update { it.copy(draft = value) }
-        val owner = draftOwnerConversationId
+        val snapshot = _state.value
+        val conversationId = activeConversationId
+        val draftId = activeDraftId
+        if (conversationId == null && draftId != null) {
+            rememberDraftTarget(draftId)
+        }
         viewModelScope.launch {
-            runCatching { draftRepository.saveChatDraft(owner, value) }
+            runCatching {
+                if (conversationId != null) {
+                    draftRepository.saveChatDraft(conversationId, value)
+                } else if (draftId != null) {
+                    draftRepository.saveDraft(
+                        DraftRecord(
+                            id = draftId,
+                            chatText = value,
+                            imageText = snapshot.imageDraft,
+                            mode = snapshot.mode.storageKey,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            }
         }
     }
 
-    private fun tryRestoreLastConversation() {
-        if (!historyLoaded || !lastConversationLoaded || initialRestoreHandled) return
+    private fun rememberDraftTarget(draftId: String) {
+        val key = "d:$draftId"
+        if (lastRecordedTargetKey == key) return
+        updateLastTarget(null, draftId)
+    }
+
+    private fun tryRestoreLastTarget() {
+        if (!historyLoaded || !lastTargetLoaded || initialRestoreHandled) return
         initialRestoreHandled = true
-        val restoreId = pendingRestoreConversationId
+        val restoreConversationId = pendingRestoreConversationId
+        val restoreDraftId = pendingRestoreDraftId
         pendingRestoreConversationId = null
-        if (
-            restoreId != null &&
-            _state.value.selectedConversationId == null &&
-            _state.value.history.any { it.id == restoreId }
-        ) {
-            selectConversation(restoreId, restoringOnLaunch = true)
-        } else {
-            loadDraftsForOwner(null)
+        pendingRestoreDraftId = null
+        when {
+            restoreConversationId != null &&
+                _state.value.selectedConversationId == null &&
+                _state.value.history.any { it.id == restoreConversationId } -> {
+                selectConversation(restoreConversationId, restoringOnLaunch = true)
+            }
+
+            restoreDraftId != null && _state.value.selectedConversationId == null -> {
+                viewModelScope.launch {
+                    val record = runCatching {
+                        draftRepository.getDraft(restoreDraftId)
+                    }.getOrNull()
+                    if (record != null) {
+                        selectDraftRecord(record, restoringOnLaunch = true)
+                    } else if (isInitialComposerUntouched()) {
+                        startNewConversation(ComposerMode.CHAT, persistTarget = false)
+                    }
+                }
+            }
+
+            else -> if (isInitialComposerUntouched() && activeDraftId == null) {
+                startNewConversation(ComposerMode.CHAT, persistTarget = false)
+            }
         }
     }
 
-    private fun loadDraftsForOwner(conversationId: String?) {
+    private fun isInitialComposerUntouched(): Boolean {
+        val state = _state.value
+        return activeConversationId == null &&
+            state.messages.isEmpty() &&
+            state.draft.isBlank() &&
+            state.imageDraft.isBlank() &&
+            state.selectedConversationId == null
+    }
+
+    private fun loadConversationDrafts(conversationId: String) {
         viewModelScope.launch {
             val chatDraft = runCatching { draftRepository.chatDraft(conversationId) }
                 .getOrDefault("")
             val imageDraft = runCatching { draftRepository.imageDraft(conversationId) }
                 .getOrDefault("")
-            if (draftOwnerConversationId == conversationId) {
+            if (activeConversationId == conversationId && activeDraftId == null) {
                 _state.update { state ->
                     state.copy(draft = chatDraft, imageDraft = imageDraft)
                 }
@@ -335,20 +414,42 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun saveCurrentDraftsForOwner() {
-        val owner = draftOwnerConversationId
+    private fun persistActiveDraftNow() {
         val state = _state.value
+        val conversationId = activeConversationId
+        val draftId = activeDraftId
+        if (conversationId == null && draftId == null) return
         viewModelScope.launch {
             runCatching {
-                draftRepository.saveChatDraft(owner, state.draft)
-                draftRepository.saveImageDraft(owner, state.imageDraft)
+                if (conversationId != null) {
+                    draftRepository.saveChatDraft(conversationId, state.draft)
+                    draftRepository.saveImageDraft(conversationId, state.imageDraft)
+                } else if (draftId != null) {
+                    draftRepository.saveDraft(
+                        DraftRecord(
+                            id = draftId,
+                            chatText = state.draft,
+                            imageText = state.imageDraft,
+                            mode = state.mode.storageKey,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
             }
         }
     }
 
-    private fun updateLastConversationId(conversationId: String?) {
+    private fun updateLastTarget(conversationId: String?, draftId: String?) {
+        lastRecordedTargetKey = when {
+            conversationId != null -> "c:$conversationId"
+            draftId != null -> "d:$draftId"
+            else -> null
+        }
         viewModelScope.launch {
-            runCatching { draftRepository.setLastConversationId(conversationId) }
+            runCatching {
+                draftRepository.setLastConversationId(conversationId)
+                draftRepository.setLastDraftId(draftId)
+            }
         }
     }
 
@@ -462,7 +563,9 @@ class ChatViewModel @JvmOverloads constructor(
         val selection = normalizedSelection()
         val providerId = selection.providerId ?: return
         val accountId = selection.accountId
-        val conversationId = activeConversationId ?: UUID.randomUUID().toString()
+        val conversationId = activeConversationId
+            ?: activeDraftId
+            ?: UUID.randomUUID().toString()
         val userMessageId = UUID.randomUUID().toString()
         val assistantId = UUID.randomUUID().toString()
         val title = conversationTitle(text, pending)
@@ -471,18 +574,22 @@ class ChatViewModel @JvmOverloads constructor(
                 it.errorText == null &&
                     (it.text.isNotBlank() || it.attachments.isNotEmpty())
             }
-        val previousDraftOwner = draftOwnerConversationId
+        val previousConversationId = activeConversationId
+        val previousDraftId = activeDraftId
 
         activeConversationId = conversationId
+        activeDraftId = null
         activeAssistantId = assistantId
-        draftOwnerConversationId = conversationId
-        updateLastConversationId(conversationId)
+        updateLastTarget(conversationId, null)
         viewModelScope.launch {
             runCatching {
-                draftRepository.saveChatDraft(previousDraftOwner, "")
-                if (previousDraftOwner != conversationId) {
-                    draftRepository.saveChatDraft(conversationId, "")
+                if (previousConversationId != null) {
+                    draftRepository.saveChatDraft(previousConversationId, "")
                 }
+                if (previousDraftId != null) {
+                    draftRepository.deleteDraft(previousDraftId)
+                }
+                draftRepository.saveChatDraft(conversationId, "")
             }
         }
 
@@ -501,6 +608,7 @@ class ChatViewModel @JvmOverloads constructor(
                 draft = "",
                 isGenerating = true,
                 selectedConversationId = conversationId,
+                activeDraftId = null,
                 pendingAttachments = emptyList(),
                 attachmentError = null,
                 isPreparingAttachments = false,
@@ -1564,18 +1672,25 @@ class ChatViewModel @JvmOverloads constructor(
         startNewConversation(ComposerMode.IMAGE)
     }
 
-    private fun startNewConversation(mode: ComposerMode) {
-        saveCurrentDraftsForOwner()
+    private fun startNewConversation(
+        mode: ComposerMode,
+        persistTarget: Boolean = true,
+    ) {
+        persistActiveDraftNow()
         imageIntentJob?.cancel()
         imageIntentJob = null
         loadJob?.cancel()
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
-        draftOwnerConversationId = null
+        val newDraftId = UUID.randomUUID().toString()
+        activeDraftId = newDraftId
         initialRestoreHandled = true
         pendingRestoreConversationId = null
-        updateLastConversationId(null)
+        pendingRestoreDraftId = null
+        if (persistTarget) {
+            updateLastTarget(null, newDraftId)
+        }
         effortOverride = null
         lastActiveModelKey = null
         publishGenerationState()
@@ -1585,6 +1700,7 @@ class ChatViewModel @JvmOverloads constructor(
                 messages = emptyList(),
                 draft = "",
                 selectedConversationId = null,
+                activeDraftId = newDraftId,
                 effort = settingsValue.defaultEffort,
                 pendingAttachments = emptyList(),
                 attachmentError = null,
@@ -1606,7 +1722,6 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
         webSearchTouched = false
-        loadDraftsForOwner(null)
         applyDefaultModelsForNewConversation(mode)
         deriveModelState()
         refreshImageIntentPreview()
@@ -1662,19 +1777,18 @@ class ChatViewModel @JvmOverloads constructor(
         if (!restoringOnLaunch) {
             initialRestoreHandled = true
             pendingRestoreConversationId = null
+            pendingRestoreDraftId = null
         }
-        if (draftOwnerConversationId != conversationId) {
-            saveCurrentDraftsForOwner()
-        }
+        persistActiveDraftNow()
         imageIntentJob?.cancel()
         imageIntentJob = null
         loadJob?.cancel()
         container.responseNotifier.cancel(conversationId)
         activeConversationId = conversationId
-        draftOwnerConversationId = conversationId
+        activeDraftId = null
         activeAssistantId = null
         if (!restoringOnLaunch) {
-            updateLastConversationId(conversationId)
+            updateLastTarget(conversationId, null)
         }
         val summary = _state.value.history.firstOrNull { it.id == conversationId }
         val selection = if (summary?.providerId != null && summary.modelId != null) {
@@ -1702,6 +1816,7 @@ class ChatViewModel @JvmOverloads constructor(
         _state.update {
             it.copy(
                 selectedConversationId = conversationId,
+                activeDraftId = null,
                 webSearchEnabled = webSearchEnabled,
                 toolStatus = toolStatusByConversation[conversationId],
                 messages = emptyList(),
@@ -1729,7 +1844,7 @@ class ChatViewModel @JvmOverloads constructor(
                 modelNotice = null,
             ).withImageCost()
         }
-        loadDraftsForOwner(conversationId)
+        loadConversationDrafts(conversationId)
         refreshImageIntentPreview()
         loadJob = viewModelScope.launch {
             val stored = runCatching {
@@ -1753,6 +1868,93 @@ class ChatViewModel @JvmOverloads constructor(
                     state.copy(messages = stored.map { it.toUiMessage() })
                 }
             }
+            refreshImageIntentPreview()
+        }
+    }
+
+    fun onSelectDraft(draftId: String) {
+        selectDraft(draftId, restoringOnLaunch = false)
+    }
+
+    private fun selectDraft(draftId: String, restoringOnLaunch: Boolean) {
+        if (!restoringOnLaunch) {
+            initialRestoreHandled = true
+            pendingRestoreConversationId = null
+            pendingRestoreDraftId = null
+        }
+        persistActiveDraftNow()
+        viewModelScope.launch {
+            val record = runCatching { draftRepository.getDraft(draftId) }.getOrNull()
+            if (record != null) {
+                selectDraftRecord(record, restoringOnLaunch)
+            }
+        }
+    }
+
+    private fun selectDraftRecord(record: DraftRecord, restoringOnLaunch: Boolean) {
+        imageIntentJob?.cancel()
+        imageIntentJob = null
+        loadJob?.cancel()
+        loadJob = null
+        activeConversationId = null
+        activeDraftId = record.id
+        activeAssistantId = null
+        if (!restoringOnLaunch) {
+            updateLastTarget(null, record.id)
+        }
+        val mode = ComposerMode.fromStorage(record.mode)
+        webSearchTouched = false
+        _state.update {
+            it.copy(
+                selectedConversationId = null,
+                activeDraftId = record.id,
+                messages = emptyList(),
+                draft = record.chatText,
+                webSearchEnabled = settingsValue.defaultWebSearchEnabled,
+                toolStatus = null,
+                isGenerating = false,
+                isGeneratingImage = false,
+                mode = mode,
+                pendingAttachments = emptyList(),
+                attachmentError = null,
+                isPreparingAttachments = false,
+                imageDraft = record.imageText,
+                imageReferences = emptyList(),
+                imageError = null,
+                imageAspect = DEFAULT_IMAGE_ASPECT,
+                imageResolution = DEFAULT_IMAGE_RESOLUTION,
+                imageQuality = DEFAULT_IMAGE_QUALITY,
+                imageIntentPreview = ImagePromptIntent.NEW,
+                imageIntentOverride = null,
+                imageIntentNeedsChoice = false,
+                isAnalyzingImageIntent = false,
+                modelNotice = null,
+                effortNotice = null,
+            ).withImageCost()
+        }
+        deriveModelState()
+        refreshImageIntentPreview()
+    }
+
+    fun onDeleteDraft(draftId: String) {
+        if (activeDraftId == draftId) {
+            activeDraftId = null
+            startNewConversation(_state.value.mode)
+        }
+        viewModelScope.launch {
+            runCatching { draftRepository.deleteDraft(draftId) }
+        }
+    }
+
+    fun onDeleteConversationDraft(conversationId: String) {
+        viewModelScope.launch {
+            runCatching {
+                draftRepository.saveChatDraft(conversationId, "")
+                draftRepository.saveImageDraft(conversationId, "")
+            }
+        }
+        if (activeConversationId == conversationId) {
+            _state.update { it.copy(draft = "", imageDraft = "") }
             refreshImageIntentPreview()
         }
     }
@@ -1850,36 +2052,11 @@ class ChatViewModel @JvmOverloads constructor(
         publishPendingImageConfirmation()
         toolStatusByConversation.remove(conversationId)
         if (activeConversationId == conversationId) {
-            imageIntentJob?.cancel()
-            imageIntentJob = null
-            loadJob?.cancel()
-            loadJob = null
+            val mode = _state.value.mode
             activeConversationId = null
             activeAssistantId = null
-            draftOwnerConversationId = null
-            updateLastConversationId(null)
-            _state.update {
-                it.copy(
-                    messages = emptyList(),
-                    selectedConversationId = null,
-                    draft = "",
-                    pendingAttachments = emptyList(),
-                    attachmentError = null,
-                    isPreparingAttachments = false,
-                    imageDraft = "",
-                    imageReferences = emptyList(),
-                    imageError = null,
-                    imageAspect = DEFAULT_IMAGE_ASPECT,
-                    imageResolution = DEFAULT_IMAGE_RESOLUTION,
-                    imageQuality = DEFAULT_IMAGE_QUALITY,
-                    imageIntentPreview = ImagePromptIntent.NEW,
-                    imageIntentOverride = null,
-                    imageIntentNeedsChoice = false,
-                    isAnalyzingImageIntent = false,
-                    toolStatus = null,
-                ).withImageCost()
-            }
-            publishGenerationState()
+            activeDraftId = null
+            startNewConversation(mode, persistTarget = true)
         }
         viewModelScope.launch {
             runCatching {
@@ -1907,10 +2084,12 @@ class ChatViewModel @JvmOverloads constructor(
         loadJob = null
         activeConversationId = null
         activeAssistantId = null
-        draftOwnerConversationId = null
+        val newDraftId = UUID.randomUUID().toString()
+        activeDraftId = newDraftId
         initialRestoreHandled = true
         pendingRestoreConversationId = null
-        updateLastConversationId(null)
+        pendingRestoreDraftId = null
+        updateLastTarget(null, null)
         webSearchTouched = false
         publishGenerationState()
         refreshGenerationService()
@@ -1919,6 +2098,7 @@ class ChatViewModel @JvmOverloads constructor(
                 messages = emptyList(),
                 webSearchEnabled = settingsValue.defaultWebSearchEnabled,
                 selectedConversationId = null,
+                activeDraftId = newDraftId,
                 draft = "",
                 pendingAttachments = emptyList(),
                 attachmentError = null,
@@ -1953,6 +2133,7 @@ class ChatViewModel @JvmOverloads constructor(
         _state.update {
             it.copy(mode = if (choice.imageModel != null) ComposerMode.IMAGE else ComposerMode.CHAT)
         }
+        if (activeDraftId != null) persistActiveDraftNow()
         viewModelScope.launch {
             if (choice.imageModel != null) {
                 settingsRepository.setActiveImageModel(selection)
@@ -1970,9 +2151,28 @@ class ChatViewModel @JvmOverloads constructor(
                 imageIntentNeedsChoice = false,
             )
         }
-        val owner = draftOwnerConversationId
+        val snapshot = _state.value
+        val conversationId = activeConversationId
+        val draftId = activeDraftId
+        if (conversationId == null && draftId != null) {
+            rememberDraftTarget(draftId)
+        }
         viewModelScope.launch {
-            runCatching { draftRepository.saveImageDraft(owner, value) }
+            runCatching {
+                if (conversationId != null) {
+                    draftRepository.saveImageDraft(conversationId, value)
+                } else if (draftId != null) {
+                    draftRepository.saveDraft(
+                        DraftRecord(
+                            id = draftId,
+                            chatText = snapshot.draft,
+                            imageText = value,
+                            mode = snapshot.mode.storageKey,
+                            updatedAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+            }
         }
         refreshImageIntentPreview()
     }
@@ -2357,7 +2557,9 @@ class ChatViewModel @JvmOverloads constructor(
             }
             return
         }
-        val conversationId = activeConversationId ?: UUID.randomUUID().toString()
+        val conversationId = activeConversationId
+            ?: activeDraftId
+            ?: UUID.randomUUID().toString()
         val userMessageId = UUID.randomUUID().toString()
         val assistantId = UUID.randomUUID().toString()
         val title = prompt.take(60).trim().ifBlank { app.getString(R.string.new_chat) }
@@ -2383,16 +2585,20 @@ class ChatViewModel @JvmOverloads constructor(
             },
         )
 
-        val previousDraftOwner = draftOwnerConversationId
+        val previousConversationId = activeConversationId
+        val previousDraftId = activeDraftId
         activeConversationId = conversationId
-        draftOwnerConversationId = conversationId
-        updateLastConversationId(conversationId)
+        activeDraftId = null
+        updateLastTarget(conversationId, null)
         viewModelScope.launch {
             runCatching {
-                draftRepository.saveImageDraft(previousDraftOwner, "")
-                if (previousDraftOwner != conversationId) {
-                    draftRepository.saveImageDraft(conversationId, "")
+                if (previousConversationId != null) {
+                    draftRepository.saveImageDraft(previousConversationId, "")
                 }
+                if (previousDraftId != null) {
+                    draftRepository.deleteDraft(previousDraftId)
+                }
+                draftRepository.saveImageDraft(conversationId, "")
             }
         }
         _state.update {
@@ -2408,6 +2614,7 @@ class ChatViewModel @JvmOverloads constructor(
                     isStreaming = true,
                 ),
                 selectedConversationId = conversationId,
+                activeDraftId = null,
                 imageDraft = "",
                 imageReferences = emptyList(),
                 imageError = null,

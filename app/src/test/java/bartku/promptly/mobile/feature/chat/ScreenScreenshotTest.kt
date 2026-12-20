@@ -1,5 +1,6 @@
 package bartku.promptly.mobile.feature.chat
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -39,6 +40,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -48,6 +50,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -62,6 +65,7 @@ import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.data.settings.ComposerMode
+import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
@@ -178,6 +182,21 @@ class ScreenScreenshotTest {
             context.getString(R.string.history_5),
             5L,
             kind = ConversationKind.CHAT,
+        ),
+    )
+
+    private fun sampleDrafts(): List<DraftRecord> = listOf(
+        DraftRecord(
+            id = "draft-1",
+            chatText = "Plan wakacji nad morzem",
+            mode = ComposerMode.CHAT.storageKey,
+            updatedAt = 5_000L,
+        ),
+        DraftRecord(
+            id = "draft-2",
+            imageText = "Plakat na koncert",
+            mode = ComposerMode.IMAGE.storageKey,
+            updatedAt = 4_000L,
         ),
     )
 
@@ -908,6 +927,113 @@ $richCode
         composeRule.onNodeWithTag("drawer_workspace").performClick()
         composeRule.waitForIdle()
         assertTrue(opened)
+    }
+
+    @Test
+    fun drawerShowsDraftsAndSelectsAndDeletesThem() {
+        var selectedDraft: String? = null
+        var deletedDraft: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(drafts = sampleDrafts()),
+                    drawerInitiallyOpen = true,
+                    onSelectDraft = { selectedDraft = it },
+                    onDeleteDraft = { deletedDraft = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.draft_section)).assertExists()
+        composeRule.onNodeWithText("Plan wakacji nad morzem").assertExists()
+        composeRule.onNodeWithText("Plakat na koncert").assertExists()
+
+        composeRule.onNodeWithText("Plan wakacji nad morzem").performClick()
+        composeRule.waitForIdle()
+        assertEquals("draft-1", selectedDraft)
+
+        composeRule.onNodeWithTag("draft_menu_draft-2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("draft_delete_draft-2").performClick()
+        composeRule.waitForIdle()
+        assertEquals("draft-2", deletedDraft)
+    }
+
+    @Test
+    fun drawerShowsDraftBadgeForConversationAndDeletesDraft() {
+        var deletedConversationDraft: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(conversationDraftIds = setOf("history-1")),
+                    drawerInitiallyOpen = true,
+                    onDeleteConversationDraft = { deletedConversationDraft = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("history_menu_history-1").fetchSemanticsNodes().isNotEmpty()
+        composeRule.onNodeWithTag("history_menu_history-1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.delete_draft)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("history-1", deletedConversationDraft)
+    }
+
+    @Test
+    fun drawerDraftsLight() {
+        capture("chat-drawer-drafts-light", ThemeMode.LIGHT) {
+            ChatScreen(
+                state = conversationState().copy(
+                    drafts = sampleDrafts(),
+                    conversationDraftIds = setOf("history-2"),
+                ),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    fun drawerDraftsDark() {
+        capture("chat-drawer-drafts-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = conversationState().copy(
+                    drafts = sampleDrafts(),
+                    conversationDraftIds = setOf("history-2"),
+                ),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun drawerDraftsPolishDark() {
+        capture("chat-drawer-drafts-pl-dark", ThemeMode.DARK) {
+            ChatScreen(
+                state = conversationState().copy(
+                    drafts = listOf(
+                        DraftRecord(
+                            id = "draft-1",
+                            chatText = "Plan wakacji nad morzem",
+                            updatedAt = 5_000L,
+                        ),
+                        DraftRecord(
+                            id = "draft-2",
+                            chatText = "Pomysł na artykuł o Androidzie",
+                            updatedAt = 4_000L,
+                        ),
+                    ),
+                    conversationDraftIds = setOf("history-2"),
+                ),
+                drawerInitiallyOpen = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 
     @Test
@@ -3729,7 +3855,7 @@ $richCode
     )
 
     @Test
-    fun messageActionsCallCallbacks() {
+    fun messageActionsCallCallbacksViaLongPressMenu() {
         var regenerated = false
         var editedId: String? = null
         var editedText: String? = null
@@ -3747,11 +3873,18 @@ $richCode
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("regenerate_last_response").performClick()
+        composeRule.onNodeWithTag("regenerate_last_response").assertDoesNotExist()
+        composeRule.onNodeWithTag("edit_last_message").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("message_bubble_4").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_menu_regenerate").performClick()
         composeRule.waitForIdle()
         assertTrue(regenerated)
 
-        composeRule.onNodeWithTag("edit_last_message").performClick()
+        composeRule.onNodeWithTag("message_bubble_3").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_menu_edit").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("edit_message_field").performTextReplacement("Edited question")
         composeRule.onNodeWithTag("edit_message_save").performClick()
@@ -3761,54 +3894,179 @@ $richCode
     }
 
     @Test
-    fun reasoningAndMetricsLight() {
-        capture("chat-reasoning-metrics-light", ThemeMode.LIGHT) {
-            ChatScreen(
-                state = reasoningState(),
-                modifier = Modifier.fillMaxSize(),
-            )
+    fun messageMenuShowsOnlyAllowedActions() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_bubble_2").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_menu_copy").assertExists()
+        composeRule.onNodeWithTag("message_menu_regenerate").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_menu_edit").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_menu_copy").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("message_bubble_3").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_menu_copy").assertExists()
+        composeRule.onNodeWithTag("message_menu_edit").assertExists()
+        composeRule.onNodeWithTag("message_menu_regenerate").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_menu_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("edit_message_save").assertExists()
+    }
+
+    @Test
+    fun messageCopyLongPressWritesClipboard() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_bubble_3").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_menu_copy").performClick()
+        composeRule.waitForIdle()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(
+            context.getString(R.string.sample_user_2),
+            clipboard.primaryClip?.getItemAt(0)?.text?.toString(),
+        )
+    }
+
+    @Test
+    fun messageTapExpandsMetricsAndOnlyOneAtATime() {
+        val state = ChatUiState(
+            history = sampleHistory(),
+            selectedConversationId = "history-1",
+            messages = listOf(
+                UiMessage(id = "1", role = ChatRole.USER, text = "First question"),
+                UiMessage(
+                    id = "2",
+                    role = ChatRole.ASSISTANT,
+                    text = "First answer",
+                    usage = MessageUsage(10, 5, 1_000, 0.001),
+                ),
+                UiMessage(id = "3", role = ChatRole.USER, text = "Second question"),
+                UiMessage(
+                    id = "4",
+                    role = ChatRole.ASSISTANT,
+                    text = "Second answer",
+                    usage = MessageUsage(20, 6, 2_000, 0.002),
+                ),
+            ),
+            effort = EffortLevel.MEDIUM,
+            isReady = true,
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = state,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_metrics").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("message_bubble_2").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, composeRule.onAllNodesWithTag("message_metrics").fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag("message_bubble_4").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, composeRule.onAllNodesWithTag("message_metrics").fetchSemanticsNodes().size)
+
+        composeRule.onNodeWithTag("message_bubble_4").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_metrics").assertDoesNotExist()
+    }
+
+    @Test
+    fun reasoningAndMetricsLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = reasoningState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_metrics").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_bubble_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_metrics").assertExists()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-reasoning-metrics-light.png",
+        )
     }
 
     @Test
     fun reasoningAndMetricsDark() {
-        capture("chat-reasoning-metrics-dark", ThemeMode.DARK) {
-            ChatScreen(
-                state = reasoningState(),
-                modifier = Modifier.fillMaxSize(),
-            )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = reasoningState(),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_bubble_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-reasoning-metrics-dark.png",
+        )
     }
 
     @Test
     @Config(qualifiers = "pl-rPL-w411dp-h1100dp-xxhdpi")
     fun reasoningAndMetricsPolishDark() {
-        capture("chat-reasoning-metrics-pl-dark", ThemeMode.DARK) {
-            ChatScreen(
-                state = reasoningState().copy(
-                    messages = listOf(
-                        UiMessage(
-                            id = "1",
-                            role = ChatRole.USER,
-                            text = "Krótko wyjaśnij kompromisy.",
-                        ),
-                        UiMessage(
-                            id = "2",
-                            role = ChatRole.ASSISTANT,
-                            text = "Opcja A jest szybsza, a opcja B łatwiejsza w utrzymaniu.",
-                            reasoning = "Porównaj opóźnienie, złożoność i koszt utrzymania.",
-                            usage = MessageUsage(
-                                inputTokens = 1240,
-                                outputTokens = 86,
-                                elapsedMs = 2400,
-                                costUsd = 0.00124,
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = reasoningState().copy(
+                        messages = listOf(
+                            UiMessage(
+                                id = "1",
+                                role = ChatRole.USER,
+                                text = "Krótko wyjaśnij kompromisy.",
+                            ),
+                            UiMessage(
+                                id = "2",
+                                role = ChatRole.ASSISTANT,
+                                text = "Opcja A jest szybsza, a opcja B łatwiejsza w utrzymaniu.",
+                                reasoning = "Porównaj opóźnienie, złożoność i koszt utrzymania.",
+                                usage = MessageUsage(
+                                    inputTokens = 1240,
+                                    outputTokens = 86,
+                                    elapsedMs = 2400,
+                                    costUsd = 0.00124,
+                                ),
                             ),
                         ),
                     ),
-                ),
-                modifier = Modifier.fillMaxSize(),
-            )
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_bubble_2").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-reasoning-metrics-pl-dark.png",
+        )
     }
 
     @Test
@@ -3823,6 +4081,9 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("message_reasoning").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_metrics").assertDoesNotExist()
+        composeRule.onNodeWithTag("message_bubble_2").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("message_metrics").assertExists()
     }
 
@@ -3895,6 +4156,130 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/markdown-editor-preview-dark.png",
+        )
+    }
+
+    @Test
+    fun markdownEditorToolbarFormatsLinesAndPreviewHidesIt() {
+        var content = "Title"
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                MarkdownEditorPane(
+                    content = content,
+                    onContentChange = { content = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+        composeRule.onNodeWithTag("editor_toolbar_heading").performClick()
+        composeRule.waitForIdle()
+        assertEquals("# Title", content)
+
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("Item")
+        composeRule.onNodeWithTag("editor_toolbar_bullet").performClick()
+        composeRule.waitForIdle()
+        assertEquals("- Item", content)
+
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("Item")
+        composeRule.onNodeWithTag("editor_toolbar_numbered").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("1. Item", content)
+
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("Item")
+        composeRule.onNodeWithTag("editor_toolbar_quote").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("> Item", content)
+
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("")
+        composeRule.onNodeWithTag("editor_toolbar_bold").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").performTextInput("abc")
+        composeRule.waitForIdle()
+        assertEquals("**abc**", content)
+
+        composeRule.onNodeWithTag("markdown_editor_tab_preview").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_editor_tab_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+    }
+
+    @Test
+    fun markdownEditorToolbarPastesClipboard() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("test", "Świat"))
+        var content = "Hello "
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                MarkdownEditorPane(
+                    content = content,
+                    onContentChange = { content = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("Hello ")
+        composeRule.onNodeWithTag("editor_toolbar_paste").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Hello Świat", content)
+    }
+
+    @Test
+    fun markdownEditorToolbarStaysFixedWhenScrolling() {
+        val longContent = (1..80).joinToString("\n") { "Linia $it — przykładowy tekst dokumentu." }
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                MarkdownEditorPane(
+                    content = longContent,
+                    onContentChange = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val toolbarBounds = composeRule.onNodeWithTag("markdown_format_toolbar")
+            .fetchSemanticsNode().boundsInRoot
+        val inputBounds = composeRule.onNodeWithTag("markdown_editor_input")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(inputBounds.top <= toolbarBounds.top)
+        assertTrue(inputBounds.bottom >= toolbarBounds.bottom)
+
+        composeRule.onNodeWithTag("markdown_editor_input").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        val afterScroll = composeRule.onNodeWithTag("markdown_format_toolbar")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(toolbarBounds, afterScroll)
+    }
+
+    @Test
+    fun workspaceEditorScrolledLight() {
+        val longContent = buildString {
+            appendLine("# Plan projektu")
+            appendLine()
+            repeat(30) { index ->
+                appendLine("- Punkt ${index + 1}: przykładowa treść zadania do wykonania.")
+            }
+        }
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = sampleWorkspaceState().copy(
+                        editingName = "plan.md",
+                        editingContent = longContent,
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/workspace-editor-scrolled-light.png",
         )
     }
 

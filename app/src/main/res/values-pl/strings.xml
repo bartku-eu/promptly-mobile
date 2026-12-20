@@ -96,6 +96,25 @@
 
     <string name="show_reasoning">Pokaż podgląd rozumowania</string>
     <string name="show_reasoning_body">Pokazuj rozumowanie providera podczas generowania odpowiedzi. Podgląd jest tylko w sesji i nie jest zapisywany w bazie. Domyślnie wyłączone.</string>
+    <string name="draft_section">Szkice</string>
+    <string name="draft_badge">Szkic</string>
+    <string name="delete_draft">Usuń szkic</string>
+    <string name="message_copy">Kopiuj wiadomość</string>
+    <string name="message_copied">Skopiowano wiadomość</string>
+    <string name="editor_placeholder">Pisz w Markdown…</string>
+    <string name="editor_cut">Wytnij</string>
+    <string name="editor_copy">Kopiuj</string>
+    <string name="editor_paste">Wklej</string>
+    <string name="editor_bold">Pogrubienie</string>
+    <string name="editor_italic">Kursywa</string>
+    <string name="editor_heading">Nagłówek</string>
+    <string name="editor_bullet_list">Lista punktowana</string>
+    <string name="editor_inline_code">Kod inline</string>
+    <string name="editor_link">Link</string>
+    <string name="editor_strikethrough">Przekreślenie</string>
+    <string name="editor_numbered_list">Lista numerowana</string>
+    <string name="editor_quote">Cytat</string>
+    <string name="editor_code_block">Blok kodu</string>
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
 

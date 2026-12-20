@@ -6,6 +6,7 @@ import bartku.promptly.mobile.core.domain.ImageModelInfo
 import bartku.promptly.mobile.data.conversation.ConversationExport
 import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.data.settings.ComposerMode
+import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.FavoriteModels
 import bartku.promptly.mobile.data.settings.ModelSelection
 
@@ -70,8 +71,11 @@ data class ChatUiState(
     val history: List<ConversationSummary> = emptyList(),
     val historySearchQuery: String = "",
     val historySearchResults: List<ConversationSummary> = emptyList(),
+    val drafts: List<DraftRecord> = emptyList(),
+    val conversationDraftIds: Set<String> = emptySet(),
     val generatingConversationIds: Set<String> = emptySet(),
     val selectedConversationId: String? = null,
+    val activeDraftId: String? = null,
     val messages: List<UiMessage> = emptyList(),
     val draft: String = "",
     val isGenerating: Boolean = false,

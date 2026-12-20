@@ -96,6 +96,25 @@
 
     <string name="show_reasoning">Show reasoning preview</string>
     <string name="show_reasoning_body">Show provider reasoning while a response is generated. Preview is session-only and is never saved to the database. Default: off.</string>
+    <string name="draft_section">Drafts</string>
+    <string name="draft_badge">Draft</string>
+    <string name="delete_draft">Delete draft</string>
+    <string name="message_copy">Copy message</string>
+    <string name="message_copied">Message copied</string>
+    <string name="editor_placeholder">Write in Markdown…</string>
+    <string name="editor_cut">Cut</string>
+    <string name="editor_copy">Copy</string>
+    <string name="editor_paste">Paste</string>
+    <string name="editor_bold">Bold</string>
+    <string name="editor_italic">Italic</string>
+    <string name="editor_heading">Heading</string>
+    <string name="editor_bullet_list">Bullet list</string>
+    <string name="editor_inline_code">Inline code</string>
+    <string name="editor_link">Link</string>
+    <string name="editor_strikethrough">Strikethrough</string>
+    <string name="editor_numbered_list">Numbered list</string>
+    <string name="editor_quote">Quote</string>
+    <string name="editor_code_block">Code block</string>
     <string name="welcome_title">How can I help?</string>
     <string name="welcome_subtitle">Ask, plan, or create something together.</string>
 
