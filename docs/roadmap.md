@@ -86,10 +86,11 @@ Implemented and checkpointed:
 - Stage 88 — Cold-start draft restore and new chat when composer is empty
 - Stage 89 — Opaque Markdown toolbar with animated extend toggle and sidebar header pin filter
 - Stage 90 — Flat Markdown toolbar and stable slide-down two-row animation
+- Stage 91 — Editor toolbar with trailing extend action and 7×2 grid
 
-Phase: **RC**. Candidate Build `261221010` (`versionCode` 227) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221010/`
-and `rc-261221010` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221012` (`versionCode` 229) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221012/`
+and `rc-261221012` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -542,6 +543,26 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 91 — Editor toolbar with trailing extend action and 7×2 grid
+
+Status: **implemented** in Build `261221012`.
+
+- The extend control is now the last item of the single-row formatting list
+  instead of being pinned to the right. It has no divider, is reachable only
+  after scrolling the toolbar to the end, and the viewport keeps clipping and
+  snapping to whole action slots while centering the visible slots.
+- Expanded mode uses an identical 7-column grid for both rows: row one contains
+  the first seven actions, row two contains the remaining six actions plus the
+  extend control in the bottom-right cell. Both rows share the same equal column
+  widths, so the lower row is no longer stretched across the bar.
+- Expanding and collapsing keeps the flat opaque toolbar and animates the
+  height change with a whole-layout crossfade. Collapsing returns the scroll
+  position to the end so the extend control stays visible under the finger; the
+  Settings editor option remains in sync.
+- Updated tests cover the hidden extend control before scrolling, full-slot
+  alignment, aligned 7-column grid geometry, collapse-to-end behavior and
+  320 dp fit; refreshed Light/Dark/Polish editor screenshots.
 
 ## Stage 90 — Flat Markdown toolbar and stable slide-down two-row animation
 
