@@ -315,7 +315,7 @@ fun WorkspaceScreen(
                                     ),
                                 )
                                 AnimatedVisibility(
-                                    visible = editorState.searchOpen && !editorState.preview,
+                                    visible = editorState.searchOpen,
                                 ) {
                                     MarkdownEditorSearchRow(state = editorState)
                                 }

@@ -193,7 +193,6 @@ class MarkdownEditorState(
     }
 
     fun openSearch() {
-        if (preview) preview = false
         searchOpen = true
     }
 
@@ -211,14 +210,16 @@ class MarkdownEditorState(
         )
         if (list.isEmpty()) return
         currentMatch = ((currentMatch + delta) % list.size + list.size) % list.size
-        val range = list[currentMatch]
-        fieldValue = fieldValue.copy(
-            selection = TextRange(
-                range.first,
-                (range.last + 1).coerceAtMost(fieldValue.text.length),
-            ),
-        )
-        runCatching { editorFocusRequester.requestFocus() }
+        if (!preview) {
+            val range = list[currentMatch]
+            fieldValue = fieldValue.copy(
+                selection = TextRange(
+                    range.first,
+                    (range.last + 1).coerceAtMost(fieldValue.text.length),
+                ),
+            )
+            runCatching { editorFocusRequester.requestFocus() }
+        }
     }
 }
 
@@ -838,7 +839,6 @@ fun MarkdownEditorFabOverlay(
                 icon = if (state.preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
                 onClick = {
                     state.preview = !state.preview
-                    if (state.preview) state.closeSearch()
                 },
                 testTag = "editor_action_toggle_preview",
             ),
@@ -1627,7 +1627,7 @@ fun MarkdownEditorDialog(
                                 shape = RoundedCornerShape(12.dp),
                             )
                             AnimatedVisibility(
-                                visible = editorState.searchOpen && !editorState.preview,
+                                visible = editorState.searchOpen,
                             ) {
                                 MarkdownEditorSearchRow(state = editorState)
                             }

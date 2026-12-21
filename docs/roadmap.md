@@ -89,10 +89,11 @@ Implemented and checkpointed:
 - Stage 91 — Editor toolbar with trailing extend action and 7×2 grid
 - Stage 92 — Seven-column toolbar grid with fixed extend toggle and slide-down second row
 - Stage 93 — Txtly-style editor FAB action menu colors
+- Stage 94 — Search keeps current preview/edit mode
 
-Phase: **RC**. Candidate Build `261221017` (`versionCode` 234) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221017/`
-and `rc-261221017` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221019` (`versionCode` 236) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221019/`
+and `rc-261221019` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -545,6 +546,21 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 94 — Search keeps current preview/edit mode
+
+Status: **implemented** in Build `261221019`.
+
+- Opening search from the editor FAB menu no longer forces edit mode. In
+  preview, the header search row appears while the rendered preview stays
+  visible and the formatting toolbar stays hidden; in edit mode search still
+  appears above the editor with the formatting toolbar unchanged.
+- Match navigation in preview updates the match counter without mutating the
+  editor selection or trying to focus the hidden text field. Switching between
+  preview and edit keeps an open search row intact.
+- Added a regression test covering preview search, match navigation, search
+  close and absence of the formatting toolbar; all 477 tests pass.
+- No screenshot changes were required.
 
 ## Stage 93 — Txtly-style editor FAB action menu colors
 

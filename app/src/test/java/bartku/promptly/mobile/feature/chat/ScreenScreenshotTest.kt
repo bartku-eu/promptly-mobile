@@ -4304,6 +4304,41 @@ $richCode
     }
 
     @Test
+    fun markdownEditorSearchKeepsPreviewModeAndHidesToolbar() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "Plan kroku\n\nDrugi plan",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        clickEditorFabAction("editor_action_toggle_preview")
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+
+        clickEditorFabAction("editor_action_search")
+        composeRule.onNodeWithTag("editor_header_search_row").assertExists()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_search_field").performTextInput("plan")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("1/2").assertExists()
+        composeRule.onNodeWithTag("editor_search_next").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("2/2").assertExists()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_search_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+    }
+
+    @Test
     fun editorSearchIsHeaderExtensionAndHeaderIsBlurredBehindMenu() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.DARK) {
