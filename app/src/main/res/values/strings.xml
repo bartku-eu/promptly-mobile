@@ -67,6 +67,8 @@
     <string name="editor_preview">Preview</string>
     <string name="editor_preview_empty">Nothing to preview yet.</string>
     <string name="editor_unsaved">Unsaved changes</string>
+    <string name="unsaved_changes_message">You have unsaved changes in "%1$s". What do you want to do?</string>
+    <string name="unsaved_changes_discard">Discard</string>
     <string name="editor_share">Share Markdown</string>
     <string name="editor_save_success">Saved.</string>
     <string name="editor_save_failed">Could not save the file.</string>

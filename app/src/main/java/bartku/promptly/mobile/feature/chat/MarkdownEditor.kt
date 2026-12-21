@@ -65,7 +65,9 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -140,6 +142,58 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val ANY_LINE_PREFIX = Regex("^(?:[-*+]\\s+|\\d+[.)]\\s+|>\\s?)")
+
+fun shouldOpenMarkdownInPreview(fileName: String, content: String): Boolean {
+    val normalized = fileName.trim().lowercase()
+    val markdown = normalized.endsWith(".md") || normalized.endsWith(".markdown")
+    return markdown && content.isNotBlank()
+}
+
+@Composable
+fun UnsavedChangesDialog(
+    fileName: String,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        modifier = Modifier.testTag("unsaved_changes_dialog"),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(stringResource(R.string.editor_unsaved)) },
+        text = { Text(stringResource(R.string.unsaved_changes_message, fileName)) },
+        confirmButton = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onDiscard,
+                    modifier = Modifier.testTag("unsaved_changes_discard"),
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.unsaved_changes_discard))
+                }
+                Button(
+                    onClick = onSave,
+                    modifier = Modifier.testTag("unsaved_changes_save"),
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCancel,
+                modifier = Modifier.testTag("unsaved_changes_cancel"),
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}
 private val BULLET_PREFIX = Regex("^[-*+]\\s+")
 private val NUMBERED_PREFIX = Regex("^\\d+[.)]\\s+")
 private val QUOTE_PREFIX = Regex("^>\\s?")
@@ -1472,16 +1526,29 @@ fun MarkdownEditorDialog(
     toolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
     onToolbarLayoutChange: (EditorToolbarLayout) -> Unit = {},
     conversationImages: Map<Int, ByteArray> = emptyMap(),
+    openMarkdownInPreview: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val initialName = remember { fileName.ifBlank { "dokument.md" } }
     var content by rememberSaveable { mutableStateOf(initialContent) }
-    var name by rememberSaveable { mutableStateOf(fileName.ifBlank { "dokument.md" }) }
+    var name by rememberSaveable { mutableStateOf(initialName) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var showUnsavedDialog by remember { mutableStateOf(false) }
     var pendingSaveAsContent by remember { mutableStateOf<String?>(null) }
     var pendingPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
-    val editorState = remember { MarkdownEditorState(initialContent) }
+    val editorState = remember {
+        MarkdownEditorState(
+            initialContent,
+            initialPreview = openMarkdownInPreview &&
+                shouldOpenMarkdownInPreview(initialName, initialContent),
+        )
+    }
     val safeName = name.ifBlank { "dokument.md" }
+    val isDirty = content != initialContent || name != initialName
+    val requestClose: () -> Unit = {
+        if (isDirty) showUnsavedDialog = true else onDismiss()
+    }
     val documentExists = isWorkspaceDocument(safeName)
     val favorite = isFavorite(safeName)
     val saveAsLauncher = rememberLauncherForActivityResult(
@@ -1529,6 +1596,7 @@ fun MarkdownEditorDialog(
             label = stringResource(R.string.save_to_workspace),
             icon = Icons.Outlined.Save,
             onClick = {
+                showUnsavedDialog = false
                 onSaveToWorkspace(safeName, content)
                 onDismiss()
             },
@@ -1566,7 +1634,7 @@ fun MarkdownEditorDialog(
         emptyList()
     }
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
@@ -1599,7 +1667,7 @@ fun MarkdownEditorDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 IconButton(
-                                    onClick = onDismiss,
+                                    onClick = requestClose,
                                     modifier = Modifier.testTag("markdown_editor_close"),
                                 ) {
                                     Icon(
@@ -1655,6 +1723,21 @@ fun MarkdownEditorDialog(
                 )
             }
         }
+    }
+    if (showUnsavedDialog) {
+        UnsavedChangesDialog(
+            fileName = safeName,
+            onSave = {
+                showUnsavedDialog = false
+                onSaveToWorkspace(safeName, content)
+                onDismiss()
+            },
+            onDiscard = {
+                showUnsavedDialog = false
+                onDismiss()
+            },
+            onCancel = { showUnsavedDialog = false },
+        )
     }
     if (showExportSheet) {
         MarkdownExportSheet(

@@ -132,5 +132,21 @@ class WorkspaceViewModelTest {
         awaitState(viewModel) { !it.isDirty }
         assertEquals("Changed", container.workspaceRepository.read("a.md"))
         assertTrue(viewModel.state.value.notice != null)
+
+        viewModel.closeEditor()
+        awaitState(viewModel) { it.editingName == null }
+        viewModel.openDocument("a.md")
+        awaitState(viewModel) { it.editingName == "a.md" && it.editingContent == "Changed" }
+        viewModel.onEditorContentChange("Discarded")
+        viewModel.closeEditor()
+        awaitState(viewModel) { it.editingName == null }
+        assertEquals("Changed", container.workspaceRepository.read("a.md"))
+
+        viewModel.openDocument("a.md")
+        awaitState(viewModel) { it.editingName == "a.md" && it.editingContent == "Changed" }
+        viewModel.onEditorContentChange("Saved on close")
+        viewModel.saveAndCloseEditor()
+        awaitState(viewModel) { it.editingName == null }
+        assertEquals("Saved on close", container.workspaceRepository.read("a.md"))
     }
 }

@@ -84,6 +84,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -4158,11 +4159,14 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("file_card_edit").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("# Edited plan")
         clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onNodeWithTag("markdown_preview").assertExists()
-        clickEditorFabAction("editor_action_toggle_preview")
-        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("# Edited plan")
         clickEditorFabAction("editor_action_save")
         assertEquals("notes.md", savedName)
         assertEquals("# Edited plan", savedContent)
@@ -4181,7 +4185,6 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("file_card_edit").performClick()
         composeRule.waitForIdle()
-        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/markdown-editor-preview-light.png",
         )
@@ -4200,7 +4203,6 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("file_card_edit").performClick()
         composeRule.waitForIdle()
-        clickEditorFabAction("editor_action_toggle_preview")
         composeRule.onRoot().captureRoboImage(
             "build/screenshots/markdown-editor-preview-dark.png",
         )
@@ -4212,6 +4214,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = content,
@@ -4263,6 +4266,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = content,
@@ -4308,6 +4312,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "plan.md",
                         editingContent = "Plan kroku\n\nDrugi plan",
@@ -4343,6 +4348,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.DARK) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "plan.md",
                         editingContent = "# Plan\n\nTreść dokumentu",
@@ -4372,6 +4378,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         editingName = "plan.md",
                         editingContent = "# Plan",
@@ -4418,6 +4425,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(favorites = setOf("notes.md")),
                     onToggleFavorite = { toggled = it },
                 )
@@ -4437,6 +4445,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = "test",
@@ -4534,6 +4543,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = "test",
@@ -4623,6 +4633,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = "test",
@@ -4691,6 +4702,7 @@ $richCode
     fun workspaceEditorTwoRowsLight() {
         capture("workspace-editor-two-rows-light", ThemeMode.LIGHT) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = WorkspaceUiState(
                     editingName = "plan.md",
                     editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -4704,6 +4716,7 @@ $richCode
     fun workspaceEditorTwoRowsDark() {
         capture("workspace-editor-two-rows-dark", ThemeMode.DARK) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = WorkspaceUiState(
                     editingName = "plan.md",
                     editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -4718,6 +4731,7 @@ $richCode
     fun workspaceEditorTwoRowsPolishDark() {
         capture("workspace-editor-two-rows-pl-dark", ThemeMode.DARK) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = WorkspaceUiState(
                     editingName = "plan.md",
                     editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -4728,10 +4742,287 @@ $richCode
     }
 
     @Test
+    fun workspaceMarkdownFileOpensInPreviewByDefault() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "# Plan\n\n- Krok pierwszy",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_preview").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("markdown_editor_input").assertDoesNotExist()
+        clickEditorFabAction("editor_action_toggle_preview")
+        composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+        composeRule.onNodeWithTag("markdown_preview").assertDoesNotExist()
+    }
+
+    @Test
+    fun workspaceTxtOpensInEditModeByDefault() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "notes.txt",
+                        editingContent = "Plain text",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+    }
+
+    @Test
+    fun workspaceEmptyMarkdownOpensInEditModeByDefault() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "empty.md",
+                        editingContent = "",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+        composeRule.onNodeWithTag("markdown_format_toolbar").assertExists()
+    }
+
+    @Test
+    fun workspaceDirtyEditorCloseShowsDialogCancelAndDiscard() {
+        var closeCalls = 0
+        var saveCloseCalls = 0
+        var state by mutableStateOf(
+            WorkspaceUiState(
+                editingName = "plan.md",
+                editingContent = "Changed",
+                isDirty = true,
+            ),
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = state,
+                    onCloseEditor = {
+                        closeCalls++
+                        state = state.copy(editingName = null, editingContent = "", isDirty = false)
+                    },
+                    onSaveAndCloseEditor = {
+                        saveCloseCalls++
+                        state = state.copy(editingName = null, editingContent = "", isDirty = false)
+                    },
+                    initialPreviewOverride = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_editor_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertExists()
+        composeRule.onNodeWithTag("workspace_editor_back").assertExists()
+        composeRule.onNodeWithTag("unsaved_changes_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+        assertEquals(0, closeCalls)
+        assertEquals(0, saveCloseCalls)
+
+        composeRule.onNodeWithTag("workspace_editor_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_discard").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("markdown_editor_input").assertDoesNotExist()
+        assertEquals(1, closeCalls)
+        assertEquals(0, saveCloseCalls)
+    }
+
+    @Test
+    fun workspaceDirtyEditorCloseSaveInvokesSaveAndClose() {
+        var closeCalls = 0
+        var saveCloseCalls = 0
+        var state by mutableStateOf(
+            WorkspaceUiState(
+                editingName = "plan.md",
+                editingContent = "Changed",
+                isDirty = true,
+            ),
+        )
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = state,
+                    onCloseEditor = { closeCalls++ },
+                    onSaveAndCloseEditor = {
+                        saveCloseCalls++
+                        state = state.copy(editingName = null, editingContent = "", isDirty = false)
+                    },
+                    initialPreviewOverride = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_editor_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertExists()
+        composeRule.onNodeWithTag("unsaved_changes_save").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("markdown_editor_input").assertDoesNotExist()
+        assertEquals(0, closeCalls)
+        assertEquals(1, saveCloseCalls)
+    }
+
+    @Test
+    fun fileCardEditorPromptsForUnsavedChangesDiscardAndSave() {
+        var savedName: String? = null
+        var savedContent: String? = null
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = markdownEditorState(),
+                    onSaveToWorkspace = { name, content ->
+                        savedName = name
+                        savedContent = content
+                    },
+                    openMarkdownInPreview = false,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("file_card_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("# Changed")
+        composeRule.onNodeWithTag("markdown_editor_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertExists()
+        composeRule.onNodeWithTag("unsaved_changes_cancel").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("markdown_editor_input").assertExists()
+
+        composeRule.onNodeWithTag("markdown_editor_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_discard").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").assertDoesNotExist()
+        assertNull(savedName)
+
+        composeRule.onNodeWithTag("file_card_edit").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("# Changed")
+        composeRule.onNodeWithTag("markdown_editor_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("unsaved_changes_save").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("markdown_editor_input").assertDoesNotExist()
+        assertEquals("notes.md", savedName)
+        assertEquals("# Changed", savedContent)
+    }
+
+    @Test
+    fun workspaceEditorDefaultPreviewLight() {
+        capture("workspace-editor-default-preview-light", ThemeMode.LIGHT) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    editingName = "plan.md",
+                    editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun workspaceEditorDefaultPreviewDark() {
+        capture("workspace-editor-default-preview-dark", ThemeMode.DARK) {
+            WorkspaceScreen(
+                state = sampleWorkspaceState().copy(
+                    editingName = "plan.md",
+                    editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun unsavedChangesDialogLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "Changed",
+                        isDirty = true,
+                    ),
+                    initialPreviewOverride = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_editor_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/screenshots/unsaved-changes-dialog-light.png")
+    }
+
+    @Test
+    fun unsavedChangesDialogDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "Changed",
+                        isDirty = true,
+                    ),
+                    initialPreviewOverride = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_editor_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/screenshots/unsaved-changes-dialog-dark.png")
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun unsavedChangesDialogPolishDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                WorkspaceScreen(
+                    state = WorkspaceUiState(
+                        editingName = "plan.md",
+                        editingContent = "Changed",
+                        isDirty = true,
+                    ),
+                    initialPreviewOverride = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("workspace_editor_back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/unsaved-changes-dialog-pl-dark.png",
+        )
+    }
+
+    @Test
     fun workspaceEditorFabLight() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         editingName = "plan.md",
                         editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -4753,6 +5044,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.DARK) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         editingName = "plan.md",
                         editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -4775,6 +5067,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.DARK) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         editingName = "plan.md",
                         editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -4796,6 +5089,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         editingName = "plan.md",
                         editingContent = "# Plan\n\n- Krok pierwszy\n- Krok drugi\n- Krok trzeci",
@@ -4820,6 +5114,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = content,
@@ -4842,6 +5137,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.DARK) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = WorkspaceUiState(
                         editingName = "doc.md",
                         editingContent = longContent,
@@ -4876,6 +5172,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         editingName = "plan.md",
                         editingContent = longContent,
@@ -4903,6 +5200,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = state,
                     onToggleFavoritesOnly = {
                         toggled = true
@@ -4925,6 +5223,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = sampleWorkspaceState().copy(
                         documents = emptyList(),
                         favoritesOnly = true,
@@ -4941,6 +5240,7 @@ $richCode
     fun workspaceFavoritesFilterLight() {
         capture("workspace-favorites-filter-light", ThemeMode.LIGHT) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = sampleWorkspaceState().copy(
                     documents = listOf(
                         WorkspaceDocument("notes.md", 512, 1710000000000L),
@@ -4956,6 +5256,7 @@ $richCode
     fun workspaceFavoritesFilterDark() {
         capture("workspace-favorites-filter-dark", ThemeMode.DARK) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = sampleWorkspaceState().copy(
                     documents = listOf(
                         WorkspaceDocument("notes.md", 512, 1710000000000L),
@@ -4972,6 +5273,7 @@ $richCode
     fun workspaceFavoritesFilterPolishDark() {
         capture("workspace-favorites-filter-pl-dark", ThemeMode.DARK) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = sampleWorkspaceState().copy(
                     documents = listOf(
                         WorkspaceDocument("notatki.md", 512, 1710000000000L),
@@ -4986,14 +5288,14 @@ $richCode
     @Test
     fun workspaceLight() {
         capture("workspace-light", ThemeMode.LIGHT) {
-            WorkspaceScreen(state = sampleWorkspaceState())
+            WorkspaceScreen(state = sampleWorkspaceState(), initialPreviewOverride = false)
         }
     }
 
     @Test
     fun workspaceDark() {
         capture("workspace-dark", ThemeMode.DARK) {
-            WorkspaceScreen(state = sampleWorkspaceState())
+            WorkspaceScreen(state = sampleWorkspaceState(), initialPreviewOverride = false)
         }
     }
 
@@ -5002,6 +5304,7 @@ $richCode
     fun workspacePolishDark() {
         capture("workspace-pl-dark", ThemeMode.DARK) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = sampleWorkspaceState().copy(
                     documents = listOf(
                         WorkspaceDocument("notatki.md", 512, 1710000000000L),
@@ -5017,6 +5320,7 @@ $richCode
     fun workspaceEditorLight() {
         capture("workspace-editor-light", ThemeMode.LIGHT) {
             WorkspaceScreen(
+                initialPreviewOverride = false,
                 state = sampleWorkspaceState().copy(
                     editingName = "plan.md",
                     editingContent = "# Plan\n\n- Pierwszy krok\n- Drugi krok",
@@ -5036,6 +5340,7 @@ $richCode
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
+                    initialPreviewOverride = false,
                     state = lastState,
                     onQueryChange = {
                         query = it

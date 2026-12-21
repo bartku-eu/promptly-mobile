@@ -80,6 +80,8 @@ import bartku.promptly.mobile.feature.chat.MarkdownEditorFabOverlay
 import bartku.promptly.mobile.feature.chat.MarkdownEditorMenuAction
 import bartku.promptly.mobile.feature.chat.MarkdownEditorPane
 import bartku.promptly.mobile.feature.chat.MarkdownEditorSearchRow
+import bartku.promptly.mobile.feature.chat.UnsavedChangesDialog
+import bartku.promptly.mobile.feature.chat.shouldOpenMarkdownInPreview
 import bartku.promptly.mobile.feature.chat.MarkdownEditorState
 import bartku.promptly.mobile.feature.chat.MarkdownExportSheet
 import bartku.promptly.mobile.feature.chat.ShareUtils
@@ -106,6 +108,7 @@ fun WorkspaceRoute(
         onOpenDocument = viewModel::openDocument,
         onEditorContentChange = viewModel::onEditorContentChange,
         onCloseEditor = viewModel::closeEditor,
+        onSaveAndCloseEditor = viewModel::saveAndCloseEditor,
         onSave = viewModel::saveDocument,
         onEditorFontSizeChange = viewModel::onEditorFontSizeChange,
         onEditorToolbarLayoutChange = viewModel::onEditorToolbarLayoutChange,
@@ -134,6 +137,7 @@ fun WorkspaceScreen(
     onOpenDocument: (String) -> Unit = {},
     onEditorContentChange: (String) -> Unit = {},
     onCloseEditor: () -> Unit = {},
+    onSaveAndCloseEditor: () -> Unit = {},
     onSave: () -> Unit = {},
     onEditorFontSizeChange: (Float) -> Unit = {},
     onEditorToolbarLayoutChange: (bartku.promptly.mobile.data.settings.EditorToolbarLayout) -> Unit = {},
@@ -144,6 +148,7 @@ fun WorkspaceScreen(
     onShare: (String) -> Unit = {},
     onNoticeConsumed: () -> Unit = {},
     onShareFailed: () -> Unit = {},
+    initialPreviewOverride: Boolean? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -153,6 +158,7 @@ fun WorkspaceScreen(
     var deleteTarget by remember { mutableStateOf<String?>(null) }
     var menuForName by remember { mutableStateOf<String?>(null) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var showUnsavedDialog by remember { mutableStateOf(false) }
     var pendingSaveAsContent by remember { mutableStateOf<String?>(null) }
     var pendingPdfBytes by remember { mutableStateOf<ByteArray?>(null) }
     val saveAsLauncher = rememberLauncherForActivityResult(
@@ -198,12 +204,21 @@ fun WorkspaceScreen(
         onNoticeConsumed()
     }
 
-    BackHandler(enabled = state.editingName != null) { onCloseEditor() }
+    val requestCloseEditor: () -> Unit = {
+        if (state.isDirty) showUnsavedDialog = true else onCloseEditor()
+    }
+    BackHandler(enabled = state.editingName != null) { requestCloseEditor() }
 
     if (state.editingName != null) {
         val editingName = state.editingName!!
         val isFavorite = editingName in state.favorites
-        val editorState = remember(editingName) { MarkdownEditorState(state.editingContent) }
+        val editorState = remember(editingName) {
+            MarkdownEditorState(
+                state.editingContent,
+                initialPreview = initialPreviewOverride
+                    ?: shouldOpenMarkdownInPreview(editingName, state.editingContent),
+            )
+        }
         val actionsAfterSearch = listOf(
             MarkdownEditorMenuAction(
                 label = stringResource(R.string.workspace_save),
@@ -299,7 +314,7 @@ fun WorkspaceScreen(
                                     },
                                     navigationIcon = {
                                         IconButton(
-                                            onClick = onCloseEditor,
+                                            onClick = requestCloseEditor,
                                             modifier = Modifier.testTag("workspace_editor_back"),
                                         ) {
                                             Icon(
@@ -403,6 +418,20 @@ fun WorkspaceScreen(
                     onDelete(targetName)
                     deleteTarget = null
                 },
+            )
+        }
+        if (showUnsavedDialog) {
+            UnsavedChangesDialog(
+                fileName = editingName,
+                onSave = {
+                    showUnsavedDialog = false
+                    onSaveAndCloseEditor()
+                },
+                onDiscard = {
+                    showUnsavedDialog = false
+                    onCloseEditor()
+                },
+                onCancel = { showUnsavedDialog = false },
             )
         }
         return

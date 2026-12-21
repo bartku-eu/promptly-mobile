@@ -90,10 +90,11 @@ Implemented and checkpointed:
 - Stage 92 — Seven-column toolbar grid with fixed extend toggle and slide-down second row
 - Stage 93 — Txtly-style editor FAB action menu colors
 - Stage 94 — Search keeps current preview/edit mode
+- Stage 95 — Markdown preview by default and unsaved changes guard
 
-Phase: **RC**. Candidate Build `261221019` (`versionCode` 236) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221019/`
-and `rc-261221019` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221022` (`versionCode` 239) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221022/`
+and `rc-261221022` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -546,6 +547,27 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 95 — Markdown preview by default and unsaved changes guard
+
+Status: **implemented** in Build `261221022`.
+
+- Existing non-empty `.md` / `.markdown` files now open in Preview both in the
+  workspace editor and in the chat file-card editor dialog. `.txt` files and
+  empty/new `.md` files still open in Edit; the FAB toggle switches freely
+  between Preview and Edit.
+- Replaced the workspace editor's silent auto-save on exit with a shared
+  `Unsaved changes` dialog (Cancel / Discard / Save) triggered by both the
+  header back button and system back when the content is dirty. Save persists
+  the document and closes, Discard closes without writing, Cancel stays in the
+  editor; save failure keeps the editor open with the existing error notice.
+- The file-card editor dialog now tracks content/name changes and shows the
+  same unsaved changes guard when closing via X or back. Explicit Save to
+  workspace still closes directly; Discard closes without saving; Cancel stays.
+- Added tests for default Preview on `.md`, Edit on `.txt` and empty `.md`,
+  workspace dirty-exit Save/Discard/Cancel, file-card dirty-exit save/discard,
+  and refreshed default-preview / unsaved-dialog Light/Dark/Polish screenshots;
+  all 488 tests pass.
 
 ## Stage 94 — Search keeps current preview/edit mode
 

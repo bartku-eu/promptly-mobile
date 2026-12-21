@@ -335,6 +335,7 @@ fun ChatScreen(
     onToggleWorkspaceFavorite: (String) -> Unit = {},
     onEditorFontSizeChange: (Float) -> Unit = {},
     onEditorToolbarLayoutChange: (bartku.promptly.mobile.data.settings.EditorToolbarLayout) -> Unit = {},
+    openMarkdownInPreview: Boolean = true,
     onEffortChange: (EffortLevel) -> Unit = {},
     onEffortNoticeConsumed: () -> Unit = {},
     onWebSearchChange: () -> Unit = {},
@@ -1112,6 +1113,7 @@ fun ChatScreen(
             toolbarLayout = state.editorToolbarLayout,
             onToolbarLayoutChange = onEditorToolbarLayoutChange,
             conversationImages = conversationImages,
+            openMarkdownInPreview = openMarkdownInPreview,
         )
     }
 

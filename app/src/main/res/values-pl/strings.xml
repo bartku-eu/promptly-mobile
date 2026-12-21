@@ -67,6 +67,8 @@
     <string name="editor_preview">Podgląd</string>
     <string name="editor_preview_empty">Nie ma jeszcze treści do podglądu.</string>
     <string name="editor_unsaved">Niezapisane zmiany</string>
+    <string name="unsaved_changes_message">Masz niezapisane zmiany w „%1$s”. Co chcesz zrobić?</string>
+    <string name="unsaved_changes_discard">Odrzuć</string>
     <string name="editor_share">Udostępnij Markdown</string>
     <string name="editor_save_success">Zapisano.</string>
     <string name="editor_save_failed">Nie udało się zapisać pliku.</string>

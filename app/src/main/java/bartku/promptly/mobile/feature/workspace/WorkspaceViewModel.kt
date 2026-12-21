@@ -135,22 +135,30 @@ class WorkspaceViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun closeEditor() {
+        _state.update {
+            it.copy(editingName = null, editingContent = "", isDirty = false)
+        }
+    }
+
+    fun saveAndCloseEditor() {
         val current = _state.value
-        if (current.isDirty && current.editingName != null) {
-            viewModelScope.launch {
-                runCatching { repository.save(current.editingName, current.editingContent) }
-                refresh()
+        val name = current.editingName ?: return
+        viewModelScope.launch {
+            val saved = runCatching { repository.save(name, current.editingContent) }.getOrNull()
+            if (saved != null) {
                 _state.update {
                     it.copy(
                         editingName = null,
                         editingContent = "",
                         isDirty = false,
+                        notice = app.getString(R.string.workspace_saved),
                     )
                 }
-            }
-        } else {
-            _state.update {
-                it.copy(editingName = null, editingContent = "", isDirty = false)
+                refresh()
+            } else {
+                _state.update {
+                    it.copy(notice = app.getString(R.string.workspace_save_failed))
+                }
             }
         }
     }
