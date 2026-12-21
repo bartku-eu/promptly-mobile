@@ -76,6 +76,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -3435,14 +3436,47 @@ private fun DrawerContent(
                         .heightIn(min = 56.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    BrandMark(size = 40.dp, cornerRadius = 12.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.brand_short),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                    Text(
+                        text = stringResource(R.string.brand_short),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (hasPinnedConversations) {
+                        IconButton(
+                            onClick = {
+                                historyFilter = if (effectiveFilter == HistoryFilter.PINNED) {
+                                    HistoryFilter.ALL
+                                } else {
+                                    HistoryFilter.PINNED
+                                }
+                            },
+                            modifier = Modifier.testTag("history_pinned_filter"),
+                        ) {
+                            Icon(
+                                imageVector = if (effectiveFilter == HistoryFilter.PINNED) {
+                                    Icons.Filled.PushPin
+                                } else {
+                                    Icons.Outlined.PushPin
+                                },
+                                contentDescription = stringResource(
+                                    if (effectiveFilter == HistoryFilter.PINNED) {
+                                        R.string.history_pinned_filter_all
+                                    } else {
+                                        R.string.history_pinned_filter_show
+                                    },
+                                ),
+                                tint = if (effectiveFilter == HistoryFilter.PINNED) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -3531,26 +3565,6 @@ private fun DrawerContent(
                 }
 
                 if (!searchExpanded) {
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (hasPinnedConversations) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChip(
-                            selected = effectiveFilter == HistoryFilter.ALL,
-                            onClick = { historyFilter = HistoryFilter.ALL },
-                            label = { Text(stringResource(R.string.history_filter_all)) },
-                            modifier = Modifier.testTag("history_filter_all"),
-                        )
-                        FilterChip(
-                            selected = effectiveFilter == HistoryFilter.PINNED,
-                            onClick = { historyFilter = HistoryFilter.PINNED },
-                            label = { Text(stringResource(R.string.history_filter_pinned)) },
-                            modifier = Modifier.testTag("history_filter_pinned"),
-                        )
-                    }
                     Spacer(Modifier.height(8.dp))
                 }
 

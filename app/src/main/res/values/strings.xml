@@ -26,8 +26,8 @@
     <string name="delete_conversation_body">This removes the conversation and its local attachments from this device.</string>
     <string name="recent">Recent</string>
     <string name="history_search">Search conversations</string>
-    <string name="history_filter_all">All</string>
-    <string name="history_filter_pinned">Pinned</string>
+    <string name="history_pinned_filter_show">Show pinned only</string>
+    <string name="history_pinned_filter_all">Show all conversations</string>
     <string name="history_results">Results</string>
     <string name="history_no_results">No conversations match your search.</string>
     <string name="history_no_pinned">No pinned conversations.</string>
@@ -147,9 +147,9 @@
     <string name="editor_toolbar_settings">Formatting bar</string>
     <string name="editor_toolbar_layout">Toolbar layout</string>
     <string name="editor_toolbar_scroll">Scrollable</string>
-    <string name="editor_toolbar_scroll_desc">Swipe horizontally; icons snap to full buttons.</string>
     <string name="editor_toolbar_two_rows">Two rows</string>
-    <string name="editor_toolbar_two_rows_desc">Show all formatting actions without scrolling.</string>
+    <string name="editor_toolbar_expand">Expand to two rows</string>
+    <string name="editor_toolbar_collapse">Collapse to one row</string>
     <string name="welcome_title">How can I help?</string>
     <string name="welcome_subtitle">Ask, plan, or create something together.</string>
 

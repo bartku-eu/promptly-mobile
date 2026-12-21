@@ -26,8 +26,8 @@
     <string name="delete_conversation_body">Spowoduje to usunięcie rozmowy i jej lokalnych załączników z tego urządzenia.</string>
     <string name="recent">Ostatnie</string>
     <string name="history_search">Szukaj rozmów</string>
-    <string name="history_filter_all">Wszystkie</string>
-    <string name="history_filter_pinned">Przypięte</string>
+    <string name="history_pinned_filter_show">Pokaż tylko przypięte</string>
+    <string name="history_pinned_filter_all">Pokaż wszystkie rozmowy</string>
     <string name="history_results">Wyniki</string>
     <string name="history_no_results">Brak rozmów pasujących do wyszukiwania.</string>
     <string name="history_no_pinned">Brak przypiętych rozmów.</string>
@@ -147,9 +147,9 @@
     <string name="editor_toolbar_settings">Pasek formatowania</string>
     <string name="editor_toolbar_layout">Układ paska</string>
     <string name="editor_toolbar_scroll">Przewijany</string>
-    <string name="editor_toolbar_scroll_desc">Przesuwaj w poziomie; ikony dosuwają się do pełnych przycisków.</string>
     <string name="editor_toolbar_two_rows">Dwa wiersze</string>
-    <string name="editor_toolbar_two_rows_desc">Pokaż wszystkie akcje formatowania bez przewijania.</string>
+    <string name="editor_toolbar_expand">Rozwiń do dwóch wierszy</string>
+    <string name="editor_toolbar_collapse">Zwiń do jednego wiersza</string>
     <string name="welcome_title">W czym mogę pomóc?</string>
     <string name="welcome_subtitle">Zapytaj, zaplanuj albo wspólnie coś stwórzmy.</string>
 

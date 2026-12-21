@@ -862,6 +862,45 @@ $richCode
         )
     }
 
+    @Test
+    fun drawerPinnedFilterActiveLight() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = conversationState().copy(history = pinnedHistory()),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_pinned_filter").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-drawer-pinned-active-light.png",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun drawerPinnedFilterActivePolishDark() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.DARK) {
+                ChatScreen(
+                    state = conversationState().copy(history = pinnedHistory()),
+                    drawerInitiallyOpen = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_pinned_filter").performClick()
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage(
+            "build/screenshots/chat-drawer-pinned-active-pl-dark.png",
+        )
+    }
+
     private fun pinnedHistory(): List<ConversationSummary> {
         val history = sampleHistory()
         return listOf(history[1].copy(pinned = true)) + history.filterIndexed { index, _ ->
@@ -904,7 +943,7 @@ $richCode
     }
 
     @Test
-    fun drawerHidesFiltersWhenNothingIsPinned() {
+    fun drawerHidesPinFilterWhenNothingIsPinned() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 ChatScreen(
@@ -915,6 +954,7 @@ $richCode
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_pinned_filter").assertDoesNotExist()
         composeRule.onNodeWithTag("history_filter_all").assertDoesNotExist()
         composeRule.onNodeWithTag("history_filter_pinned").assertDoesNotExist()
     }
@@ -1113,12 +1153,15 @@ $richCode
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("history_filter_pinned").performClick()
+        composeRule.onNodeWithTag("history_filter_all").assertDoesNotExist()
+        composeRule.onNodeWithTag("history_filter_pinned").assertDoesNotExist()
+        composeRule.onNodeWithTag("history_pinned_filter").assertExists()
+        composeRule.onNodeWithTag("history_pinned_filter").performClick()
         composeRule.waitForIdle()
         val pinned = pinnedHistory().first()
         composeRule.onNodeWithText(pinned.title).assertExists()
         composeRule.onNodeWithText(sampleHistory()[0].title).assertDoesNotExist()
-        composeRule.onNodeWithTag("history_filter_all").performClick()
+        composeRule.onNodeWithTag("history_pinned_filter").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(sampleHistory()[0].title).assertExists()
     }
@@ -4355,7 +4398,7 @@ $richCode
     }
 
     @Test
-    fun editorToolbarScrollShowsWholeIconsAndPinnedGear() {
+    fun editorToolbarScrollShowsWholeIconsAndPinnedExtend() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
@@ -4406,11 +4449,11 @@ $richCode
             .fetchSemanticsNode().boundsInRoot
         val linkBounds = composeRule.onNodeWithTag("editor_toolbar_link")
             .fetchSemanticsNode().boundsInRoot
-        val gearBounds = composeRule.onNodeWithTag("editor_toolbar_settings")
+        val extendBounds = composeRule.onNodeWithTag("editor_toolbar_extend")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(inlineCodeBounds.right <= scrollBounds.right + 0.5f)
         assertTrue(linkBounds.width <= 0.5f)
-        assertTrue(gearBounds.left >= scrollBounds.right)
+        assertTrue(extendBounds.left >= scrollBounds.right)
         assertNoPartialIcons("initial")
 
         composeRule.onNodeWithTag("editor_toolbar_scroll").performTouchInput {
@@ -4438,7 +4481,7 @@ $richCode
     }
 
     @Test
-    fun editorToolbarGearSwitchesBetweenScrollAndTwoRows() {
+    fun editorToolbarExtendSwitchesBetweenScrollAndTwoRows() {
         var layout by mutableStateOf(EditorToolbarLayout.SCROLL)
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
@@ -4454,12 +4497,12 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
-        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("editor_toolbar_layout_two_rows").performClick()
+        composeRule.onNodeWithTag("editor_toolbar_extend").performClick()
+        composeRule.mainClock.advanceTimeBy(500)
         composeRule.waitForIdle()
         assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_toolbar_layout_scroll").assertDoesNotExist()
         listOf(
             "editor_toolbar_cut",
             "editor_toolbar_copy",
@@ -4474,58 +4517,15 @@ $richCode
             "editor_toolbar_numbered",
             "editor_toolbar_quote",
             "editor_toolbar_code_block",
-            "editor_toolbar_settings",
+            "editor_toolbar_extend",
         ).forEach { tag ->
             composeRule.onNodeWithTag(tag).assertExists()
         }
-        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("editor_toolbar_layout_scroll").performClick()
+        composeRule.onNodeWithTag("editor_toolbar_extend").performClick()
+        composeRule.mainClock.advanceTimeBy(500)
         composeRule.waitForIdle()
         assertEquals(EditorToolbarLayout.SCROLL, layout)
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
-    }
-
-    @Test
-    fun editorToolbarSettingsSheetLight() {
-        composeRule.setContent {
-            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
-                WorkspaceScreen(
-                    state = WorkspaceUiState(
-                        editingName = "plan.md",
-                        editingContent = "# Plan\n\n- Pierwszy krok",
-                        editorToolbarLayout = EditorToolbarLayout.SCROLL,
-                    ),
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage(
-            "build/screenshots/workspace-editor-toolbar-sheet-light.png",
-        )
-    }
-
-    @Test
-    fun editorToolbarSettingsSheetDark() {
-        composeRule.setContent {
-            PromptlyTheme(themeMode = ThemeMode.DARK) {
-                WorkspaceScreen(
-                    state = WorkspaceUiState(
-                        editingName = "plan.md",
-                        editingContent = "# Plan\n\n- Pierwszy krok",
-                        editorToolbarLayout = EditorToolbarLayout.SCROLL,
-                    ),
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("editor_toolbar_settings").performClick()
-        composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage(
-            "build/screenshots/workspace-editor-toolbar-sheet-dark.png",
-        )
     }
 
     @Test
@@ -4559,7 +4559,7 @@ $richCode
             "editor_toolbar_numbered",
             "editor_toolbar_quote",
             "editor_toolbar_code_block",
-            "editor_toolbar_settings",
+            "editor_toolbar_extend",
         ).forEach { tag ->
             val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
             assertTrue("$tag out of toolbar: $bounds vs $toolbarBounds", bounds.width > 0.5f)

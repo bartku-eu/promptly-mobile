@@ -84,10 +84,11 @@ Implemented and checkpointed:
 - Stage 86 — Full-window blur, unified editor background, header search and workspace favorites filter
 - Stage 87 — Editor formatting toolbar: snapping scroll, pinned settings gear and two-row layout
 - Stage 88 — Cold-start draft restore and new chat when composer is empty
+- Stage 89 — Opaque Markdown toolbar with animated extend toggle and sidebar header pin filter
 
-Phase: **RC**. Candidate Build `261221006` (`versionCode` 223) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221006/`
-and `rc-261221006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221008` (`versionCode` 225) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221008/`
+and `rc-261221008` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -540,6 +541,28 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 89 — Opaque Markdown toolbar with animated extend toggle and sidebar header pin filter
+
+Status: **implemented** in Build `261221008`.
+
+- Markdown formatting toolbar now uses an opaque rounded surface so the elevation
+  shadow no longer bleeds through a translucent background and creates a lighter
+  rectangular patch inside the bar.
+- Removed the toolbar gear button and its bottom-sheet layout picker. Replaced it
+  with an extend/collapse icon (`UnfoldMore` / `UnfoldLess`) that directly
+  switches between the scrollable one-row layout and the two-row layout with an
+  animated height and row transition. The icon stays pinned outside the scroll
+  area in one-row mode and at the end of the second row when expanded; the
+  Settings → Editor option remains in sync.
+- Sidebar header no longer shows the brand mark. The `Promptly` title is left
+  aligned and uses bold `titleLarge` typography matching other screen headers.
+  The `All` / `Pinned` filter chips were removed; a pin icon in the header now
+  toggles pinned-only filtering and appears only when pinned conversations exist.
+  Active state uses a filled primary pin, and draft hiding/search combination
+  remains unchanged.
+- Updated toolbar and drawer tests, added active pinned-filter screenshots, and
+  refreshed Light/Dark/Polish screenshots for both the editor toolbar and drawer.
 
 ## Stage 88 — Cold-start draft restore and new chat when composer is empty
 
