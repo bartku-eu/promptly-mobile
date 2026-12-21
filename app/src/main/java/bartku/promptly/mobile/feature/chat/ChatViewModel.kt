@@ -218,6 +218,7 @@ class ChatViewModel @JvmOverloads constructor(
     private val historyImageCache = ConcurrentHashMap<String, ContentPart.Image>()
     private var imageIntentJob: Job? = null
     private var loadJob: Job? = null
+    private var draftLoadJob: Job? = null
     private var effortOverride: EffortLevel? = null
     private var webSearchTouched = false
     private var defaultsInitialized = false
@@ -333,6 +334,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onDraftChange(value: String) {
+        draftLoadJob?.cancel()
+        draftLoadJob = null
         _state.update { it.copy(draft = value) }
         val snapshot = _state.value
         val conversationId = activeConversationId
@@ -372,27 +375,47 @@ class ChatViewModel @JvmOverloads constructor(
         val restoreDraftId = pendingRestoreDraftId
         pendingRestoreConversationId = null
         pendingRestoreDraftId = null
-        when {
-            restoreConversationId != null &&
-                _state.value.selectedConversationId == null &&
-                _state.value.history.any { it.id == restoreConversationId } -> {
-                selectConversation(restoreConversationId, restoringOnLaunch = true)
-            }
+        viewModelScope.launch {
+            val restored = when {
+                restoreConversationId != null &&
+                    isInitialComposerUntouched() &&
+                    _state.value.history.any { it.id == restoreConversationId } -> {
+                    val chatDraft = runCatching {
+                        draftRepository.chatDraft(restoreConversationId)
+                    }.getOrDefault("")
+                    val imageDraft = runCatching {
+                        draftRepository.imageDraft(restoreConversationId)
+                    }.getOrDefault("")
+                    if (
+                        (chatDraft.isNotBlank() || imageDraft.isNotBlank()) &&
+                        isInitialComposerUntouched()
+                    ) {
+                        selectConversation(restoreConversationId, restoringOnLaunch = true)
+                        true
+                    } else {
+                        false
+                    }
+                }
 
-            restoreDraftId != null && _state.value.selectedConversationId == null -> {
-                viewModelScope.launch {
+                restoreDraftId != null && isInitialComposerUntouched() -> {
                     val record = runCatching {
                         draftRepository.getDraft(restoreDraftId)
                     }.getOrNull()
-                    if (record != null) {
+                    if (
+                        record != null &&
+                        (record.chatText.isNotBlank() || record.imageText.isNotBlank()) &&
+                        isInitialComposerUntouched()
+                    ) {
                         selectDraftRecord(record, restoringOnLaunch = true)
-                    } else if (isInitialComposerUntouched()) {
-                        startNewConversation(ComposerMode.CHAT, persistTarget = false)
+                        true
+                    } else {
+                        false
                     }
                 }
-            }
 
-            else -> if (isInitialComposerUntouched() && activeDraftId == null) {
+                else -> false
+            }
+            if (!restored && isInitialComposerUntouched() && activeDraftId == null) {
                 startNewConversation(ComposerMode.CHAT, persistTarget = false)
             }
         }
@@ -408,11 +431,13 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     private fun loadConversationDrafts(conversationId: String) {
-        viewModelScope.launch {
+        draftLoadJob?.cancel()
+        draftLoadJob = viewModelScope.launch {
             val chatDraft = runCatching { draftRepository.chatDraft(conversationId) }
                 .getOrDefault("")
             val imageDraft = runCatching { draftRepository.imageDraft(conversationId) }
                 .getOrDefault("")
+            currentCoroutineContext().ensureActive()
             if (activeConversationId == conversationId && activeDraftId == null) {
                 _state.update { state ->
                     state.copy(draft = chatDraft, imageDraft = imageDraft)
@@ -427,6 +452,7 @@ class ChatViewModel @JvmOverloads constructor(
         val conversationId = activeConversationId
         val draftId = activeDraftId
         if (conversationId == null && draftId == null) return
+        if (conversationId != null && draftLoadJob?.isActive == true) return
         viewModelScope.launch {
             runCatching {
                 if (conversationId != null) {
@@ -1689,6 +1715,8 @@ class ChatViewModel @JvmOverloads constructor(
         imageIntentJob = null
         loadJob?.cancel()
         loadJob = null
+        draftLoadJob?.cancel()
+        draftLoadJob = null
         activeConversationId = null
         activeAssistantId = null
         val newDraftId = UUID.randomUUID().toString()
@@ -1904,6 +1932,8 @@ class ChatViewModel @JvmOverloads constructor(
         imageIntentJob = null
         loadJob?.cancel()
         loadJob = null
+        draftLoadJob?.cancel()
+        draftLoadJob = null
         activeConversationId = null
         activeDraftId = record.id
         activeAssistantId = null
@@ -1955,6 +1985,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onDeleteConversationDraft(conversationId: String) {
+        draftLoadJob?.cancel()
+        draftLoadJob = null
         viewModelScope.launch {
             runCatching {
                 draftRepository.saveChatDraft(conversationId, "")
@@ -2115,6 +2147,8 @@ class ChatViewModel @JvmOverloads constructor(
         pendingImageConfirmations.clear()
         loadJob?.cancel()
         loadJob = null
+        draftLoadJob?.cancel()
+        draftLoadJob = null
         activeConversationId = null
         activeAssistantId = null
         val newDraftId = UUID.randomUUID().toString()
@@ -2177,6 +2211,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun onImageDraftChange(value: String) {
+        draftLoadJob?.cancel()
+        draftLoadJob = null
         _state.update {
             it.copy(
                 imageDraft = value,

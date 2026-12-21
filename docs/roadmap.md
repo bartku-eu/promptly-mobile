@@ -83,10 +83,11 @@ Implemented and checkpointed:
 - Stage 85 — Editor FAB actions: preview toggle, search, save/export, appearance, favorites, rename and delete
 - Stage 86 — Full-window blur, unified editor background, header search and workspace favorites filter
 - Stage 87 — Editor formatting toolbar: snapping scroll, pinned settings gear and two-row layout
+- Stage 88 — Cold-start draft restore and new chat when composer is empty
 
-Phase: **RC**. Candidate Build `261220053` (`versionCode` 217) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261220053/`
-and `rc-261220053` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221006` (`versionCode` 223) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221006/`
+and `rc-261221006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -539,6 +540,27 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 88 — Cold-start draft restore and new chat when composer is empty
+
+Status: **implemented** in Build `261221006`.
+
+- On a fresh launch after the app or task is killed, the previously open
+  conversation is no longer restored unconditionally. A standalone draft or a
+  conversation is restored only when its composer still contains an unfinished
+  text or graphics prompt; if the composer was empty, the app opens a new
+  empty chat.
+- Existing conversations keep their `Szkic` badge and `⋮ → Usuń szkic` action.
+  Deleting a conversation draft clears only its chat/image drafts, keeps the
+  conversation and messages in history, and prevents it from being restored
+  automatically on the next launch.
+- Guarded conversation draft loading and persistence against stale
+  asynchronous reads when switching chats quickly, so freshly typed text is not
+  overwritten and stored drafts are not cleared by an unfinished load.
+- Added tests for restoring a conversation with a chat draft, restoring an
+  image draft, starting a new chat after an empty composer, starting a new chat
+  after deleting a draft while preserving the conversation, and preserving the
+  existing standalone draft restore.
 
 ## Stage 87 — Editor formatting toolbar: snapping scroll, pinned settings gear and two-row layout
 

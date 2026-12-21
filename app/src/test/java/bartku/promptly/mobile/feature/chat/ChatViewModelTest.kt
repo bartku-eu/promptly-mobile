@@ -2091,6 +2091,164 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun restartRestoresConversationDraftAndStartsNewChatWhenComposerEmpty() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.conversationRepository.clearAll()
+        val store = createTestDraftStore()
+        try {
+            val conversationId = container.conversationRepository.createConversation(
+                title = "Old chat",
+                providerId = "test",
+                accountId = null,
+                modelId = "test-model",
+            )
+            val first = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            awaitModel(first)
+            withTimeout(10_000) {
+                while (first.state.value.history.none { it.id == conversationId }) delay(10)
+            }
+            first.onSelectConversation(conversationId)
+            withTimeout(10_000) {
+                while (first.state.value.selectedConversationId != conversationId) delay(10)
+            }
+            withTimeout(10_000) {
+                while (store.repository.lastConversationId() != conversationId) delay(10)
+            }
+
+            val emptyRestart = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            awaitModel(emptyRestart)
+            withTimeout(10_000) {
+                while (emptyRestart.state.value.history.none { it.id == conversationId }) delay(10)
+            }
+            delay(150)
+            assertNull(emptyRestart.state.value.selectedConversationId)
+            assertEquals("", emptyRestart.state.value.draft)
+            assertEquals("", emptyRestart.state.value.imageDraft)
+            assertTrue(emptyRestart.state.value.messages.isEmpty())
+            assertEquals(ComposerMode.CHAT, emptyRestart.state.value.mode)
+
+            first.onDraftChange("Niedokończona wiadomość")
+            withTimeout(10_000) {
+                while (store.repository.chatDraft(conversationId) != "Niedokończona wiadomość") {
+                    delay(10)
+                }
+            }
+            withTimeout(10_000) {
+                while (conversationId !in first.state.value.conversationDraftIds) delay(10)
+            }
+
+            val draftRestart = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            awaitModel(draftRestart)
+            withTimeout(10_000) {
+                while (
+                    draftRestart.state.value.selectedConversationId != conversationId ||
+                    draftRestart.state.value.draft != "Niedokończona wiadomość"
+                ) {
+                    delay(10)
+                }
+            }
+
+            draftRestart.onDeleteConversationDraft(conversationId)
+            withTimeout(10_000) {
+                while (
+                    draftRestart.state.value.draft.isNotBlank() ||
+                    !store.repository.chatDraft(conversationId).isNullOrBlank()
+                ) {
+                    delay(10)
+                }
+            }
+            assertTrue(draftRestart.state.value.history.any { it.id == conversationId })
+
+            val afterDeleteRestart = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            awaitModel(afterDeleteRestart)
+            withTimeout(10_000) {
+                while (afterDeleteRestart.state.value.history.none { it.id == conversationId }) {
+                    delay(10)
+                }
+            }
+            delay(150)
+            assertNull(afterDeleteRestart.state.value.selectedConversationId)
+            assertEquals("", afterDeleteRestart.state.value.draft)
+        } finally {
+            store.scope.cancel()
+            store.file.delete()
+            container.conversationRepository.clearAll()
+        }
+    }
+
+    @Test
+    fun restartRestoresConversationWithImageDraft() = runBlocking {
+        val container = (application as PromptlyApplication).container
+        container.conversationRepository.clearAll()
+        val store = createTestDraftStore()
+        try {
+            val conversationId = container.conversationRepository.createConversation(
+                title = "Graphics chat",
+                providerId = "test",
+                accountId = null,
+                modelId = "test-model",
+            )
+            val first = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            awaitModel(first)
+            withTimeout(10_000) {
+                while (first.state.value.history.none { it.id == conversationId }) delay(10)
+            }
+            first.onSelectConversation(conversationId)
+            withTimeout(10_000) {
+                while (first.state.value.selectedConversationId != conversationId) delay(10)
+            }
+            first.onImageDraftChange("Plakat na koncert")
+            withTimeout(10_000) {
+                while (store.repository.imageDraft(conversationId) != "Plakat na koncert") {
+                    delay(10)
+                }
+            }
+            withTimeout(10_000) {
+                while (conversationId !in first.state.value.conversationDraftIds) delay(10)
+            }
+
+            val restarted = ChatViewModel(
+                application,
+                chatService,
+                draftRepositoryOverride = store.repository,
+            )
+            awaitModel(restarted)
+            withTimeout(10_000) {
+                while (
+                    restarted.state.value.selectedConversationId != conversationId ||
+                    restarted.state.value.imageDraft != "Plakat na koncert"
+                ) {
+                    delay(10)
+                }
+            }
+        } finally {
+            store.scope.cancel()
+            store.file.delete()
+            container.conversationRepository.clearAll()
+        }
+    }
+
+    @Test
     fun preservesConversationDraftsWhenSwitchingAndDeletesThemIndividually() = runBlocking {
         val container = (application as PromptlyApplication).container
         container.conversationRepository.clearAll()
@@ -2164,6 +2322,7 @@ class ChatViewModelTest {
                 }
             }
             assertNull(store.repository.chatDraft(firstId).takeIf { it.isNotBlank() })
+            assertTrue(viewModel.state.value.history.any { it.id == firstId })
             assertEquals("Szkic drugiej", store.repository.chatDraft(secondId))
         } finally {
             store.scope.cancel()
