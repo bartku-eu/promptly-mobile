@@ -24,6 +24,7 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.core.domain.ToolCallAccumulator
+import bartku.promptly.mobile.core.domain.isToolsReasoningConflictError
 import bartku.promptly.mobile.core.domain.toJsonSchema
 import java.io.IOException
 import java.util.Base64
@@ -209,86 +210,111 @@ class OpenCodeAdapter(
             } else {
                 null
             }
-            val body = OpenCodeChatRequest(
-                model = request.modelId,
-                messages = messages,
-                stream = true,
-                reasoningEffort = request.effort?.let { effort ->
-                    request.providerEffort ?: effort.name.lowercase()
-                },
-                tools = tools,
-            )
-            val httpRequest = inferenceRequest("openai", "v1", "chat", "completions")
-                .header("Authorization", "Bearer $key")
-                .header("Accept", "text/event-stream")
-                .post(
-                    json.encodeToString(body).toRequestBody(JSON_MEDIA_TYPE),
-                )
-                .build()
-
-            val call = client.newCall(httpRequest)
-            currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
-
+            var reasoningEffort = request.effort?.let { effort ->
+                request.providerEffort ?: effort.name.lowercase()
+            }
+            var canRetryWithoutReasoning = tools != null && reasoningEffort != null
             var failed = false
             var sawDone = false
             var sawFinish = false
             val pendingToolCalls = linkedMapOf<Int, ToolCallAccumulator>()
 
             try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        failed = true
-                        emit(ChatStreamEvent.Failed(errorFor(response, request.modelId)))
-                        return@use
-                    }
-
-                    emit(ChatStreamEvent.Started)
-                    val source = response.body.source()
-                    while (true) {
-                        val line = source.readUtf8Line() ?: break
-                        if (line.isBlank() || line.startsWith(":")) continue
-                        if (!line.startsWith("data:")) continue
-                        val payload = line.removePrefix("data:").trim()
-                        if (payload == "[DONE]") {
-                            sawDone = true
-                            break
-                        }
-                        val chunk = runCatching {
-                            json.decodeFromString<OpenCodeStreamChunk>(payload)
-                        }.getOrNull() ?: continue
-
-                        chunk.error?.let { error ->
-                            failed = true
-                            emit(ChatStreamEvent.Failed(apiError(error, request.modelId)))
+                var finished = false
+                while (!finished) {
+                    pendingToolCalls.clear()
+                    val body = OpenCodeChatRequest(
+                        model = request.modelId,
+                        messages = messages,
+                        stream = true,
+                        reasoningEffort = reasoningEffort,
+                        tools = tools,
+                    )
+                    val httpRequest = inferenceRequest("openai", "v1", "chat", "completions")
+                        .header("Authorization", "Bearer $key")
+                        .header("Accept", "text/event-stream")
+                        .post(
+                            json.encodeToString(body).toRequestBody(JSON_MEDIA_TYPE),
+                        )
+                        .build()
+                    val call = client.newCall(httpRequest)
+                    currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+                    var retry = false
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) {
+                            val message = readErrorMessage(response)
+                            if (
+                                canRetryWithoutReasoning &&
+                                isToolsReasoningConflictError(message)
+                            ) {
+                                retry = true
+                                canRetryWithoutReasoning = false
+                                reasoningEffort = "none"
+                            } else {
+                                failed = true
+                                emit(
+                                    ChatStreamEvent.Failed(
+                                        mapHttpError(
+                                            response.code,
+                                            message,
+                                            response.header("Retry-After")?.toLongOrNull(),
+                                            request.modelId,
+                                        ),
+                                    ),
+                                )
+                            }
                             return@use
                         }
 
-                        val choice = chunk.choices?.firstOrNull()
-                        val delta = choice?.delta
-                        delta?.content?.takeIf { it.isNotEmpty() }?.let {
-                            emit(ChatStreamEvent.TextDelta(it))
-                        }
-                        delta?.toolCalls?.forEach { toolCall ->
-                            val index = toolCall.index ?: 0
-                            pendingToolCalls.getOrPut(index) { ToolCallAccumulator() }
-                                .update(
-                                    id = toolCall.id,
-                                    name = toolCall.function?.name,
-                                    argumentsDelta = toolCall.function?.arguments,
+                        emit(ChatStreamEvent.Started)
+                        val source = response.body.source()
+                        while (true) {
+                            val line = source.readUtf8Line() ?: break
+                            if (line.isBlank() || line.startsWith(":")) continue
+                            if (!line.startsWith("data:")) continue
+                            val payload = line.removePrefix("data:").trim()
+                            if (payload == "[DONE]") {
+                                sawDone = true
+                                break
+                            }
+                            val chunk = runCatching {
+                                json.decodeFromString<OpenCodeStreamChunk>(payload)
+                            }.getOrNull() ?: continue
+
+                            chunk.error?.let { error ->
+                                failed = true
+                                emit(ChatStreamEvent.Failed(apiError(error, request.modelId)))
+                                return@use
+                            }
+
+                            val choice = chunk.choices?.firstOrNull()
+                            val delta = choice?.delta
+                            delta?.content?.takeIf { it.isNotEmpty() }?.let {
+                                emit(ChatStreamEvent.TextDelta(it))
+                            }
+                            delta?.toolCalls?.forEach { toolCall ->
+                                val index = toolCall.index ?: 0
+                                pendingToolCalls.getOrPut(index) { ToolCallAccumulator() }
+                                    .update(
+                                        id = toolCall.id,
+                                        name = toolCall.function?.name,
+                                        argumentsDelta = toolCall.function?.arguments,
+                                    )
+                            }
+                            chunk.usage?.let {
+                                emit(
+                                    ChatStreamEvent.Usage(
+                                        inputTokens = it.promptTokens,
+                                        outputTokens = it.completionTokens,
+                                    ),
                                 )
-                        }
-                        chunk.usage?.let {
-                            emit(
-                                ChatStreamEvent.Usage(
-                                    inputTokens = it.promptTokens,
-                                    outputTokens = it.completionTokens,
-                                ),
-                            )
-                        }
-                        if (choice?.finishReason != null) {
-                            sawFinish = true
+                            }
+                            if (choice?.finishReason != null) {
+                                sawFinish = true
+                            }
                         }
                     }
+                    if (!retry) finished = true
                 }
 
                 if (!failed) {
@@ -600,15 +626,17 @@ class OpenCodeAdapter(
         }
     }
 
+    private fun readErrorMessage(response: okhttp3.Response): String? = runCatching {
+        json.decodeFromString<OpenCodeErrorEnvelope>(response.body.string())
+            .error?.message
+    }.getOrNull()
+
     private fun errorFor(
         response: okhttp3.Response,
         modelId: String? = null,
     ): ProviderFailure {
         val retryAfter = response.header("Retry-After")?.toLongOrNull()
-        val message = runCatching {
-            json.decodeFromString<OpenCodeErrorEnvelope>(response.body.string())
-                .error?.message
-        }.getOrNull()
+        val message = readErrorMessage(response)
         return mapHttpError(response.code, message, retryAfter, modelId)
     }
 

@@ -24,7 +24,7 @@ import bartku.promptly.mobile.core.domain.ProviderFailure
 import bartku.promptly.mobile.core.domain.ProviderResult
 import bartku.promptly.mobile.core.domain.Support
 import bartku.promptly.mobile.core.domain.WebSource
-import bartku.promptly.mobile.core.domain.toJsonSchema
+import bartku.promptly.mobile.core.domain.toGeminiJsonSchema
 import java.io.IOException
 import java.util.Base64
 import java.util.UUID
@@ -192,7 +192,7 @@ class GeminiAdapter(
                                 buildJsonObject {
                                     put("name", tool.name)
                                     put("description", tool.description)
-                                    put("parameters", tool.toJsonSchema())
+                                    put("parameters", tool.toGeminiJsonSchema())
                                 }
                             },
                         ),

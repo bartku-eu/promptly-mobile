@@ -111,6 +111,38 @@ class OpenRouterAdapterTest {
         assertTrue(body.contains("\"tools\""))
         assertTrue(body.contains("\"generate_image\""))
         assertTrue(body.contains("\"parameters\""))
+        assertFalse(body.contains("additionalProperties"))
+    }
+
+    @Test
+    fun retriesToolsRequestWithoutReasoningWhenProviderRejectsCombination() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody(
+                    """{"error":{"code":400,"message":"Function tools with reasoning_effort are not supported for this model."}}""",
+                ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        val events = adapter.stream(
+            request(effort = EffortLevel.HIGH).copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        assertTrue(events.none { it is ChatStreamEvent.Failed })
+        assertEquals(1, events.count { it is ChatStreamEvent.Started })
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+        val firstBody = server.takeRequest().body.readUtf8()
+        val secondBody = server.takeRequest().body.readUtf8()
+        assertTrue(firstBody.contains("\"reasoning\""))
+        assertFalse(secondBody.contains("\"reasoning\""))
+        assertTrue(secondBody.contains("\"generate_image\""))
     }
 
     @Test

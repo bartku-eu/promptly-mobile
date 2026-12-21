@@ -1,5 +1,6 @@
 package bartku.promptly.mobile.core.domain
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -7,7 +8,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
-fun ToolDefinition.toJsonSchema() = buildJsonObject {
+fun ToolDefinition.toJsonSchema(): JsonObject = buildJsonObject {
     put("type", "object")
     putJsonObject("properties") {
         parameters.forEach { parameter ->
@@ -24,12 +25,51 @@ fun ToolDefinition.toJsonSchema() = buildJsonObject {
             }
         }
     }
-    putJsonArray("required") {
-        parameters.filter { it.required }.forEach { parameter ->
-            add(JsonPrimitive(parameter.name))
+    val required = parameters.filter { it.required }
+    if (required.isNotEmpty()) {
+        putJsonArray("required") {
+            required.forEach { parameter ->
+                add(JsonPrimitive(parameter.name))
+            }
         }
     }
-    put("additionalProperties", false)
+}
+
+fun ToolDefinition.toGeminiJsonSchema(): JsonObject = sanitizeGeminiSchema(toJsonSchema())
+
+internal fun sanitizeGeminiSchema(schema: JsonObject): JsonObject = buildJsonObject {
+    schema.forEach { (key, value) ->
+        when (key) {
+            "additionalProperties", "\$schema", "strict", "default", "title" -> Unit
+            "properties" -> if (value is JsonObject) {
+                putJsonObject("properties") {
+                    value.forEach { (name, nested) ->
+                        if (nested is JsonObject) {
+                            put(name, sanitizeGeminiSchema(nested))
+                        }
+                    }
+                }
+            }
+            "items" -> if (value is JsonObject) {
+                put("items", sanitizeGeminiSchema(value))
+            } else {
+                put(key, value)
+            }
+            else -> put(key, value)
+        }
+    }
+}
+
+fun isToolsReasoningConflictError(message: String?): Boolean {
+    val lower = message?.lowercase().orEmpty()
+    if (lower.isBlank()) return false
+    val mentionsTools = "tool" in lower || "function" in lower
+    val mentionsReasoning = "reasoning" in lower
+    val mentionsConflict = "not supported" in lower ||
+        "unsupported" in lower ||
+        "cannot" in lower ||
+        "invalid" in lower
+    return mentionsTools && mentionsReasoning && mentionsConflict
 }
 
 class ToolCallAccumulator {

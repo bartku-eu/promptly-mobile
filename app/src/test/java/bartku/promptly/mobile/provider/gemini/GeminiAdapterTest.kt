@@ -95,6 +95,9 @@ class GeminiAdapterTest {
         val body = server.takeRequest().body.readUtf8()
         assertTrue(body.contains("\"functionDeclarations\""))
         assertTrue(body.contains("\"generate_image\""))
+        assertTrue(body.contains("\"properties\""))
+        assertTrue(body.contains("\"required\":[\"prompt\"]"))
+        assertFalse(body.contains("additionalProperties"))
     }
 
     @Test

@@ -91,10 +91,11 @@ Implemented and checkpointed:
 - Stage 93 — Txtly-style editor FAB action menu colors
 - Stage 94 — Search keeps current preview/edit mode
 - Stage 95 — Markdown preview by default and unsaved changes guard
+- Stage 96 — Provider tool schema and reasoning compatibility
 
-Phase: **RC**. Candidate Build `261221022` (`versionCode` 239) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221022/`
-and `rc-261221022` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221026` (`versionCode` 243) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221026/`
+and `rc-261221026` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -547,6 +548,23 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 96 — Provider tool schema and reasoning compatibility
+
+Status: **implemented** in Build `261221026`.
+
+- Removed `additionalProperties` from the shared tool JSON schema and omitted
+  empty `required` arrays; added a recursive Gemini schema sanitizer used by
+  the Gemini adapter so future unsupported JSON Schema keywords are stripped.
+- OpenAI adapter now selects `/v1/responses` for Responses-capable models
+  whenever tools or web search are present, fixing `gpt-6-luna` rejecting
+  function tools combined with `reasoning_effort` on `/v1/chat/completions`.
+- OpenCode and OpenRouter adapters safely retry once on a tools/reasoning
+  conflict error (OpenCode falls back to `reasoning_effort = "none"`, OpenRouter
+  omits its reasoning block) so upstream compatibility errors do not surface.
+- Added shared schema tests and adapter tests for Gemini schema output, OpenAI
+  Responses routing, tool schema portability and both retry paths; all 495
+  tests pass.
 
 ## Stage 95 — Markdown preview by default and unsaved changes guard
 

@@ -189,7 +189,7 @@ class OpenAiAdapter(
                 return@flow
             }
 
-            if (request.webSearch && supportsResponses(request.modelId)) {
+            if (shouldUseResponses(request)) {
                 streamResponses(request, key).collect { emit(it) }
                 return@flow
             }
@@ -332,6 +332,10 @@ class OpenAiAdapter(
     override fun supportsWebSearch(model: ModelInfo): Boolean =
         model.providerId == PROVIDER_ID &&
             ("search" in model.modelId.lowercase() || supportsResponses(model.modelId))
+
+    private fun shouldUseResponses(request: ChatRequest): Boolean =
+        supportsResponses(request.modelId) &&
+            (request.webSearch || request.tools.isNotEmpty())
 
     private fun supportsResponses(modelId: String): Boolean {
         val normalized = modelId.lowercase()

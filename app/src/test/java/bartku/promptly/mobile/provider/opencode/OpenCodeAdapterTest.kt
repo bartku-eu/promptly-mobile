@@ -94,6 +94,38 @@ class OpenCodeAdapterTest {
         assertTrue(body.contains("\"tools\""))
         assertTrue(body.contains("\"generate_image\""))
         assertTrue(body.contains("\"parameters\""))
+        assertFalse(body.contains("additionalProperties"))
+    }
+
+    @Test
+    fun retriesToolsRequestWithoutReasoningWhenProviderRejectsCombination() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(400)
+                .setBody(
+                    """{"error":{"message":"Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."}}""",
+                ),
+        )
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(STREAM_BODY),
+        )
+
+        val events = adapter.stream(
+            request(effort = EffortLevel.HIGH).copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        assertTrue(events.none { it is ChatStreamEvent.Failed })
+        assertEquals(1, events.count { it is ChatStreamEvent.Started })
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+        val firstBody = server.takeRequest().body.readUtf8()
+        val secondBody = server.takeRequest().body.readUtf8()
+        assertTrue(firstBody.contains("\"reasoning_effort\":\"high\""))
+        assertTrue(secondBody.contains("\"reasoning_effort\":\"none\""))
+        assertTrue(secondBody.contains("\"generate_image\""))
     }
 
     @Test

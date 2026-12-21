@@ -167,6 +167,7 @@ class OpenAiAdapterTest {
         assertTrue(body.contains("\"tools\""))
         assertTrue(body.contains("\"generate_image\""))
         assertTrue(body.contains("\"parameters\""))
+        assertFalse(body.contains("additionalProperties"))
     }
 
     @Test
@@ -214,6 +215,38 @@ class OpenAiAdapterTest {
         assertTrue(body.contains("\"tool_call_id\":\"call_1\""))
         assertTrue(body.contains("\"role\":\"tool\""))
         assertTrue(body.contains("Image generated"))
+    }
+
+    @Test
+    fun toolsWithReasoningUseResponsesApiForRegularModel() = runTest {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "text/event-stream")
+                .setBody(
+                    "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hi\"}\n\n" +
+                        "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"Hi\"}]}]}}\n\n",
+                ),
+        )
+
+        val events = adapter.stream(
+            request(
+                modelId = "gpt-6-luna",
+                effort = EffortLevel.HIGH,
+                webSearch = false,
+            ).copy(tools = listOf(imageTool)),
+            credentials,
+        ).toList()
+
+        assertTrue(events.none { it is ChatStreamEvent.Failed })
+        assertTrue(events.last() is ChatStreamEvent.Completed)
+        val recorded = server.takeRequest()
+        assertEquals("/v1/responses", recorded.path)
+        val body = recorded.body.readUtf8()
+        assertTrue(body.contains("\"type\":\"function\""))
+        assertTrue(body.contains("\"generate_image\""))
+        assertTrue(body.contains("\"effort\":\"high\""))
+        assertFalse(body.contains("additionalProperties"))
     }
 
     @Test
