@@ -4497,12 +4497,34 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
+        val topRowTags = listOf(
+            "editor_toolbar_cut",
+            "editor_toolbar_copy",
+            "editor_toolbar_paste",
+            "editor_toolbar_bold",
+            "editor_toolbar_italic",
+            "editor_toolbar_heading",
+            "editor_toolbar_bullet",
+            "editor_toolbar_inline_code",
+            "editor_toolbar_extend",
+        )
+        val topRowBounds = topRowTags.associateWith {
+            composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+        }
         composeRule.onNodeWithTag("editor_toolbar_extend").performClick()
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.waitForIdle()
         assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertDoesNotExist()
         composeRule.onNodeWithTag("editor_toolbar_layout_scroll").assertDoesNotExist()
+        topRowTags.forEach { tag ->
+            val initial = topRowBounds.getValue(tag)
+            val expanded = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag moved: $initial -> $expanded", kotlin.math.abs(initial.left - expanded.left) <= 0.5f)
+            assertTrue("$tag moved: $initial -> $expanded", kotlin.math.abs(initial.top - expanded.top) <= 0.5f)
+            assertTrue("$tag moved: $initial -> $expanded", kotlin.math.abs(initial.right - expanded.right) <= 0.5f)
+            assertTrue("$tag moved: $initial -> $expanded", kotlin.math.abs(initial.bottom - expanded.bottom) <= 0.5f)
+        }
         listOf(
             "editor_toolbar_cut",
             "editor_toolbar_copy",

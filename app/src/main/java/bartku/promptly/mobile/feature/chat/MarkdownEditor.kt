@@ -6,16 +6,13 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -1197,78 +1194,67 @@ private fun MarkdownFormattingToolbar(
                         }
                     }
                 }
+        } else if (scrollState.value != 0) {
+            scrollState.scrollTo(0)
         }
     }
     Surface(
-        modifier = modifier
-            .animateContentSize(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-            )
-            .testTag("markdown_format_toolbar"),
+        modifier = modifier.testTag("markdown_format_toolbar"),
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
-        shadowElevation = 8.dp,
+        shadowElevation = 0.dp,
         border = BorderStroke(
             1.dp,
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
         ),
     ) {
-        AnimatedContent(
-            targetState = layout,
-            transitionSpec = {
-                (fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 8 }) togetherWith
-                    (fadeOut(tween(120)) + slideOutVertically(tween(160)) { -it / 8 })
-            },
-            label = "editorToolbarLayout",
-        ) { currentLayout ->
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
-                if (currentLayout == EditorToolbarLayout.TWO_ROWS) {
-                    Column(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
+            val scrollAvailable = (innerWidth - extendWidth - dividerWidth)
+                .coerceAtLeast(slotWidth)
+            val visibleSlots = (scrollAvailable / slotWidth).toInt().coerceAtLeast(1)
+            val viewportWidth = slotWidth * visibleSlots
+            val twoRows = layout == EditorToolbarLayout.TWO_ROWS
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            .width(viewportWidth)
+                            .height(40.dp)
+                            .clipToBounds()
+                            .then(
+                                if (twoRows) {
+                                    Modifier
+                                } else {
+                                    Modifier.testTag("editor_toolbar_scroll")
+                                },
+                            ),
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            actions.take(7).forEach { action ->
-                                EditorToolbarSlot(action = action, modifier = Modifier.size(40.dp))
+                        if (twoRows) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                actions.take(visibleSlots).forEach { action ->
+                                    EditorToolbarSlot(
+                                        action = action,
+                                        modifier = Modifier
+                                            .width(slotWidth)
+                                            .height(40.dp),
+                                    )
+                                }
                             }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            actions.drop(7).forEach { action ->
-                                EditorToolbarSlot(action = action, modifier = Modifier.size(40.dp))
-                            }
-                            EditorToolbarSlot(action = extendAction, modifier = Modifier.size(40.dp))
-                        }
-                    }
-                } else {
-                    val scrollAvailable = (innerWidth - extendWidth - dividerWidth)
-                        .coerceAtLeast(slotWidth)
-                    val visibleSlots = (scrollAvailable / slotWidth).toInt().coerceAtLeast(1)
-                    val viewportWidth = slotWidth * visibleSlots
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(viewportWidth)
-                                .height(40.dp)
-                                .clipToBounds()
-                                .testTag("editor_toolbar_scroll"),
-                        ) {
+                        } else {
                             Row(
                                 modifier = Modifier.horizontalScroll(scrollState),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1283,14 +1269,41 @@ private fun MarkdownFormattingToolbar(
                                 }
                             }
                         }
-                        Spacer(Modifier.weight(1f))
-                        EditorToolbarDivider()
-                        EditorToolbarSlot(
-                            action = extendAction,
-                            modifier = Modifier
-                                .width(extendWidth)
-                                .height(40.dp),
-                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    EditorToolbarDivider()
+                    EditorToolbarSlot(
+                        action = extendAction,
+                        modifier = Modifier
+                            .width(extendWidth)
+                            .height(40.dp),
+                    )
+                }
+                AnimatedVisibility(
+                    visible = twoRows,
+                    enter = expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = tween(220),
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = tween(180),
+                    ) + fadeOut(tween(120)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .height(40.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        actions.drop(visibleSlots).forEach { action ->
+                            EditorToolbarSlot(
+                                action = action,
+                                modifier = Modifier.size(40.dp),
+                            )
+                        }
                     }
                 }
             }

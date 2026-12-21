@@ -85,10 +85,11 @@ Implemented and checkpointed:
 - Stage 87 — Editor formatting toolbar: snapping scroll, pinned settings gear and two-row layout
 - Stage 88 — Cold-start draft restore and new chat when composer is empty
 - Stage 89 — Opaque Markdown toolbar with animated extend toggle and sidebar header pin filter
+- Stage 90 — Flat Markdown toolbar and stable slide-down two-row animation
 
-Phase: **RC**. Candidate Build `261221008` (`versionCode` 225) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221008/`
-and `rc-261221008` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221010` (`versionCode` 227) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221010/`
+and `rc-261221010` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -541,6 +542,21 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 90 — Flat Markdown toolbar and stable slide-down two-row animation
+
+Status: **implemented** in Build `261221010`.
+
+- Removed the remaining elevation shadow from the Markdown formatting toolbar;
+  it now uses a flat opaque rounded surface with only a subtle outline.
+- Reworked the one-row ↔ two-row transition so the first row never reflows or
+  crossfades: its actions and the pinned extend toggle keep the same positions
+  in both modes, while only the second row expands downward / collapses upward
+  with a clipped slide-and-fade animation. The scroll offset resets when
+  expanding so the first row always matches the initially visible actions.
+- Added bounds assertions proving the top-row icons and extend toggle stay in
+  place after expanding; refreshed Light/Dark/Polish editor screenshots with
+  the top-right extend toggle and evenly spaced second row.
 
 ## Stage 89 — Opaque Markdown toolbar with animated extend toggle and sidebar header pin filter
 
