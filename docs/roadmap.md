@@ -88,10 +88,11 @@ Implemented and checkpointed:
 - Stage 90 — Flat Markdown toolbar and stable slide-down two-row animation
 - Stage 91 — Editor toolbar with trailing extend action and 7×2 grid
 - Stage 92 — Seven-column toolbar grid with fixed extend toggle and slide-down second row
+- Stage 93 — Txtly-style editor FAB action menu colors
 
-Phase: **RC**. Candidate Build `261221015` (`versionCode` 232) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221015/`
-and `rc-261221015` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221017` (`versionCode` 234) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221017/`
+and `rc-261221017` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -544,6 +545,18 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 93 — Txtly-style editor FAB action menu colors
+
+Status: **implemented** in Build `261221017`.
+
+- Styled the Markdown editor FAB action menu like Txtly: action labels are
+  always white with a subtle dark shadow, normal action buttons use the solid
+  primary blue with white icons, and the destructive delete action uses a solid
+  danger red button with a white icon.
+- Strengthened the menu scrim to 48% in Light and 40% in Dark for better
+  readability of the white labels; the main blue FAB remains unchanged.
+- Refreshed Light/Dark/Polish FAB menu screenshots and verified all 476 tests.
 
 ## Stage 92 — Seven-column toolbar grid with fixed extend toggle and slide-down second row
 

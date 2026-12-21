@@ -95,7 +95,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +126,8 @@ import bartku.promptly.mobile.R
 import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.feature.chat.markdown.MarkdownPreview
 import bartku.promptly.mobile.feature.chat.pdf.PdfDocumentRenderer
+import bartku.promptly.mobile.ui.theme.LocalPromptlyDarkTheme
+import bartku.promptly.mobile.ui.theme.MenuDanger
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -858,12 +862,15 @@ fun MarkdownEditorFabOverlay(
         )
         addAll(actionsAfterAppearance)
     }
+    val darkTheme = LocalPromptlyDarkTheme.current
     Box(modifier = modifier.fillMaxSize()) {
         if (state.menuExpanded) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(Color.Black.copy(alpha = 0.36f))
+                    .background(
+                        Color.Black.copy(alpha = if (darkTheme) 0.40f else 0.48f),
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -941,12 +948,14 @@ private fun EditorFabActionRow(
     ) {
         Text(
             text = action.label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (action.destructive) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+            style = MaterialTheme.typography.labelLarge.copy(
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.75f),
+                    offset = Offset(0f, 1f),
+                    blurRadius = 4f,
+                ),
+            ),
+            color = Color.White,
             maxLines = 1,
             modifier = Modifier.padding(end = 10.dp),
         )
@@ -957,14 +966,14 @@ private fun EditorFabActionRow(
                 .testTag(action.testTag),
             shape = RoundedCornerShape(16.dp),
             color = if (action.destructive) {
-                MaterialTheme.colorScheme.errorContainer
+                MenuDanger
             } else {
-                MaterialTheme.colorScheme.primaryContainer
+                MaterialTheme.colorScheme.primary
             },
             contentColor = if (action.destructive) {
-                MaterialTheme.colorScheme.onErrorContainer
+                Color.White
             } else {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                MaterialTheme.colorScheme.onPrimary
             },
             shadowElevation = 3.dp,
         ) {

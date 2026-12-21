@@ -17,6 +17,7 @@ internal val BlueSoft = Color(0xFF1D3554)
 internal val BluePale = Color(0xFF68AAFF)
 internal val TextDark = Color(0xFFF1F5FB)
 internal val MutedDark = Color(0xFF9BAAC0)
+internal val MenuDanger = Color(0xFFC62828)
 
 internal val LightBackground = Color(0xFFF6F8FC)
 internal val LightSurface = Color(0xFFFFFFFF)
