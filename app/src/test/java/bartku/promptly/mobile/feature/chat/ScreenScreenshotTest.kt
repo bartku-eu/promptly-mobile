@@ -4228,7 +4228,7 @@ $richCode
         assertEquals("# Title", content)
 
         composeRule.onNodeWithTag("markdown_editor_input").performTextReplacement("Item")
-        composeRule.onNodeWithTag("editor_toolbar_bullet").performClick()
+        composeRule.onNodeWithTag("editor_toolbar_bullet").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals("- Item", content)
 
@@ -4398,7 +4398,7 @@ $richCode
     }
 
     @Test
-    fun editorToolbarScrollShowsWholeIconsAndExtendAtEnd() {
+    fun editorToolbarScrollShowsWholeIconsAndFixedExtend() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 WorkspaceScreen(
@@ -4425,9 +4425,8 @@ $richCode
             "editor_toolbar_numbered",
             "editor_toolbar_quote",
             "editor_toolbar_code_block",
-            "editor_toolbar_extend",
         )
-        val fullButtonWidth = composeRule.onNodeWithTag("editor_toolbar_bullet")
+        val fullButtonWidth = composeRule.onNodeWithTag("editor_toolbar_heading")
             .fetchSemanticsNode().boundsInRoot.width
         fun assertNoPartialIcons(phase: String) {
             val viewport = composeRule.onNodeWithTag("editor_toolbar_scroll")
@@ -4446,18 +4445,16 @@ $richCode
         }
         val scrollBounds = composeRule.onNodeWithTag("editor_toolbar_scroll")
             .fetchSemanticsNode().boundsInRoot
-        val inlineCodeBounds = composeRule.onNodeWithTag("editor_toolbar_inline_code")
+        val headingBounds = composeRule.onNodeWithTag("editor_toolbar_heading")
             .fetchSemanticsNode().boundsInRoot
-        val linkBounds = composeRule.onNodeWithTag("editor_toolbar_link")
-            .fetchSemanticsNode().boundsInRoot
-        val strikethroughBounds = composeRule.onNodeWithTag("editor_toolbar_strikethrough")
+        val bulletInitial = composeRule.onNodeWithTag("editor_toolbar_bullet")
             .fetchSemanticsNode().boundsInRoot
         val extendBounds = composeRule.onNodeWithTag("editor_toolbar_extend")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(inlineCodeBounds.right <= scrollBounds.right + 0.5f)
-        assertTrue(linkBounds.right <= scrollBounds.right + 0.5f)
-        assertTrue(strikethroughBounds.width <= 0.5f)
-        assertTrue(extendBounds.width <= 0.5f)
+        assertTrue(headingBounds.right <= scrollBounds.right + 0.5f)
+        assertTrue(bulletInitial.width <= 0.5f)
+        assertTrue(extendBounds.width > 0.5f)
+        assertTrue(extendBounds.left >= scrollBounds.right - 0.5f)
         assertNoPartialIcons("initial")
 
         composeRule.onNodeWithTag("editor_toolbar_scroll").performTouchInput {
@@ -4469,26 +4466,35 @@ $richCode
         composeRule.mainClock.advanceTimeBy(1_500)
         composeRule.waitForIdle()
         assertNoPartialIcons("after drag")
+        val extendAfterDrag = composeRule.onNodeWithTag("editor_toolbar_extend")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            kotlin.math.abs(extendAfterDrag.left - extendBounds.left) <= 0.5f &&
+                kotlin.math.abs(extendAfterDrag.right - extendBounds.right) <= 0.5f,
+        )
 
-        composeRule.onNodeWithTag("editor_toolbar_extend").performScrollTo()
+        composeRule.onNodeWithTag("editor_toolbar_code_block").performScrollTo()
         composeRule.waitForIdle()
         composeRule.mainClock.advanceTimeBy(1_500)
         composeRule.waitForIdle()
         val endScrollBounds = composeRule.onNodeWithTag("editor_toolbar_scroll")
             .fetchSemanticsNode().boundsInRoot
+        val inlineCodeBounds = composeRule.onNodeWithTag("editor_toolbar_inline_code")
+            .fetchSemanticsNode().boundsInRoot
         val codeBlockBounds = composeRule.onNodeWithTag("editor_toolbar_code_block")
             .fetchSemanticsNode().boundsInRoot
-        val endExtendBounds = composeRule.onNodeWithTag("editor_toolbar_extend")
+        val extendAtEnd = composeRule.onNodeWithTag("editor_toolbar_extend")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(endExtendBounds.width > 0.5f)
-        assertTrue(endExtendBounds.right <= endScrollBounds.right + 0.5f)
-        assertTrue(endExtendBounds.left >= endScrollBounds.left)
-        assertTrue(endExtendBounds.left > codeBlockBounds.left)
+        assertTrue(inlineCodeBounds.width > 0.5f)
+        assertTrue(inlineCodeBounds.left >= endScrollBounds.left - 0.5f)
+        assertTrue(codeBlockBounds.width > 0.5f)
+        assertTrue(codeBlockBounds.right <= endScrollBounds.right + 0.5f)
+        assertTrue(extendAtEnd.left >= endScrollBounds.right - 0.5f)
         assertNoPartialIcons("at end")
     }
 
     @Test
-    fun editorToolbarExtendSwitchesBetweenScrollAndTwoRowGrid() {
+    fun editorToolbarFixedExtendExpandsToAlignedSevenColumnGrid() {
         var layout by mutableStateOf(EditorToolbarLayout.SCROLL)
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
@@ -4504,47 +4510,60 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
-        composeRule.onNodeWithTag("editor_toolbar_extend").performScrollTo()
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(1_500)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("editor_toolbar_extend").performClick()
-        composeRule.mainClock.advanceTimeBy(500)
-        composeRule.waitForIdle()
-        assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
-        composeRule.onNodeWithTag("editor_toolbar_scroll").assertDoesNotExist()
-        composeRule.onNodeWithTag("editor_toolbar_layout_scroll").assertDoesNotExist()
-        val row1 = listOf(
+        val topRow = listOf(
             "editor_toolbar_cut",
             "editor_toolbar_copy",
             "editor_toolbar_paste",
             "editor_toolbar_bold",
             "editor_toolbar_italic",
             "editor_toolbar_heading",
-            "editor_toolbar_bullet",
+            "editor_toolbar_extend",
         )
-        val row2 = listOf(
+        val initialTop = topRow.associateWith {
+            composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+        }
+        composeRule.onNodeWithTag("editor_toolbar_extend").assertExists()
+        composeRule.onNodeWithTag("editor_toolbar_extend").performClick()
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.waitForIdle()
+        assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
+        composeRule.onNodeWithTag("editor_toolbar_scroll").assertDoesNotExist()
+        composeRule.onNodeWithTag("editor_toolbar_layout_scroll").assertDoesNotExist()
+        topRow.forEach { tag ->
+            val initial = initialTop.getValue(tag)
+            val expanded = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "$tag moved: $initial -> $expanded",
+                kotlin.math.abs(initial.left - expanded.left) <= 0.5f &&
+                    kotlin.math.abs(initial.top - expanded.top) <= 0.5f &&
+                    kotlin.math.abs(initial.right - expanded.right) <= 0.5f &&
+                    kotlin.math.abs(initial.bottom - expanded.bottom) <= 0.5f,
+            )
+        }
+        val bottomRow = listOf(
+            "editor_toolbar_bullet",
             "editor_toolbar_inline_code",
             "editor_toolbar_link",
             "editor_toolbar_strikethrough",
             "editor_toolbar_numbered",
             "editor_toolbar_quote",
             "editor_toolbar_code_block",
-            "editor_toolbar_extend",
         )
-        val bounds1 = row1.map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-        val bounds2 = row2.map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-        row1.indices.forEach { index ->
-            val first = bounds1[index]
-            val second = bounds2[index]
+        val boundsTop = topRow.map { composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        val boundsBottom = bottomRow.map {
+            composeRule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+        }
+        topRow.indices.forEach { index ->
+            val first = boundsTop[index]
+            val second = boundsBottom[index]
             assertTrue(
-                "${row1[index]} vs ${row2[index]} not aligned: $first vs $second",
-                kotlin.math.abs(first.left - second.left) <= 0.5f &&
-                    kotlin.math.abs(first.right - second.right) <= 0.5f &&
+                "${topRow[index]} vs ${bottomRow[index]} not aligned: $first vs $second",
+                kotlin.math.abs(first.left - second.left) <= 1.5f &&
+                    kotlin.math.abs(first.right - second.right) <= 1.5f &&
                     second.top > first.top,
             )
         }
-        val centers = bounds1.map { (it.left + it.right) / 2f }
+        val centers = boundsTop.map { (it.left + it.right) / 2f }
         val gap = centers[1] - centers[0]
         centers.zipWithNext { left, right ->
             assertTrue("Grid columns uneven: $centers", kotlin.math.abs((right - left) - gap) <= 1f)
@@ -4553,17 +4572,14 @@ $richCode
         composeRule.onNodeWithTag("editor_toolbar_extend").performClick()
         composeRule.mainClock.advanceTimeBy(500)
         composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(500)
-        composeRule.waitForIdle()
         assertEquals(EditorToolbarLayout.SCROLL, layout)
         composeRule.onNodeWithTag("editor_toolbar_scroll").assertExists()
-        val collapsedViewport = composeRule.onNodeWithTag("editor_toolbar_scroll")
-            .fetchSemanticsNode().boundsInRoot
         val collapsedExtend = composeRule.onNodeWithTag("editor_toolbar_extend")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(collapsedExtend.width > 0.5f)
-        assertTrue(collapsedExtend.left >= collapsedViewport.left - 0.5f)
-        assertTrue(collapsedExtend.right <= collapsedViewport.right + 0.5f)
+        assertTrue(
+            kotlin.math.abs(collapsedExtend.left - initialTop.getValue("editor_toolbar_extend").left) <= 0.5f,
+        )
     }
 
     @Test

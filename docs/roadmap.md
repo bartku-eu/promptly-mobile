@@ -87,10 +87,11 @@ Implemented and checkpointed:
 - Stage 89 — Opaque Markdown toolbar with animated extend toggle and sidebar header pin filter
 - Stage 90 — Flat Markdown toolbar and stable slide-down two-row animation
 - Stage 91 — Editor toolbar with trailing extend action and 7×2 grid
+- Stage 92 — Seven-column toolbar grid with fixed extend toggle and slide-down second row
 
-Phase: **RC**. Candidate Build `261221012` (`versionCode` 229) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221012/`
-and `rc-261221012` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261221015` (`versionCode` 232) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221015/`
+and `rc-261221015` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -543,6 +544,26 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 92 — Seven-column toolbar grid with fixed extend toggle and slide-down second row
+
+Status: **implemented** in Build `261221015`.
+
+- The Markdown formatting toolbar now uses one consistent seven-column grid.
+  In collapsed one-row mode, six columns are horizontally scrollable actions
+  while the seventh column is a fixed extend/collapse toggle; the thin
+  separator is drawn in the existing inter-column gap without changing column
+  widths or shifting icons.
+- Expanding keeps the toggle in its seventh column of the first row and reveals
+  the remaining seven actions in the second row. Both rows share identical
+  seven-column geometry, the top row does not move or swap icons, and the second
+  row animates downward/upward with a clipped expand/shrink transition.
+- Scrolling snaps to full column widths so no action icon is partially cut;
+  extending resets the horizontal scroll to the first six actions, while the
+  Settings editor layout option remains in sync.
+- Updated tests for fixed extend placement, whole-icon scrolling to the end,
+  top-row bounds stability across expansion/collapse, aligned seven-column
+  geometry, and refreshed Light/Dark/Polish editor screenshots.
 
 ## Stage 91 — Editor toolbar with trailing extend action and 7×2 grid
 

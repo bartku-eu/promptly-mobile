@@ -6,15 +6,13 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -134,7 +132,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -1172,49 +1169,8 @@ private fun MarkdownFormattingToolbar(
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
-    val slotWidth = 40.dp
-    val density = LocalDensity.current
-    val slotPx = with(density) { slotWidth.toPx() }
-    var wasExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(layout) {
-        if (layout == EditorToolbarLayout.TWO_ROWS) {
-            wasExpanded = true
-        } else if (wasExpanded) {
-            wasExpanded = false
-            snapshotFlow { scrollState.maxValue }
-                .filter { it > 0 }
-                .first()
-            scrollState.scrollTo(scrollState.maxValue)
-        }
-    }
-    LaunchedEffect(layout, scrollState) {
-        if (layout == EditorToolbarLayout.SCROLL) {
-            snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
-                .filter { (_, inProgress) -> !inProgress }
-                .collect {
-                    delay(40)
-                    if (scrollState.isScrollInProgress) return@collect
-                    val max = scrollState.maxValue
-                    if (max <= 0) return@collect
-                    val target = ((scrollState.value / slotPx).roundToInt() * slotPx)
-                        .coerceIn(0f, max.toFloat())
-                        .toInt()
-                    if (kotlin.math.abs(target - scrollState.value) > 1) {
-                        try {
-                            scrollState.animateScrollTo(target)
-                        } catch (_: CancellationException) {
-                            currentCoroutineContext().ensureActive()
-                        }
-                    }
-                }
-        }
-    }
     Surface(
-        modifier = modifier
-            .animateContentSize(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-            )
-            .testTag("markdown_format_toolbar"),
+        modifier = modifier.testTag("markdown_format_toolbar"),
         shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
@@ -1225,66 +1181,50 @@ private fun MarkdownFormattingToolbar(
         ),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val density = LocalDensity.current
             val innerWidth = (maxWidth - 8.dp).coerceAtLeast(0.dp)
-            val visibleSlots = (innerWidth / slotWidth).toInt().coerceAtLeast(1)
-            val viewportWidth = slotWidth * visibleSlots
-            AnimatedContent(
-                targetState = layout,
-                transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(120))
-                },
-                label = "editorToolbarLayout",
-            ) { currentLayout ->
-                if (currentLayout == EditorToolbarLayout.TWO_ROWS) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            actions.take(7).forEach { action ->
-                                EditorToolbarSlot(
-                                    action = action,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp),
-                                )
+            val cellWidth = innerWidth / 7f
+            val cellPx = with(density) { cellWidth.toPx() }
+            val viewportWidth = cellWidth * 6f
+            val twoRows = layout == EditorToolbarLayout.TWO_ROWS
+            LaunchedEffect(layout, scrollState, cellPx) {
+                if (layout == EditorToolbarLayout.SCROLL) {
+                    snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+                        .filter { (_, inProgress) -> !inProgress }
+                        .collect {
+                            delay(40)
+                            if (scrollState.isScrollInProgress) return@collect
+                            val max = scrollState.maxValue
+                            if (max <= 0) return@collect
+                            val target = ((scrollState.value / cellPx).roundToInt() * cellPx)
+                                .coerceIn(0f, max.toFloat())
+                                .toInt()
+                            if (kotlin.math.abs(target - scrollState.value) > 1) {
+                                try {
+                                    scrollState.animateScrollTo(target)
+                                } catch (_: CancellationException) {
+                                    currentCoroutineContext().ensureActive()
+                                }
                             }
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            actions.drop(7).forEach { action ->
-                                EditorToolbarSlot(
-                                    action = action,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp),
-                                )
-                            }
-                            EditorToolbarSlot(
-                                action = extendAction,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp),
-                            )
-                        }
-                    }
-                } else {
+                } else if (scrollState.value != 0) {
+                    scrollState.scrollTo(0)
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.Center,
+                            .height(40.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -1292,33 +1232,98 @@ private fun MarkdownFormattingToolbar(
                                 .width(viewportWidth)
                                 .height(40.dp)
                                 .clipToBounds()
-                                .testTag("editor_toolbar_scroll"),
+                                .then(
+                                    if (twoRows) {
+                                        Modifier
+                                    } else {
+                                        Modifier.testTag("editor_toolbar_scroll")
+                                    },
+                                ),
                         ) {
-                            Row(
-                                modifier = Modifier.horizontalScroll(scrollState),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                actions.forEach { action ->
-                                    EditorToolbarSlot(
-                                        action = action,
-                                        modifier = Modifier
-                                            .width(slotWidth)
-                                            .height(40.dp),
-                                    )
+                            if (twoRows) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    actions.take(6).forEach { action ->
+                                        EditorToolbarSlot(
+                                            action = action,
+                                            modifier = Modifier
+                                                .width(cellWidth)
+                                                .height(40.dp),
+                                        )
+                                    }
                                 }
-                                EditorToolbarSlot(
-                                    action = extendAction,
-                                    modifier = Modifier
-                                        .width(slotWidth)
-                                        .height(40.dp),
-                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(scrollState),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    actions.forEach { action ->
+                                        EditorToolbarSlot(
+                                            action = action,
+                                            modifier = Modifier
+                                                .width(cellWidth)
+                                                .height(40.dp),
+                                        )
+                                    }
+                                }
                             }
+                        }
+                        EditorToolbarSlot(
+                            action = extendAction,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp),
+                        )
+                    }
+                    EditorToolbarSeparator(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = cellWidth - 0.5.dp),
+                    )
+                }
+                AnimatedVisibility(
+                    visible = twoRows,
+                    enter = expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = tween(220),
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = tween(180),
+                    ) + fadeOut(tween(120)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .height(40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        actions.drop(6).forEach { action ->
+                            EditorToolbarSlot(
+                                action = action,
+                                modifier = Modifier
+                                    .width(cellWidth)
+                                    .height(40.dp),
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun EditorToolbarSeparator(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .width(1.dp)
+            .height(20.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    )
 }
 
 @Composable
