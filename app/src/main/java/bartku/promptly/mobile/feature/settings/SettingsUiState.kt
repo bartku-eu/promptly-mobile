@@ -3,6 +3,7 @@ package bartku.promptly.mobile.feature.settings
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.AiResponseStyle
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.NotificationContentMode
@@ -51,6 +52,7 @@ data class SettingsUiState(
     val chatImageToolsEnabled: Boolean = true,
     val showReasoning: Boolean = false,
     val editorToolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
+    val responseStyle: AiResponseStyle = AiResponseStyle.CLASSIC,
     val imageIntentLlmRouterEnabled: Boolean = false,
     val imageRouterModelEnabled: Boolean = false,
     val imageRouterModel: ModelSelection = ModelSelection(),

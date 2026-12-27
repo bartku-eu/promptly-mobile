@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +89,18 @@ import kotlinx.coroutines.withContext
  * HTML, JavaScript or remote content; links are styled but not opened
  * automatically.
  */
+private val LocalCompactMarkdownText = staticCompositionLocalOf { false }
+
+@Composable
+private fun markdownBodyStyle(): TextStyle {
+    val base = MaterialTheme.typography.bodyLarge
+    return if (LocalCompactMarkdownText.current) {
+        base.copy(lineHeight = 21.sp)
+    } else {
+        base
+    }
+}
+
 @Composable
 fun MarkdownMessage(
     text: String,
@@ -94,17 +108,20 @@ fun MarkdownMessage(
     isUser: Boolean,
     isStreaming: Boolean,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onEditFile: ((String, String) -> Unit)? = null,
 ) {
     val displayText = rememberStreamingSample(text, isStreaming)
     val blocks = remember(displayText) { MarkdownParser.parse(displayText) }
-    MarkdownBlocks(
-        blocks = blocks,
-        color = color,
-        isUser = isUser,
-        modifier = modifier,
-        onEditFile = onEditFile,
-    )
+    CompositionLocalProvider(LocalCompactMarkdownText provides compact) {
+        MarkdownBlocks(
+            blocks = blocks,
+            color = color,
+            isUser = isUser,
+            modifier = modifier,
+            onEditFile = onEditFile,
+        )
+    }
 }
 
 /** Renders Markdown for previews (editor, workspace) without chat callbacks. */
@@ -176,7 +193,7 @@ private fun MarkdownBlockView(
             inlines = block.inlines,
             color = color,
             isUser = isUser,
-            style = MaterialTheme.typography.bodyLarge,
+            style = markdownBodyStyle(),
         )
 
         is MarkdownBlock.Heading -> MarkdownText(
@@ -214,7 +231,7 @@ private fun MarkdownBlockView(
 
         is MarkdownBlock.Image -> Text(
             text = block.description.ifBlank { block.url },
-            style = MaterialTheme.typography.bodyLarge,
+            style = markdownBodyStyle(),
             color = color,
         )
 
@@ -230,7 +247,7 @@ private fun headingStyle(level: Int) = when (level) {
     1 -> MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
     2 -> MaterialTheme.typography.titleLarge
     3 -> MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-    else -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+    else -> markdownBodyStyle().copy(fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -360,7 +377,7 @@ private fun ListBlock(
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = if (ordered) "${start + index}." else "•",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = markdownBodyStyle(),
                     color = color,
                     modifier = Modifier.width(24.dp),
                 )

@@ -62,6 +62,17 @@ enum class EditorToolbarLayout(val storageKey: String) {
     }
 }
 
+enum class AiResponseStyle(val storageKey: String) {
+    CLASSIC("classic"),
+    EXPANDED("expanded"),
+    PLAIN("plain");
+
+    companion object {
+        fun fromStorage(value: String?): AiResponseStyle =
+            entries.firstOrNull { it.storageKey == value } ?: CLASSIC
+    }
+}
+
 enum class NotificationContentMode(val storageKey: String) {
     GENERIC("generic"),
     CONVERSATION("conversation"),
@@ -97,6 +108,7 @@ data class AppSettings(
     val workspaceFavorites: Set<String> = emptySet(),
     val editorFontSize: Float = 14f,
     val editorToolbarLayout: EditorToolbarLayout = EditorToolbarLayout.SCROLL,
+    val responseStyle: AiResponseStyle = AiResponseStyle.CLASSIC,
 )
 
 private val Context.settingsDataStore by preferencesDataStore(name = "promptly_settings")
@@ -164,6 +176,9 @@ class SettingsRepository(context: Context) {
                     .coerceIn(12f, 24f),
                 editorToolbarLayout = EditorToolbarLayout.fromStorage(
                     preferences[EDITOR_TOOLBAR_LAYOUT_KEY],
+                ),
+                responseStyle = AiResponseStyle.fromStorage(
+                    preferences[RESPONSE_STYLE_KEY],
                 ),
             )
         }
@@ -270,6 +285,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setEditorToolbarLayout(layout: EditorToolbarLayout) {
         dataStore.edit { it[EDITOR_TOOLBAR_LAYOUT_KEY] = layout.storageKey }
+    }
+
+    suspend fun setResponseStyle(style: AiResponseStyle) {
+        dataStore.edit { it[RESPONSE_STYLE_KEY] = style.storageKey }
     }
 
     suspend fun toggleWorkspaceFavorite(name: String) {
@@ -409,5 +428,6 @@ class SettingsRepository(context: Context) {
         val WORKSPACE_FAVORITES_KEY = stringSetPreferencesKey("workspace_favorites")
         val EDITOR_FONT_SIZE_KEY = floatPreferencesKey("editor_font_size")
         val EDITOR_TOOLBAR_LAYOUT_KEY = stringPreferencesKey("editor_toolbar_layout")
+        val RESPONSE_STYLE_KEY = stringPreferencesKey("response_style")
     }
 }

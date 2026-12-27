@@ -264,6 +264,10 @@
     <string name="effort_high_desc">More thorough analysis</string>
     <string name="section_appearance">Appearance</string>
     <string name="section_appearance_language">Appearance and language</string>
+    <string name="response_style_setting">AI response style</string>
+    <string name="response_style_classic">Classic bubbles</string>
+    <string name="response_style_expanded">Expanded bubbles</string>
+    <string name="response_style_plain">No bubbles</string>
     <string name="theme_setting">Theme</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>

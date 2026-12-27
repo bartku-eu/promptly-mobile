@@ -32,5 +32,6 @@ class SettingsMappingTest {
         assertEquals(emptySet<String>(), settings.workspaceFavorites)
         assertEquals(14f, settings.editorFontSize)
         assertEquals(EditorToolbarLayout.SCROLL, settings.editorToolbarLayout)
+        assertEquals(AiResponseStyle.CLASSIC, settings.responseStyle)
     }
 }

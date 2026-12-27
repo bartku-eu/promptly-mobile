@@ -92,10 +92,11 @@ Implemented and checkpointed:
 - Stage 94 — Search keeps current preview/edit mode
 - Stage 95 — Markdown preview by default and unsaved changes guard
 - Stage 96 — Provider tool schema and reasoning compatibility
+- Stage 97 — AI response appearance setting: classic, expanded bubbles and plain mode
 
-Phase: **RC**. Candidate Build `261221026` (`versionCode` 243) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261221026/`
-and `rc-261221026` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261227004` (`versionCode` 247) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261227004/`
+and `rc-261227004` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -548,6 +549,24 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 97 — AI response appearance setting: classic, expanded bubbles and plain mode
+
+Status: **implemented** in Build `261227004`.
+
+- Added persisted `AI response style` setting in `Settings → Appearance and
+  language` with three options:
+  - `Classic bubbles` — current layout unchanged;
+  - `Expanded bubbles` — same bubble styling with wider max width (96%),
+    tighter list/bubble spacing and compact Markdown line height;
+  - `No bubbles` — ChatGPT-like full-width assistant responses without bubble
+    background or border; user messages remain bubbles.
+- Message rendering keeps tap metrics, long-press message menu, reasoning,
+  attachments, images and scroll-to-latest working in every style. The user
+  bubble stays classic in plain mode; generated images/code blocks/tables keep
+  their own containers.
+- Added settings mapping/UI tests, plain-mode menu regression test, and
+  classic/expanded/plain Light/Dark/Polish screenshots; all 504 tests pass.
 
 ## Stage 96 — Provider tool schema and reasoning compatibility
 

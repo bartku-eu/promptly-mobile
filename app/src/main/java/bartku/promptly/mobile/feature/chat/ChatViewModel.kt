@@ -237,6 +237,7 @@ class ChatViewModel @JvmOverloads constructor(
                         workspaceFavoriteNames = settings.workspaceFavorites,
                         editorFontSize = settings.editorFontSize,
                         editorToolbarLayout = settings.editorToolbarLayout,
+                        responseStyle = settings.responseStyle,
                     )
                 }
                 if (effortOverride == null) {

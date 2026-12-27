@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import bartku.promptly.mobile.R
 import bartku.promptly.mobile.core.domain.AccountStatus
 import bartku.promptly.mobile.core.domain.EffortLevel
+import bartku.promptly.mobile.data.settings.AiResponseStyle
 import bartku.promptly.mobile.data.settings.EditorToolbarLayout
 import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
@@ -130,6 +131,7 @@ fun SettingsScreen(
     onChatImageToolsEnabledChange: (Boolean) -> Unit = {},
     onShowReasoningChange: (Boolean) -> Unit = {},
     onEditorToolbarLayoutChange: (EditorToolbarLayout) -> Unit = {},
+    onResponseStyleChange: (AiResponseStyle) -> Unit = {},
     onImageIntentLlmRouterEnabledChange: (Boolean) -> Unit = {},
     onChatImageModelEnabledChange: (Boolean) -> Unit = {},
     onChatImageModelChange: (bartku.promptly.mobile.data.settings.ModelSelection) -> Unit = {},
@@ -145,6 +147,7 @@ fun SettingsScreen(
     var showImageRouterPicker by rememberSaveable { mutableStateOf(false) }
     var effortExpanded by rememberSaveable { mutableStateOf(false) }
     var toolbarLayoutExpanded by rememberSaveable { mutableStateOf(false) }
+    var responseStyleExpanded by rememberSaveable { mutableStateOf(false) }
     var themeExpanded by rememberSaveable { mutableStateOf(false) }
     var languageExpanded by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -518,6 +521,33 @@ fun SettingsScreen(
                 }
                 SettingsCard {
                     Column {
+                        ExpandableChoiceRow(
+                            selectedLabel = stringResource(state.responseStyle.labelRes()),
+                            subtitle = stringResource(R.string.response_style_setting),
+                            expanded = responseStyleExpanded,
+                            onToggle = { responseStyleExpanded = !responseStyleExpanded },
+                            modifier = Modifier.testTag("response_style_toggle"),
+                        )
+                        if (responseStyleExpanded) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            AiResponseStyle.entries.forEachIndexed { index, style ->
+                                SettingsRadioRow(
+                                    label = stringResource(style.labelRes()),
+                                    selected = state.responseStyle == style,
+                                    onClick = {
+                                        onResponseStyleChange(style)
+                                        responseStyleExpanded = false
+                                    },
+                                )
+                                if (index < AiResponseStyle.entries.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant,
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ExpandableChoiceRow(
                             selectedLabel = stringResource(state.themeMode.labelRes()),
                             subtitle = stringResource(R.string.theme_setting),
@@ -1400,6 +1430,12 @@ private fun ExpandableChoiceRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+private fun AiResponseStyle.labelRes(): Int = when (this) {
+    AiResponseStyle.CLASSIC -> R.string.response_style_classic
+    AiResponseStyle.EXPANDED -> R.string.response_style_expanded
+    AiResponseStyle.PLAIN -> R.string.response_style_plain
 }
 
 private fun NotificationContentMode.labelRes(): Int = when (this) {

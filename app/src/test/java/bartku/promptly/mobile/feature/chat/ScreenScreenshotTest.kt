@@ -65,6 +65,7 @@ import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.core.domain.AuthMethod
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.data.settings.AiResponseStyle
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.EditorToolbarLayout
@@ -577,6 +578,96 @@ $richCode
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(tag).performClick()
         composeRule.waitForIdle()
+    }
+
+    private fun responseStyleState(style: AiResponseStyle): ChatUiState = ChatUiState(
+        history = sampleHistory(),
+        modelLabel = "Gemini 4 Hydrogen",
+        isReady = true,
+        responseStyle = style,
+        messages = listOf(
+            UiMessage(
+                id = "style-1",
+                role = ChatRole.USER,
+                text = "A jak to zrobić inaczej? Czy nie da się jakoś łatwiej?",
+            ),
+            UiMessage(
+                id = "style-2",
+                role = ChatRole.ASSISTANT,
+                text = "Jeśli nie chcesz ręcznie szukać ścieżek w Edytorze rejestru, są trzy znacznie łatwiejsze sposoby:\n\n" +
+                    "**Sposób 1: Jedna komenda w PowerShell**\n\n" +
+                    "Zamiast klikać po rejestrze, możesz użyć krótkiego polecenia, które automatycznie przeniesie autostart.\n\n" +
+                    "1. Zaloguj się na swoje główne konto Microsoft.\n" +
+                    "2. Kliknij prawym przyciskiem myszy ikonę Start i wybierz Terminal.",
+            ),
+        ),
+    )
+
+    @Test
+    fun chatResponseStyleClassicLight() {
+        capture("chat-response-style-classic-light", ThemeMode.LIGHT) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.CLASSIC), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun chatResponseStyleExpandedLight() {
+        capture("chat-response-style-expanded-light", ThemeMode.LIGHT) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.EXPANDED), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun chatResponseStyleExpandedDark() {
+        capture("chat-response-style-expanded-dark", ThemeMode.DARK) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.EXPANDED), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun chatResponseStyleExpandedPolishDark() {
+        capture("chat-response-style-expanded-pl-dark", ThemeMode.DARK) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.EXPANDED), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun chatResponseStylePlainLight() {
+        capture("chat-response-style-plain-light", ThemeMode.LIGHT) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.PLAIN), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun chatResponseStylePlainDark() {
+        capture("chat-response-style-plain-dark", ThemeMode.DARK) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.PLAIN), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w411dp-h891dp-xxhdpi")
+    fun chatResponseStylePlainPolishDark() {
+        capture("chat-response-style-plain-pl-dark", ThemeMode.DARK) {
+            ChatScreen(state = responseStyleState(AiResponseStyle.PLAIN), modifier = Modifier.fillMaxSize())
+        }
+    }
+
+    @Test
+    fun plainResponseStyleKeepsMessageMenu() {
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = responseStyleState(AiResponseStyle.PLAIN),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_bubble_style-2").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("message_menu_copy").assertExists()
     }
 
     @Test
@@ -4696,6 +4787,31 @@ $richCode
         assertEquals(EditorToolbarLayout.TWO_ROWS, layout)
         composeRule.onNodeWithText(context.getString(R.string.editor_toolbar_two_rows))
             .assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp-xxhdpi")
+    fun settingsResponseStyleChanges() {
+        var style by mutableStateOf(AiResponseStyle.CLASSIC)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                SettingsScreen(
+                    state = settingsState(ThemeMode.LIGHT).copy(responseStyle = style),
+                    onResponseStyleChange = { style = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.response_style_classic))
+            .assertExists()
+        composeRule.onNodeWithTag("response_style_toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.response_style_expanded))
+            .assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.response_style_plain))
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(AiResponseStyle.PLAIN, style)
     }
 
     @Test

@@ -212,6 +212,7 @@ import bartku.promptly.mobile.data.conversation.ConversationSummary
 import bartku.promptly.mobile.data.conversation.normalizeSearchText
 import bartku.promptly.mobile.core.domain.EffortLevel
 import bartku.promptly.mobile.core.domain.ImageModelInfo
+import bartku.promptly.mobile.data.settings.AiResponseStyle
 import bartku.promptly.mobile.data.settings.ComposerMode
 import bartku.promptly.mobile.data.settings.DraftRecord
 import bartku.promptly.mobile.data.settings.FavoriteModels
@@ -676,6 +677,7 @@ fun ChatScreen(
                                 messages = state.messages,
                                 isGenerating = state.isGenerating,
                                 showReasoning = state.showReasoning,
+                                responseStyle = state.responseStyle,
                                 onRetry = onRetryMessage,
                                 onCopyMessage = { text ->
                                     val clipboard = context.getSystemService(
@@ -1331,6 +1333,7 @@ private fun MessageList(
     messages: List<UiMessage>,
     isGenerating: Boolean = false,
     showReasoning: Boolean = false,
+    responseStyle: AiResponseStyle = AiResponseStyle.CLASSIC,
     onRetry: (String) -> Unit = {},
     onCopyMessage: (String) -> Unit = {},
     onRegenerate: () -> Unit = {},
@@ -1409,6 +1412,12 @@ private fun MessageList(
         }
     }
 
+    val listHorizontalPadding = if (responseStyle == AiResponseStyle.EXPANDED) 10.dp else 16.dp
+    val messageSpacing = when (responseStyle) {
+        AiResponseStyle.CLASSIC -> 15.dp
+        AiResponseStyle.EXPANDED -> 10.dp
+        AiResponseStyle.PLAIN -> 14.dp
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
@@ -1416,12 +1425,12 @@ private fun MessageList(
                 .fillMaxSize()
                 .testTag("message_list"),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
+                start = listHorizontalPadding,
+                end = listHorizontalPadding,
                 top = 16.dp,
                 bottom = 18.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(15.dp),
+            verticalArrangement = Arrangement.spacedBy(messageSpacing),
         ) {
             val lastUserIndex = messages.indexOfLast { it.role == ChatRole.USER }
             itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
@@ -1436,6 +1445,7 @@ private fun MessageList(
                     index >= messages.lastIndex - 1
                 MessageBubble(
                     message = message,
+                    responseStyle = responseStyle,
                     canRetry = message.canRetry && isLast,
                     onRetry = { onRetry(message.id) },
                     canRegenerate = canRegenerate,
@@ -1488,6 +1498,7 @@ private fun MessageList(
 @Composable
 private fun MessageBubble(
     message: UiMessage,
+    responseStyle: AiResponseStyle = AiResponseStyle.CLASSIC,
     canRetry: Boolean = false,
     onRetry: () -> Unit = {},
     canRegenerate: Boolean = false,
@@ -1505,14 +1516,26 @@ private fun MessageBubble(
     onOpenImage: (UiAttachment) -> Unit = {},
 ) {
     val isUser = message.role == ChatRole.USER
-    val bubbleColor =
-        if (isUser) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+    val isExpanded = responseStyle == AiResponseStyle.EXPANDED
+    val isPlainAssistant = responseStyle == AiResponseStyle.PLAIN && !isUser
+    val bubbleColor = when {
+        isPlainAssistant -> Color.Transparent
+        isUser -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surface
+    }
     val textColor =
         if (isUser) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-    val shape = if (isUser) {
+    val shape = if (isPlainAssistant) {
+        RoundedCornerShape(0.dp)
+    } else if (isUser) {
         RoundedCornerShape(topStart = 19.dp, topEnd = 19.dp, bottomStart = 19.dp, bottomEnd = 6.dp)
     } else {
         RoundedCornerShape(topStart = 19.dp, topEnd = 19.dp, bottomStart = 6.dp, bottomEnd = 19.dp)
+    }
+    val contentPadding = when {
+        isPlainAssistant -> PaddingValues(horizontal = 0.dp, vertical = 4.dp)
+        isExpanded -> PaddingValues(horizontal = 13.dp, vertical = 10.dp)
+        else -> PaddingValues(horizontal = 16.dp, vertical = 13.dp)
     }
     val imageAttachments = message.attachments.filter {
         it.kind == AttachmentKind.IMAGE && it.imageBytes != null
@@ -1533,15 +1556,18 @@ private fun MessageBubble(
     var menuExpanded by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val bubbleMaxWidth = maxWidth * 0.88f
+        val bubbleMaxWidth = maxWidth * if (isExpanded) 0.96f else 0.88f
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
         ) {
             Box {
                 Surface(
-                    modifier = Modifier
-                        .widthIn(max = bubbleMaxWidth)
+                    modifier = (if (isPlainAssistant) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.widthIn(max = bubbleMaxWidth)
+                    })
                         .pointerInput(message.id, canShowMetrics, hasMenuActions, metricsExpanded) {
                             detectTapGestures(
                                 onTap = {
@@ -1564,7 +1590,9 @@ private fun MessageBubble(
                     shape = shape,
                     color = bubbleColor,
                     contentColor = textColor,
-                    border = if (isUser) null else {
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+                    border = if (isUser || isPlainAssistant) null else {
                         BorderStroke(
                             1.dp,
                             if (message.errorText != null) {
@@ -1598,13 +1626,16 @@ private fun MessageBubble(
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 modifier = Modifier
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(
+                                        horizontal = if (isPlainAssistant) 0.dp else 12.dp,
+                                        vertical = 6.dp,
+                                    )
                                     .testTag("generated_image_source"),
                             )
                         }
                     }
                     if (hasBody) {
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                        Column(modifier = Modifier.padding(contentPadding)) {
                             if (documentAttachments.isNotEmpty()) {
                                 MessageDocumentRow(documentAttachments)
                                 if (
@@ -1621,6 +1652,7 @@ private fun MessageBubble(
                                     color = textColor,
                                     isUser = isUser,
                                     isStreaming = message.isStreaming,
+                                    compact = isExpanded,
                                     onEditFile = onOpenEditor,
                                 )
                             } else if (message.isStreaming) {
