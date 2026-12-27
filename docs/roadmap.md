@@ -93,10 +93,11 @@ Implemented and checkpointed:
 - Stage 95 — Markdown preview by default and unsaved changes guard
 - Stage 96 — Provider tool schema and reasoning compatibility
 - Stage 97 — AI response appearance setting: classic, expanded bubbles and plain mode
+- Stage 98 — AI response style margin parity and classic user bubbles
 
-Phase: **RC**. Candidate Build `261227004` (`versionCode` 247) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261227004/`
-and `rc-261227004` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261227006` (`versionCode` 249) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261227006/`
+and `rc-261227006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -549,6 +550,21 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 98 — AI response style margin parity and classic user bubbles
+
+Status: **implemented** in Build `261227006`.
+
+- Fixed the asymmetric right margin in Expanded bubbles: assistant bubbles now
+  span the full available content width (same 16 dp left/right margins) instead
+  of an extra 4% gap on the right. Plain mode also uses full-width equal margins.
+- User bubbles are now identical to Classic mode in every style (same max width,
+  padding, line height, shape and colors); expanded compact typography and wider
+  layout apply only to AI responses, and Row spacing stays tightened for
+  Expanded mode.
+- Added regression test asserting classic user-bubble bounds are unchanged in
+  Expanded and Plain modes and that assistant message bounds have equal left and
+  right margins; refreshed all response-style screenshots; all 505 tests pass.
 
 ## Stage 97 — AI response appearance setting: classic, expanded bubbles and plain mode
 

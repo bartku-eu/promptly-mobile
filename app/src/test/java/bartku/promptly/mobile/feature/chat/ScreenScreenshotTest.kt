@@ -655,6 +655,51 @@ $richCode
     }
 
     @Test
+    fun responseStylesKeepUserBubbleClassicAndCenterAssistantMargins() {
+        var style by mutableStateOf(AiResponseStyle.CLASSIC)
+        composeRule.setContent {
+            PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                ChatScreen(
+                    state = responseStyleState(style),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        val classicUser = composeRule.onNodeWithTag("message_bubble_style-1")
+            .fetchSemanticsNode().boundsInRoot
+
+        style = AiResponseStyle.EXPANDED
+        composeRule.waitForIdle()
+        val expandedUser = composeRule.onNodeWithTag("message_bubble_style-1")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(kotlin.math.abs(expandedUser.left - classicUser.left) <= 0.5f)
+        assertTrue(kotlin.math.abs(expandedUser.right - classicUser.right) <= 0.5f)
+        assertTrue(kotlin.math.abs(expandedUser.top - classicUser.top) <= 0.5f)
+        assertTrue(kotlin.math.abs(expandedUser.bottom - classicUser.bottom) <= 0.5f)
+        val expandedAssistant = composeRule.onNodeWithTag("message_bubble_style-2")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            kotlin.math.abs(
+                expandedAssistant.left - (rootWidth - expandedAssistant.right),
+            ) <= 1.5f,
+        )
+
+        style = AiResponseStyle.PLAIN
+        composeRule.waitForIdle()
+        val plainUser = composeRule.onNodeWithTag("message_bubble_style-1")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(kotlin.math.abs(plainUser.left - classicUser.left) <= 0.5f)
+        assertTrue(kotlin.math.abs(plainUser.right - classicUser.right) <= 0.5f)
+        val plainAssistant = composeRule.onNodeWithTag("message_bubble_style-2")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            kotlin.math.abs(plainAssistant.left - (rootWidth - plainAssistant.right)) <= 1.5f,
+        )
+    }
+
+    @Test
     fun plainResponseStyleKeepsMessageMenu() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {

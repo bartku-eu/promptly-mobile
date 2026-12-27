@@ -1412,7 +1412,7 @@ private fun MessageList(
         }
     }
 
-    val listHorizontalPadding = if (responseStyle == AiResponseStyle.EXPANDED) 10.dp else 16.dp
+    val listHorizontalPadding = 16.dp
     val messageSpacing = when (responseStyle) {
         AiResponseStyle.CLASSIC -> 15.dp
         AiResponseStyle.EXPANDED -> 10.dp
@@ -1517,6 +1517,7 @@ private fun MessageBubble(
 ) {
     val isUser = message.role == ChatRole.USER
     val isExpanded = responseStyle == AiResponseStyle.EXPANDED
+    val isExpandedAssistant = !isUser && isExpanded
     val isPlainAssistant = responseStyle == AiResponseStyle.PLAIN && !isUser
     val bubbleColor = when {
         isPlainAssistant -> Color.Transparent
@@ -1534,7 +1535,7 @@ private fun MessageBubble(
     }
     val contentPadding = when {
         isPlainAssistant -> PaddingValues(horizontal = 0.dp, vertical = 4.dp)
-        isExpanded -> PaddingValues(horizontal = 13.dp, vertical = 10.dp)
+        isExpandedAssistant -> PaddingValues(horizontal = 13.dp, vertical = 10.dp)
         else -> PaddingValues(horizontal = 16.dp, vertical = 13.dp)
     }
     val imageAttachments = message.attachments.filter {
@@ -1556,7 +1557,7 @@ private fun MessageBubble(
     var menuExpanded by remember { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val bubbleMaxWidth = maxWidth * if (isExpanded) 0.96f else 0.88f
+        val bubbleMaxWidth = if (isExpandedAssistant) maxWidth else maxWidth * 0.88f
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -1652,7 +1653,7 @@ private fun MessageBubble(
                                     color = textColor,
                                     isUser = isUser,
                                     isStreaming = message.isStreaming,
-                                    compact = isExpanded,
+                                    compact = isExpandedAssistant,
                                     onEditFile = onOpenEditor,
                                 )
                             } else if (message.isStreaming) {
