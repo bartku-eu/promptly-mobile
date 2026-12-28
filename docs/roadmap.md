@@ -94,10 +94,11 @@ Implemented and checkpointed:
 - Stage 96 — Provider tool schema and reasoning compatibility
 - Stage 97 — AI response appearance setting: classic, expanded bubbles and plain mode
 - Stage 98 — AI response style margin parity and classic user bubbles
+- Stage 99 — Ollama Cloud API provider
 
-Phase: **RC**. Candidate Build `261227006` (`versionCode` 249) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261227006/`
-and `rc-261227006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261228003` (`versionCode` 252) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261228003/`
+and `rc-261228003` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -550,6 +551,29 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 99 — Ollama Cloud API provider
+
+Status: **implemented** in Build `261228003`.
+
+- Added the `Ollama Cloud` provider (`providerId = ollama`) with API-key
+  authentication. Validation checks `GET https://ollama.com/v1/models` with a
+  Bearer key; model discovery reads `https://ollama.com/api/tags` and maps cloud
+  capabilities (`completion`, `vision`, `tools`, `thinking`), filtering out
+  non-chat decision-only models.
+- Added `OllamaAdapter` streaming through
+  `POST https://ollama.com/v1/chat/completions` with SSE text/reasoning/usage and
+  tool-call parsing, base64 vision input, portable tool JSON schema, reasoning
+  effort mapping and provider error mapping. Supported default effort values
+  are exposed only for thinking-capable models; models without capability
+  metadata load conservatively.
+- Registered the provider in `AppContainer` before the development mock; local
+  Ollama/LM Studio/other local providers were intentionally skipped.
+- Added MockWebServer tests for key validation, model discovery/capability
+  mapping, text/reasoning/usage streaming, tool calls/schema portability,
+  vision data URLs, error mapping and metadata-less models; all 512 tests pass.
+- RTM reminder: remove the Development mock provider from the production
+  registry when the owner gives the RTM go-ahead.
 
 ## Stage 98 — AI response style margin parity and classic user bubbles
 
@@ -1594,6 +1618,7 @@ Status: **implemented** in Build `261216001`.
 - Performance and long-conversation checks.
 - Owner device test and acceptance.
 - RC/RTM packaging decisions and release keystore.
+- Remove the Development mock provider from the production registry before RTM.
 
 ## Post-MVP
 

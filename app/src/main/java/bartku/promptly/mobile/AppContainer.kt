@@ -21,6 +21,7 @@ import bartku.promptly.mobile.provider.anthropic.AnthropicAdapter
 import bartku.promptly.mobile.provider.gemini.GeminiAdapter
 import bartku.promptly.mobile.provider.mock.MockProviderAdapter
 import bartku.promptly.mobile.provider.openai.OpenAiAdapter
+import bartku.promptly.mobile.provider.ollama.OllamaAdapter
 import bartku.promptly.mobile.provider.opencode.OpenCodeAdapter
 import bartku.promptly.mobile.provider.openrouter.OpenRouterAdapter
 import java.io.File
@@ -86,6 +87,10 @@ class AppContainer(context: Context) {
                 client = HttpClients.openRouter,
                 inferenceBaseUrl = "https://opencode.ai/inference/".toHttpUrl(),
                 consoleBaseUrl = "https://opencode.ai/console/".toHttpUrl(),
+            ),
+            OllamaAdapter(
+                client = HttpClients.openRouter,
+                baseUrl = "https://ollama.com/".toHttpUrl(),
             ),
             MockProviderAdapter { appContext.getString(R.string.mock_reply) },
         ),
