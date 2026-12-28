@@ -101,7 +101,7 @@ import bartku.promptly.mobile.ui.common.labelRes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val GITHUB_URL = "https://github.com/baciany"
+private const val GITHUB_URL = "https://github.com/bartku-eu"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
