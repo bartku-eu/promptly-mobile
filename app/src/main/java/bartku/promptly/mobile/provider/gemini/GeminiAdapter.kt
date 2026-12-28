@@ -273,6 +273,7 @@ class GeminiAdapter(
                                                 ?.toString()
                                                 ?.takeIf { it.isNotBlank() }
                                                 ?: "{}",
+                                            thoughtSignature = part.thoughtSignature,
                                         ),
                                     )
                                 }
@@ -631,6 +632,7 @@ class GeminiAdapter(
                                             name = call.name,
                                             args = parseToolArgs(call.arguments),
                                         ),
+                                        thoughtSignature = call.thoughtSignature,
                                     ),
                                 )
                             }

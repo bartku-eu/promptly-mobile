@@ -1050,7 +1050,14 @@ class ChatViewModel @JvmOverloads constructor(
                         add(ContentPart.Text(cleanedRoundText))
                     }
                     toolCalls.forEach { call ->
-                        add(ContentPart.ToolCall(call.id, call.name, call.arguments))
+                        add(
+                            ContentPart.ToolCall(
+                                id = call.id,
+                                name = call.name,
+                                arguments = call.arguments,
+                                thoughtSignature = call.thoughtSignature,
+                            ),
+                        )
                     }
                 }
                 conversation += ChatMessage(DomainChatRole.ASSISTANT, assistantParts)

@@ -96,10 +96,11 @@ Implemented and checkpointed:
 - Stage 98 — AI response style margin parity and classic user bubbles
 - Stage 99 — Ollama Cloud API provider
 - Stage 100 — Neutral image tool description instead of hardcoded provider priority
+- Stage 101 — Preserve Gemini thought signatures across tool-call rounds
 
-Phase: **RC**. Candidate Build `261228004` (`versionCode` 253) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261228004/`
-and `rc-261228004` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261228005` (`versionCode` 254) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261228005/`
+and `rc-261228005` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -552,6 +553,20 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 101 — Preserve Gemini thought signatures across tool-call rounds
+
+Status: **implemented** in Build `261228005`.
+
+- Parsed `thoughtSignature` from Gemini response parts and propagated it through
+  `ChatStreamEvent.ToolCall` and `ContentPart.ToolCall` during tool-call rounds.
+- Re-sent the captured signature on the assistant `functionCall` part in the
+  next Gemini request, fixing the provider error `Function call is missing a
+  thought_signature in functionCall parts` that appeared after a successful
+  chat-driven image generation.
+- Added Gemini adapter coverage for parsing and round-tripping the signature, and
+  Chat-middle-layer coverage that the signature survives the tool loop; all 514
+  tests pass.
 
 ## Stage 100 — Neutral image tool description instead of hardcoded provider priority
 

@@ -79,7 +79,7 @@ class GeminiAdapterTest {
                 .setResponseCode(200)
                 .setHeader("Content-Type", "text/event-stream")
                 .setBody(
-                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"generate_image\",\"args\":{\"prompt\":\"cat\"}}}]},\"finishReason\":\"STOP\"}]}\n\n",
+                    "data: {\"candidates\":[{\"content\":{\"parts\":[{\"thoughtSignature\":\"sig_round_1\",\"functionCall\":{\"name\":\"generate_image\",\"args\":{\"prompt\":\"cat\"}}}]},\"finishReason\":\"STOP\"}]}\n\n",
                 ),
         )
 
@@ -91,6 +91,7 @@ class GeminiAdapterTest {
         val call = events.filterIsInstance<ChatStreamEvent.ToolCall>().single()
         assertEquals("generate_image", call.name)
         assertTrue(call.arguments.contains("\"prompt\":\"cat\""))
+        assertEquals("sig_round_1", call.thoughtSignature)
         assertTrue(events.last() is ChatStreamEvent.Completed)
         val body = server.takeRequest().body.readUtf8()
         assertTrue(body.contains("\"functionDeclarations\""))
@@ -120,6 +121,7 @@ class GeminiAdapterTest {
                                 id = "gemini_1",
                                 name = "generate_image",
                                 arguments = """{"prompt":"cat"}""",
+                                thoughtSignature = "sig_round_1",
                             ),
                         ),
                     ),
@@ -140,6 +142,7 @@ class GeminiAdapterTest {
 
         val body = server.takeRequest().body.readUtf8()
         assertTrue(body.contains("\"functionCall\""))
+        assertTrue(body.contains("\"thoughtSignature\":\"sig_round_1\""))
         assertTrue(body.contains("\"functionResponse\""))
         assertTrue(body.contains("Image generated"))
     }

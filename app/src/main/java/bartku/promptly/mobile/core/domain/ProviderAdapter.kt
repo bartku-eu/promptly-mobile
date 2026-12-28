@@ -24,6 +24,7 @@ sealed interface ContentPart {
         val id: String,
         val name: String,
         val arguments: String,
+        val thoughtSignature: String? = null,
     ) : ContentPart
     data class ToolResult(
         val callId: String,
@@ -86,6 +87,7 @@ sealed interface ChatStreamEvent {
         val id: String,
         val name: String,
         val arguments: String,
+        val thoughtSignature: String? = null,
     ) : ChatStreamEvent
     data object Completed : ChatStreamEvent
     data class Failed(val failure: ProviderFailure) : ChatStreamEvent

@@ -670,7 +670,9 @@ class ChatViewModelTest {
         }
     }
 
-    private class ToolLoopChatService : ChatService(ProviderRegistry(emptyList()), { null }) {
+    private class ToolLoopChatService(
+        private val thoughtSignature: String? = null,
+    ) : ChatService(ProviderRegistry(emptyList()), { null }) {
         val calls = mutableListOf<Pair<List<ChatMessage>, List<ToolDefinition>>>()
         private var round = 0
 
@@ -692,6 +694,7 @@ class ChatViewModelTest {
                         id = "call-1",
                         name = ImageGenerationTool.NAME,
                         arguments = """{"prompt":"kot","aspect_ratio":"16:9"}""",
+                        thoughtSignature = thoughtSignature,
                     ),
                 )
             } else {
@@ -734,7 +737,7 @@ class ChatViewModelTest {
 
     @Test
     fun toolCallGeneratesImageAndContinuesTheAnswer() = runBlocking {
-        val service = ToolLoopChatService()
+        val service = ToolLoopChatService(thoughtSignature = "sig_round_1")
         val imageAdapter = FakeImageAdapter(listOf(fakeImageModel()))
         configureFakeImageTool(application)
         try {
@@ -761,7 +764,8 @@ class ChatViewModelTest {
 
             val secondMessages = service.calls[1].first
             val assistantCall = secondMessages.last { it.role == DomainChatRole.ASSISTANT }
-            assertTrue(assistantCall.parts.any { it is ContentPart.ToolCall })
+            val toolCallPart = assistantCall.parts.filterIsInstance<ContentPart.ToolCall>().single()
+            assertEquals("sig_round_1", toolCallPart.thoughtSignature)
             val toolResult = secondMessages.last()
                 .parts.filterIsInstance<ContentPart.ToolResult>()
                 .single()
