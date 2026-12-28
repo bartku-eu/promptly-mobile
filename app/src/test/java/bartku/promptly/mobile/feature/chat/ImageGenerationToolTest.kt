@@ -2,6 +2,7 @@ package bartku.promptly.mobile.feature.chat
 
 import bartku.promptly.mobile.core.domain.ImageModelInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -116,7 +117,8 @@ class ImageGenerationToolTest {
         assertTrue("GPT Image Test" in modelParam.enumValues)
         assertTrue(modelParam.description.contains("GPT Image Test"))
         assertTrue(modelParam.description.contains("Google Gemini"))
-        assertTrue(modelParam.description.contains("native provider"))
+        assertTrue(modelParam.description.contains("default graphics model (gemini::image-model)"))
+        assertTrue(modelParam.description.contains("provider-qualified key"))
         assertEquals(
             "openai::gpt-image-test",
             ImageGenerationTool.requestedModel(
@@ -126,6 +128,40 @@ class ImageGenerationToolTest {
         assertTrue(
             ImageGenerationTool.requestedModel("""{"prompt":"cat"}""") == null,
         )
+    }
+
+    @Test
+    fun definitionDoesNotHardcodeProviderNames() {
+        val tool = ImageGenerationTool.definition(model = kModel)
+        listOf("OpenCode", "OpenRouter", "OpenAI", "Google Gemini").forEach { name ->
+            assertFalse(tool.description.contains(name))
+        }
+        assertTrue(tool.parameters.none { it.name == "model" })
+    }
+
+    @Test
+    fun modelParameterExplainsWhenNoDefaultModelIsConfigured() {
+        val tool = ImageGenerationTool.definition(
+            model = kModel,
+            availableModels = listOf(
+                ImageToolModelOption(
+                    key = "gemini::image-model",
+                    displayName = kModel.displayName,
+                    providerName = "Google Gemini",
+                    model = kModel,
+                ),
+            ),
+            defaultModelKey = null,
+        )
+        val modelParam = tool.parameters.single { it.name == "model" }
+        assertTrue(
+            modelParam.description.contains(
+                "Omit only if a default graphics model is configured in Settings",
+            ),
+        )
+        assertTrue(modelParam.description.contains("Google Gemini"))
+        assertFalse(modelParam.description.contains("OpenCode"))
+        assertFalse(modelParam.description.contains("native provider"))
     }
 
     @Test

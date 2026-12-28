@@ -79,15 +79,17 @@ internal object ImageGenerationTool {
                         add(option.displayName)
                     }
                 }.distinct()
+                val defaultText = defaultModelKey?.let { key ->
+                    "Omit to use the default graphics model ($key)."
+                } ?: "Omit only if a default graphics model is configured in Settings; " +
+                    "otherwise pass a model key from the list."
                 add(
                     ToolParameter(
                         name = "model",
-                        description = "Optional graphics model to use. Omit to use the default graphics model" +
-                            (defaultModelKey?.let { " ($it)" } ?: "") +
-                            ". If the user names a provider, pass its provider-qualified key; if the user names " +
-                            "only a model without a provider, pass just the model name and the app will prefer " +
-                            "the native provider (OpenAI or Google Gemini), then OpenRouter, then OpenCode. " +
-                            "Available models: $availableText",
+                        description = "Optional graphics model to use. $defaultText " +
+                            "If the user names a provider, pass its provider-qualified key; " +
+                            "if the user names only a model, pass just the model name and the app will " +
+                            "select an available provider. Available models: $availableText",
                         enumValues = modelValues,
                     ),
                 )
@@ -134,10 +136,9 @@ internal object ImageGenerationTool {
                 "when they are listed in the reference parameter. " +
                 "If the user attached an image in the current message, it is passed as a reference. " +
                 "If the user asks for a specific graphics model, pass its model key from the available list; " +
-                "if the user names a provider like OpenRouter or Google Gemini, choose the key from that provider; " +
-                "if the user names only a model with no provider, pass just the model name so the app prefers " +
-                "the native provider before OpenRouter or OpenCode. " +
-                "Otherwise omit the model argument to use the default graphics model. " +
+                "if the user names a provider, pass the provider-qualified key from the available list; " +
+                "if the user names only a model, pass just the model name so the app can select an available provider. " +
+                "Otherwise omit the model argument to use the configured default graphics model. " +
                 "Omit aspect_ratio and resolution when the user did not request specific values.",
             parameters = parameters,
         )

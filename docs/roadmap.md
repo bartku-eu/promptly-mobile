@@ -95,10 +95,11 @@ Implemented and checkpointed:
 - Stage 97 — AI response appearance setting: classic, expanded bubbles and plain mode
 - Stage 98 — AI response style margin parity and classic user bubbles
 - Stage 99 — Ollama Cloud API provider
+- Stage 100 — Neutral image tool description instead of hardcoded provider priority
 
-Phase: **RC**. Candidate Build `261228003` (`versionCode` 252) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261228003/`
-and `rc-261228003` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261228004` (`versionCode` 253) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261228004/`
+and `rc-261228004` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -551,6 +552,30 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 100 — Neutral image tool description instead of hardcoded provider priority
+
+Status: **implemented** in Build `261228004`.
+
+- Removed the fixed provider names and priority wording (`OpenAI or Google
+  Gemini`, `OpenRouter`, `OpenCode`) from the `generate_image` tool and its
+  `model` parameter descriptions. Provider names now appear only dynamically
+  in the available-models list for providers the user actually has connected.
+- Rewrote the description neutrally: pass a provider-qualified key when the
+  user names a provider, pass just the model name when the user names only a
+  model, and omit the argument to use the configured default graphics model.
+  If no default is configured, the description now tells the model to pass a
+  model key from the list.
+- Kept image-provider priority and all selection behaviour unchanged in
+  `ChatViewModel`; no system prompt was added.
+- Added tests asserting the static description does not contain hardcoded
+  provider names and covers both configured-default and no-default wording;
+  all 514 tests pass.
+- Post-RTM first update (remembered): global and per-model system prompts,
+  per-model edit action on the model list, model parameters where available,
+  and per-model default effort/thinking/reasoning settings.
+- RTM reminder: remove the Development mock provider from the production
+  registry when the owner gives the RTM go-ahead.
 
 ## Stage 99 — Ollama Cloud API provider
 
@@ -1622,6 +1647,9 @@ Status: **implemented** in Build `261216001`.
 
 ## Post-MVP
 
+- First post-RTM update: global and per-model system prompts, per-model edit
+  action on the model list, model parameters where available, and per-model
+  default effort/thinking/reasoning settings.
 - Document workspace: create/edit Markdown and text files, preview, export and
   share.
 - Provider refinements: OpenAI Responses API, OpenRouter PKCE, OpenCode Go
