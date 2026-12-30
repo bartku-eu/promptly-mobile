@@ -22,15 +22,15 @@ Screenshots from the Robolectric + Roborazzi JVM harness (411 × 891 dp, xxhdpi)
 
 | Chat — dark | Chat with metrics |
 | :---: | :---: |
-| <img src="docs/screenshots/rc-261230011/chat-empty-dark.png" width="250" alt="Empty chat dark"> | <img src="docs/screenshots/rc-261230011/chat-reasoning-metrics-light.png" width="250" alt="Chat reasoning metrics light"> |
+| <img src="docs/screenshots/rc-261230013/chat-empty-dark.png" width="250" alt="Empty chat dark"> | <img src="docs/screenshots/rc-261230013/chat-reasoning-metrics-light.png" width="250" alt="Chat reasoning metrics light"> |
 
 | Image gallery | Settings |
 | :---: | :---: |
-| <img src="docs/screenshots/rc-261230011/chat-gallery-three-light.png" width="250" alt="Image gallery light"> | <img src="docs/screenshots/rc-261230011/settings-dark.png" width="250" alt="Settings dark"> |
+| <img src="docs/screenshots/rc-261230013/chat-gallery-three-light.png" width="250" alt="Image gallery light"> | <img src="docs/screenshots/rc-261230013/settings-dark.png" width="250" alt="Settings dark"> |
 
 | File workspace | Editor with preview |
 | :---: | :---: |
-| <img src="docs/screenshots/rc-261230011/workspace-light.png" width="250" alt="Workspace light"> | <img src="docs/screenshots/rc-261230011/workspace-editor-default-preview-dark.png" width="250" alt="Workspace editor preview dark"> |
+| <img src="docs/screenshots/rc-261230013/workspace-light.png" width="250" alt="Workspace light"> | <img src="docs/screenshots/rc-261230013/workspace-editor-default-preview-dark.png" width="250" alt="Workspace editor preview dark"> |
 
 ## Features
 

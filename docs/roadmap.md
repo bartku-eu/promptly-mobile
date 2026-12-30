@@ -100,10 +100,11 @@ Implemented and checkpointed:
 - Stage 102 — Developer name and links in Settings
 - Stage 103 — About card follows Txtly layout
 - Stage 104 — Two-panel Information and Author cards in Portside style
+- Stage 105 — Promptly mark centered above the app name
 
-Phase: **RC**. Candidate Build `261230011` (`versionCode` 265) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230011/`
-and `rc-261230011` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261230013` (`versionCode` 267) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230013/`
+and `rc-261230013` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -556,6 +557,15 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 105 — Promptly mark centered above the app name
+
+Status: **implemented** in Build `261230013`.
+
+- Moved the 48 dp Promptly mark above the `Promptly` title in the Information
+  app panel, centered vertically with a 12 dp gap instead of sitting beside the
+  title.
+- Refreshed About/author screenshots; all 515 tests pass.
 
 ## Stage 104 — Two-panel Information and Author cards in Portside style
 
