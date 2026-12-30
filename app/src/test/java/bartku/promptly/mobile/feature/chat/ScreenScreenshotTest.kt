@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -2613,6 +2616,43 @@ $richCode
         composeRule
             .onNodeWithText(context.getString(R.string.link_coming_soon))
             .assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
+    fun authorSectionShowsCurrentDeveloperAndLinks() {
+        val opened = mutableListOf<String>()
+        val uriHandler = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened += uri
+            }
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+                PromptlyTheme(themeMode = ThemeMode.LIGHT) {
+                    SettingsScreen(state = settingsState(ThemeMode.LIGHT))
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("BARTKU.EU").assertExists()
+        composeRule.onNodeWithText("BARTKU Dev Studio").assertDoesNotExist()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.social_website))
+            .performClick()
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.social_github))
+            .performClick()
+        assertEquals(listOf("https://bartku.eu", "https://github.bartku.eu"), opened)
+        listOf(
+            R.string.social_pinterest,
+            R.string.social_facebook,
+            R.string.social_x,
+        ).forEach { label ->
+            composeRule
+                .onNodeWithContentDescription(context.getString(label))
+                .assertExists()
+        }
     }
 
     @Composable

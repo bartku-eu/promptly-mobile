@@ -97,10 +97,11 @@ Implemented and checkpointed:
 - Stage 99 — Ollama Cloud API provider
 - Stage 100 — Neutral image tool description instead of hardcoded provider priority
 - Stage 101 — Preserve Gemini thought signatures across tool-call rounds
+- Stage 102 — Developer name and links in Settings
 
-Phase: **RC**. Candidate Build `261228005` (`versionCode` 254) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261228005/`
-and `rc-261228005` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261230003` (`versionCode` 257) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230003/`
+and `rc-261230003` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -553,6 +554,20 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 102 — Developer name and links in Settings
+
+Status: **implemented** in Build `261230003`.
+
+- Updated the Settings developer section: heading `Developer`/`Deweloper`,
+  developer name `BARTKU.EU` replacing `BARTKU Dev Studio`.
+- Added an active website button linking to `https://bartku.eu` and updated the
+  GitHub button to `https://github.bartku.eu`; accessibility labels include the
+  displayed URLs.
+- Kept Pinterest, Facebook and X as placeholders that continue to show the
+  coming-soon snackbar.
+- Added a UI test covering the developer name, both active link URLs and the
+  remaining placeholder icons; all 515 tests pass.
 
 ## Stage 101 — Preserve Gemini thought signatures across tool-call rounds
 

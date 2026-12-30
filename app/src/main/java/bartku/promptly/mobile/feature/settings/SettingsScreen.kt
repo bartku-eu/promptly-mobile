@@ -101,7 +101,8 @@ import bartku.promptly.mobile.ui.common.labelRes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val GITHUB_URL = "https://github.com/bartku-eu"
+private const val WEBSITE_URL = "https://bartku.eu"
+private const val GITHUB_URL = "https://github.bartku.eu"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -656,6 +657,7 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.section_author)) }
             item {
                 AuthorCard(
+                    onWebsiteClick = { uriHandler.openUri(WEBSITE_URL) },
                     onGithubClick = { uriHandler.openUri(GITHUB_URL) },
                     onComingSoon = {
                         scope.launch {
@@ -1447,6 +1449,7 @@ private fun NotificationContentMode.labelRes(): Int = when (this) {
 
 @Composable
 private fun AuthorCard(
+    onWebsiteClick: () -> Unit,
     onGithubClick: () -> Unit,
     onComingSoon: () -> Unit,
 ) {
@@ -1469,6 +1472,16 @@ private fun AuthorCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SocialButton(
+                    iconRes = R.drawable.ic_social_website,
+                    label = stringResource(R.string.social_website),
+                    onClick = onWebsiteClick,
+                )
+                SocialButton(
+                    iconRes = R.drawable.ic_social_github,
+                    label = stringResource(R.string.social_github),
+                    onClick = onGithubClick,
+                )
+                SocialButton(
                     iconRes = R.drawable.ic_social_pinterest,
                     label = stringResource(R.string.social_pinterest),
                     onClick = onComingSoon,
@@ -1482,11 +1495,6 @@ private fun AuthorCard(
                     iconRes = R.drawable.ic_social_x,
                     label = stringResource(R.string.social_x),
                     onClick = onComingSoon,
-                )
-                SocialButton(
-                    iconRes = R.drawable.ic_social_github,
-                    label = stringResource(R.string.social_github),
-                    onClick = onGithubClick,
                 )
             }
             Spacer(Modifier.height(18.dp))

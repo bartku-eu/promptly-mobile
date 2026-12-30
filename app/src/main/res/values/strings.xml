@@ -305,13 +305,14 @@
     <string name="about_body">Promptly Mobile is a provider-neutral AI chat app for Android. Conversations, messages and attachments stay on this device.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>
     <string name="version_label">Version %1$s</string>
-    <string name="section_author">Author</string>
-    <string name="author_studio">BARTKU Dev Studio</string>
+    <string name="section_author">Developer</string>
+    <string name="author_studio">BARTKU.EU</string>
     <string name="copyright_author">Copyright 2026 by Bartku</string>
+    <string name="social_website">Website · bartku.eu</string>
     <string name="social_pinterest">Pinterest</string>
     <string name="social_facebook">Facebook</string>
     <string name="social_x">X</string>
-    <string name="social_github">GitHub</string>
+    <string name="social_github">GitHub · github.bartku.eu</string>
     <string name="link_coming_soon">This link will be available soon.</string>
 
     <string name="history_1">Example conversation · Debian server</string>
