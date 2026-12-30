@@ -9,12 +9,26 @@
 </p>
 
 <p align="center">
-  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261227006</strong> · Android (Kotlin + Jetpack Compose)
+  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230014</strong> · Android (Kotlin + Jetpack Compose)
 </p>
 
 <p align="center">
   <a href="README.pl.md">Polski</a>
 </p>
+
+## Download and install (RC)
+
+- **Release:** [PromptlyMobile RC-261230014](https://github.com/bartku-eu/promptly-mobile/releases/tag/rc-261230014)
+- **APK:** `PromptlyMobile-RC-261230014.apk`
+- **Requirement:** Android 8.0 or newer (API 26+)
+- **SHA-256:** `506f87312c57c8073c66d65817227b41e17ad337c546d78ab1481de09e1a1a51`
+- **Checksums:** `SHA256SUMS` attached to the release.
+
+1. Open the release page in your phone browser and download the APK.
+2. Allow your browser to install unknown apps when Android asks (Settings → Apps → Special app access → Install unknown apps → your browser → Allow).
+3. Open the downloaded APK and confirm installation. If Android blocks installation from a notification or file manager, open the APK from the browser downloads screen instead.
+
+This is a release-candidate pre-release. Real-device verification of system bars, keyboard, Keystore, TalkBack and live provider calls remains owner-gated. JVM screenshots do not prove behaviour on a physical device. Provider features depend on the selected provider/model capabilities and a valid user API key. The `Development mock` provider is still included in this RC and will be removed before RTM.
 
 ## Screenshots
 
@@ -34,12 +48,12 @@ Screenshots from the Robolectric + Roborazzi JVM harness (411 × 891 dp, xxhdpi)
 
 ## Features
 
-- **Chat and providers:** five providers (OpenAI, Gemini, Anthropic, OpenRouter, OpenCode) behind adapters; model picker with search, filters and favourites (long press), and a bold active model.
+- **Chat and providers:** six providers (OpenAI, Gemini, Anthropic, OpenRouter, OpenCode and Ollama Cloud) behind adapters; model picker with search, filters and favourites (long press), and a bold active model.
 - **Attachments:** images (JPEG/PNG/WebP), plain-text files and PDFs with local text extraction; local history storage, rename, delete and clear-local-data actions.
 - **Message rendering:** Markdown, syntax-highlighted code blocks, copy and download; AI editing/creation of text and Markdown files with diff preview and save-as-new-version or overwrite through the system picker.
 - **Images:** Chat and Graphics tabs in the model picker; text-to-image generation and reference edits for OpenAI, Gemini, OpenRouter and OpenCode image models, with estimated cost confirmation and a full-screen gallery.
 - **Reliability:** foreground service keeps generation alive in the background, one automatic retry before the first token, manual retry after partial output, optional completion notifications.
-- **Interface:** Material 3, light/dark/system themes, drawer history, file workspace, Author section in Settings and PL/EN localization.
+- **Interface:** Material 3, light/dark/system themes, drawer history, file workspace, Information and author panels in Settings and PL/EN localization.
 
 ## Tech stack
 

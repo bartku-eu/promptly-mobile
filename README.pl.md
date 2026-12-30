@@ -9,12 +9,26 @@
 </p>
 
 <p align="center">
-  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261227006</strong> · Android (Kotlin + Jetpack Compose)
+  Status: <strong>RC</strong> (Release Candidate) · Build <strong>261230014</strong> · Android (Kotlin + Jetpack Compose)
 </p>
 
 <p align="center">
   <a href="README.md">English</a>
 </p>
+
+## Pobieranie i instalacja (RC)
+
+- **Wydanie:** [PromptlyMobile RC-261230014](https://github.com/bartku-eu/promptly-mobile/releases/tag/rc-261230014)
+- **APK:** `PromptlyMobile-RC-261230014.apk`
+- **Wymaganie:** Android 8.0 lub nowszy (API 26+)
+- **SHA-256:** `506f87312c57c8073c66d65817227b41e17ad337c546d78ab1481de09e1a1a51`
+- **Sumy kontrolne:** plik `SHA256SUMS` dołączony do wydania.
+
+1. Otwórz stronę wydania w przeglądarce na telefonie i pobierz APK.
+2. Zezwól przeglądarce na instalowanie nieznanych aplikacji, gdy Android o to zapyta (Ustawienia → Aplikacje → Dostęp specjalny → Instaluj nieznane aplikacje → Twoja przeglądarka → Zezwól).
+3. Otwórz pobrany APK i potwierdź instalację. Jeśli Android zablokuje instalację z powiadomienia lub menedżera plików, otwórz APK z listy pobranych w przeglądarce.
+
+To jest wydanie kandydackie (RC) jako pre-release. Weryfikacja na prawdziwym telefonie (systemowe paski, klawiatura, Keystore, TalkBack) oraz testy providerów na żywo pozostają po stronie właściciela. Zrzuty JVM nie dowodzą działania na fizycznym urządzeniu. Funkcje providerów zależą od możliwości wybranego providera/modelu i poprawnego klucza API użytkownika. Provider testowy `Development mock` pozostaje w tym wydaniu RC i zostanie usunięty przed RTM.
 
 ## Zrzuty ekranu
 
@@ -34,12 +48,12 @@ Zrzuty z harnessu Robolectric + Roborazzi na JVM (411 × 891 dp, xxhdpi).
 
 ## Funkcje
 
-- **Rozmowy i dostawcy:** pięciu dostawców (OpenAI, Gemini, Anthropic, OpenRouter, OpenCode) za adapterami; wybór modelu z wyszukiwaniem, filtrami i ulubionymi (długie naciśnięcie), oznaczenie aktywnego modelu.
+- **Rozmowy i dostawcy:** sześciu dostawców (OpenAI, Gemini, Anthropic, OpenRouter, OpenCode i Ollama Cloud) za adapterami; wybór modelu z wyszukiwaniem, filtrami i ulubionymi (długie naciśnięcie), oznaczenie aktywnego modelu.
 - **Załączniki:** obrazy (JPEG/PNG/WebP), pliki tekstowe i PDF z lokalnym wyodrębnianiem tekstu; lokalny magazyn historii, zmian nazw, usuwania i czyszczenia danych.
 - **Renderowanie wiadomości:** Markdown, bloki kodu z kolorowaniem składni, kopiowanie i pobieranie; edycja/tworzenie plików tekstowych i Markdown przez AI z podglądem diff i zapisem nowej wersji lub nadpisaniem przez systemowy picker.
 - **Obrazy:** zakładki Chat i Grafika w wyborze modelu; generowanie obrazów i edycja na podstawie referencji dla modeli obrazowych OpenAI, Gemini, OpenRouter i OpenCode, z potwierdzeniem szacowanego kosztu i pełnoekranową galerią.
 - **Niezawodność:** usługa pierwszoplanowa utrzymująca generowanie w tle, automatyczne ponowienie przed pierwszym tokenem, ręczne ponowienie po częściowej odpowiedzi, opcjonalne powiadomienia o zakończeniu.
-- **Interfejs:** Material 3, motywy jasny/ciemny/systemowy, historia w szufladzie, workspace plików, sekcja Autor w Ustawieniach, lokalizacja PL/EN.
+- **Interfejs:** Material 3, motywy jasny/ciemny/systemowy, historia w szufladzie, workspace plików, sekcje informacji i autora w Ustawieniach, lokalizacja PL/EN.
 
 ## Technologia
 

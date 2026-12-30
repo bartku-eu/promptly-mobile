@@ -1,4 +1,6 @@
 import groovy.json.JsonSlurper
+import java.io.File
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -25,6 +27,25 @@ val versionNameValue =
     if (phase == "RTM") (project.findProperty("versionName") as String? ?: "1.0.0")
     else "$phase-$buildId"
 
+val keystorePropertiesFile = providers.environmentVariable("PROMPTLY_KEYSTORE_PROPERTIES")
+    .orNull
+    ?.let { file(it) }
+    ?: file("/workspace/keys/promptly-mobile/keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseStoreFile = keystoreProperties.getProperty("storeFile")?.let { value ->
+    val candidate = File(value)
+    if (candidate.isAbsolute) candidate else File(keystorePropertiesFile.parentFile, value)
+}
+val hasReleaseSigning = keystorePropertiesFile.exists() &&
+    releaseStoreFile?.exists() == true &&
+    !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
+    !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
+    !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
+
 android {
     namespace = "bartku.promptly.mobile"
     compileSdk = 37
@@ -40,6 +61,17 @@ android {
         buildConfigField("String", "PHASE", "\"$phase\"")
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFile!!
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -47,6 +79,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -133,4 +168,20 @@ tasks.withType<Test>().configureEach {
         "roborazzi.test.verify",
         providers.gradleProperty("roborazzi.test.verify").orNull ?: "false",
     )
+}
+
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    doLast {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                "Release signing is not configured. Set PROMPTLY_KEYSTORE_PROPERTIES or create " +
+                    "/workspace/keys/promptly-mobile/keystore.properties with storeFile, " +
+                    "storePassword, keyAlias and keyPassword.",
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn(validateReleaseSigning)
 }
