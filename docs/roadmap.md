@@ -98,10 +98,11 @@ Implemented and checkpointed:
 - Stage 100 — Neutral image tool description instead of hardcoded provider priority
 - Stage 101 — Preserve Gemini thought signatures across tool-call rounds
 - Stage 102 — Developer name and links in Settings
+- Stage 103 — About card follows Txtly layout
 
-Phase: **RC**. Candidate Build `261230003` (`versionCode` 257) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230003/`
-and `rc-261230003` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261230006` (`versionCode` 260) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230006/`
+and `rc-261230006` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -554,6 +555,19 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 103 — About card follows Txtly layout
+
+Status: **implemented** in Build `261230006`.
+
+- Reworked the About/developer card to mirror Txtly: `BARTKU.EU` title, small
+  `Developer`/`Deweloper` subtitle, and a full-width evenly spaced row of four
+  44 dp circular `primaryContainer` icon buttons — Website, Facebook, X and
+  GitHub. Removed the Pinterest button, strings and drawable.
+- Fixed the clipped X button; Facebook and X remain coming-soon placeholders
+  while Website (`https://bartku.eu`) and GitHub (`https://github.bartku.eu`)
+  stay active. Section header is `About`/`O aplikacji`.
+- Updated UI tests and refreshed About/author screenshots; all 515 tests pass.
 
 ## Stage 102 — Developer name and links in Settings
 

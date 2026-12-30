@@ -2636,6 +2636,9 @@ $richCode
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BARTKU.EU").assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.developer_label))
+            .assertExists()
         composeRule.onNodeWithText("BARTKU Dev Studio").assertDoesNotExist()
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.social_website))
@@ -2645,7 +2648,6 @@ $richCode
             .performClick()
         assertEquals(listOf("https://bartku.eu", "https://github.bartku.eu"), opened)
         listOf(
-            R.string.social_pinterest,
             R.string.social_facebook,
             R.string.social_x,
         ).forEach { label ->
@@ -2653,6 +2655,9 @@ $richCode
                 .onNodeWithContentDescription(context.getString(label))
                 .assertExists()
         }
+        composeRule
+            .onNodeWithContentDescription("Pinterest")
+            .assertDoesNotExist()
     }
 
     @Composable
@@ -3540,8 +3545,8 @@ $richCode
             .onNodeWithText(context.getString(R.string.about_body))
             .assertDoesNotExist()
         composeRule
-            .onNodeWithText(context.getString(R.string.section_about))
-            .assertDoesNotExist()
+            .onNodeWithText(context.getString(R.string.section_author))
+            .assertExists()
     }
 
     @Test

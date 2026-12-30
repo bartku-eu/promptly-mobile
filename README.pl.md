@@ -22,15 +22,15 @@ Zrzuty z harnessu Robolectric + Roborazzi na JVM (411 × 891 dp, xxhdpi).
 
 | Czat — ciemny | Czat z metrykami |
 | :---: | :---: |
-| <img src="docs/screenshots/rc-261230003/chat-empty-dark.png" width="250" alt="Pusty czat w ciemnym motywie"> | <img src="docs/screenshots/rc-261230003/chat-reasoning-metrics-light.png" width="250" alt="Czat z metrykami rozumowania w jasnym motywie"> |
+| <img src="docs/screenshots/rc-261230006/chat-empty-dark.png" width="250" alt="Pusty czat w ciemnym motywie"> | <img src="docs/screenshots/rc-261230006/chat-reasoning-metrics-light.png" width="250" alt="Czat z metrykami rozumowania w jasnym motywie"> |
 
 | Galeria obrazów | Ustawienia |
 | :---: | :---: |
-| <img src="docs/screenshots/rc-261230003/chat-gallery-three-light.png" width="250" alt="Galeria obrazów w jasnym motywie"> | <img src="docs/screenshots/rc-261230003/settings-dark.png" width="250" alt="Ustawienia w ciemnym motywie"> |
+| <img src="docs/screenshots/rc-261230006/chat-gallery-three-light.png" width="250" alt="Galeria obrazów w jasnym motywie"> | <img src="docs/screenshots/rc-261230006/settings-dark.png" width="250" alt="Ustawienia w ciemnym motywie"> |
 
 | Workspace plików | Edytor z podglądem |
 | :---: | :---: |
-| <img src="docs/screenshots/rc-261230003/workspace-light.png" width="250" alt="Workspace plików w jasnym motywie"> | <img src="docs/screenshots/rc-261230003/workspace-editor-default-preview-dark.png" width="250" alt="Edytor workspace z podglądem w ciemnym motywie"> |
+| <img src="docs/screenshots/rc-261230006/workspace-light.png" width="250" alt="Workspace plików w jasnym motywie"> | <img src="docs/screenshots/rc-261230006/workspace-editor-default-preview-dark.png" width="250" alt="Edytor workspace z podglądem w ciemnym motywie"> |
 
 ## Funkcje
 

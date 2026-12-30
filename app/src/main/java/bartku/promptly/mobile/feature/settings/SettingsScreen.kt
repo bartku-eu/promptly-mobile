@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -1457,50 +1458,54 @@ private fun AuthorCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = stringResource(R.string.author_studio),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.developer_label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SocialButton(
+                AboutIcon(
                     iconRes = R.drawable.ic_social_website,
                     label = stringResource(R.string.social_website),
                     onClick = onWebsiteClick,
                 )
-                SocialButton(
-                    iconRes = R.drawable.ic_social_github,
-                    label = stringResource(R.string.social_github),
-                    onClick = onGithubClick,
-                )
-                SocialButton(
-                    iconRes = R.drawable.ic_social_pinterest,
-                    label = stringResource(R.string.social_pinterest),
-                    onClick = onComingSoon,
-                )
-                SocialButton(
+                AboutIcon(
                     iconRes = R.drawable.ic_social_facebook,
                     label = stringResource(R.string.social_facebook),
                     onClick = onComingSoon,
                 )
-                SocialButton(
+                AboutIcon(
                     iconRes = R.drawable.ic_social_x,
                     label = stringResource(R.string.social_x),
                     onClick = onComingSoon,
                 )
+                AboutIcon(
+                    iconRes = R.drawable.ic_social_github,
+                    label = stringResource(R.string.social_github),
+                    onClick = onGithubClick,
+                )
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 text = stringResource(R.string.copyright_author),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
@@ -1509,26 +1514,23 @@ private fun AuthorCard(
 }
 
 @Composable
-private fun SocialButton(
+private fun AboutIcon(
     iconRes: Int,
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
+    IconButton(
         onClick = onClick,
-        modifier = Modifier.size(52.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier
+            .size(44.dp)
+            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-        }
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
     }
 }
 
