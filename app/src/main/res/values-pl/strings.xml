@@ -305,9 +305,8 @@
     <string name="about_body">Promptly Mobile to neutralny wobec providerów czat AI na Androida. Rozmowy, wiadomości i załączniki pozostają na tym urządzeniu.</string>
     <string name="about_phase_build">%1$s · Build %2$s</string>
     <string name="version_label">Wersja %1$s</string>
-    <string name="section_author">O aplikacji</string>
+    <string name="section_info">Informacje</string>
     <string name="author_studio">BARTKU.EU</string>
-    <string name="developer_label">Deweloper</string>
     <string name="copyright_author">Copyright 2026 by Bartku</string>
     <string name="social_website">Strona internetowa</string>
     <string name="social_facebook">Facebook</string>

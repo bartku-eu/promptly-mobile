@@ -99,6 +99,7 @@ import bartku.promptly.mobile.data.settings.ModelSelection
 import bartku.promptly.mobile.data.settings.NotificationContentMode
 import bartku.promptly.mobile.data.settings.ThemeMode
 import bartku.promptly.mobile.ui.common.labelRes
+import bartku.promptly.mobile.ui.components.BrandMark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -655,7 +656,13 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionHeader(stringResource(R.string.section_author)) }
+            item { SectionHeader(stringResource(R.string.section_info)) }
+            item {
+                AppInfoCard(
+                    buildId = state.buildId,
+                    phase = state.phase,
+                )
+            }
             item {
                 AuthorCard(
                     onWebsiteClick = { uriHandler.openUri(WEBSITE_URL) },
@@ -670,22 +677,7 @@ fun SettingsScreen(
                 )
             }
 
-            item {
-                Text(
-                    text = stringResource(
-                        R.string.about_build_footer,
-                        state.buildId,
-                        state.phase,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 8.dp)
-                        .testTag("about_build_footer"),
-                )
-            }
+            item { Spacer(Modifier.height(8.dp)) }
         }
     }
 
@@ -1449,60 +1441,110 @@ private fun NotificationContentMode.labelRes(): Int = when (this) {
 }
 
 @Composable
+private fun AppInfoCard(
+    buildId: String,
+    phase: String,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                BrandMark(size = 48.dp, cornerRadius = 12.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.about_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.about_build_footer, buildId, phase),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("about_build_footer"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun AuthorCard(
     onWebsiteClick: () -> Unit,
     onGithubClick: () -> Unit,
     onComingSoon: () -> Unit,
 ) {
-    SettingsCard {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(horizontal = 20.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = stringResource(R.string.author_studio),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(R.string.developer_label),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AboutIcon(
+                SocialButton(
                     iconRes = R.drawable.ic_social_website,
                     label = stringResource(R.string.social_website),
                     onClick = onWebsiteClick,
                 )
-                AboutIcon(
+                Spacer(Modifier.width(12.dp))
+                SocialButton(
                     iconRes = R.drawable.ic_social_facebook,
                     label = stringResource(R.string.social_facebook),
                     onClick = onComingSoon,
                 )
-                AboutIcon(
+                Spacer(Modifier.width(12.dp))
+                SocialButton(
                     iconRes = R.drawable.ic_social_x,
                     label = stringResource(R.string.social_x),
                     onClick = onComingSoon,
                 )
-                AboutIcon(
+                Spacer(Modifier.width(12.dp))
+                SocialButton(
                     iconRes = R.drawable.ic_social_github,
                     label = stringResource(R.string.social_github),
                     onClick = onGithubClick,
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Text(
                 text = stringResource(R.string.copyright_author),
                 style = MaterialTheme.typography.bodySmall,
@@ -1514,7 +1556,7 @@ private fun AuthorCard(
 }
 
 @Composable
-private fun AboutIcon(
+private fun SocialButton(
     iconRes: Int,
     label: String,
     onClick: () -> Unit,
@@ -1537,10 +1579,11 @@ private fun AboutIcon(
 @Composable
 private fun SectionHeader(text: String) {
     Text(
-        text = text,
+        text = text.uppercase(),
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
     )
 }
 

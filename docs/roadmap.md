@@ -99,10 +99,11 @@ Implemented and checkpointed:
 - Stage 101 — Preserve Gemini thought signatures across tool-call rounds
 - Stage 102 — Developer name and links in Settings
 - Stage 103 — About card follows Txtly layout
+- Stage 104 — Two-panel Information and Author cards in Portside style
 
-Phase: **RC**. Candidate Build `261230006` (`versionCode` 260) is ready for device
-testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230006/`
-and `rc-261230006` tag require the owner's release keystore and acceptance.
+Phase: **RC**. Candidate Build `261230011` (`versionCode` 265) is ready for device
+testing. The official release-signed APK, `Releases/PromptlyMobile-RC-261230011/`
+and `rc-261230011` tag require the owner's release keystore and acceptance.
 
 ## Stage 7 — Rich message rendering
 
@@ -555,6 +556,22 @@ Status: **implemented** in Build `261216001`.
   shortcut circle, matching Maps/Contacts behaviour.
 - Light and night blue shades remain.
 - Shortcut IDs were bumped to `_v6` to force a launcher refresh.
+
+## Stage 104 — Two-panel Information and Author cards in Portside style
+
+Status: **implemented** in Build `261230011`.
+
+- Reworked the bottom of Settings into two matching panels modelled on
+  Portside's redesigned Information section: an app panel with the 48 dp
+  Promptly mark beside the `Promptly` title, centered description and build
+  footer inside the panel; and an author panel with `BARTKU.EU`, circular icon
+  buttons and copyright.
+- Both panels use 16 dp rounded surfaces with an outline border; the author row
+  uses centered 44 dp `primaryContainer` icon buttons (Website, Facebook, X,
+  GitHub), keeping Pinterest removed.
+- Section headers across Settings now use the uppercase primary label style;
+  the bottom section is `INFORMATION`/`INFORMACJE`.
+- Updated UI tests and refreshed Settings screenshots; all 515 tests pass.
 
 ## Stage 103 — About card follows Txtly layout
 

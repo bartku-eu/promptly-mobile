@@ -2635,10 +2635,10 @@ $richCode
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("BARTKU.EU").assertExists()
         composeRule
-            .onNodeWithText(context.getString(R.string.developer_label))
+            .onNodeWithText(context.getString(R.string.app_name))
             .assertExists()
+        composeRule.onNodeWithText("BARTKU.EU").assertExists()
         composeRule.onNodeWithText("BARTKU Dev Studio").assertDoesNotExist()
         composeRule
             .onNodeWithContentDescription(context.getString(R.string.social_website))
@@ -3521,7 +3521,7 @@ $richCode
 
     @Test
     @Config(qualifiers = "w411dp-h3800dp-xxhdpi")
-    fun aboutSectionShowsOnlyVersionFooter() {
+    fun aboutSectionShowsAppInfoPanelAndFooter() {
         composeRule.setContent {
             PromptlyTheme(themeMode = ThemeMode.LIGHT) {
                 SettingsScreen(state = settingsState(ThemeMode.LIGHT))
@@ -3533,6 +3533,12 @@ $richCode
             .onNodeWithText(context.getString(R.string.copyright_author))
             .assertExists()
         composeRule
+            .onNodeWithText(context.getString(R.string.app_name))
+            .assertExists()
+        composeRule
+            .onNodeWithText(context.getString(R.string.about_body))
+            .assertExists()
+        composeRule
             .onNodeWithText(
                 context.getString(
                     R.string.about_build_footer,
@@ -3542,10 +3548,7 @@ $richCode
             )
             .assertExists()
         composeRule
-            .onNodeWithText(context.getString(R.string.about_body))
-            .assertDoesNotExist()
-        composeRule
-            .onNodeWithText(context.getString(R.string.section_author))
+            .onNodeWithText(context.getString(R.string.section_info).uppercase())
             .assertExists()
     }
 
@@ -3623,13 +3626,13 @@ $richCode
         composeRule.waitForIdle()
 
         val orderedNodes = listOf(
-            composeRule.onNodeWithText(context.getString(R.string.section_chat)),
+            composeRule.onNodeWithText(context.getString(R.string.section_chat).uppercase()),
             composeRule.onNodeWithText(context.getString(R.string.default_chat_model)),
             composeRule.onNodeWithText(context.getString(R.string.chat_image_tools)),
             composeRule.onNodeWithText(context.getString(R.string.chat_image_model)),
             composeRule.onNodeWithText(context.getString(R.string.web_search_default)),
             composeRule.onNodeWithTag("effort_default_toggle"),
-            composeRule.onNodeWithText(context.getString(R.string.section_graphics)),
+            composeRule.onNodeWithText(context.getString(R.string.section_graphics).uppercase()),
             composeRule.onNodeWithText(context.getString(R.string.default_image_model)),
             composeRule.onNodeWithText(context.getString(R.string.image_intent_llm)),
             composeRule.onNodeWithText(context.getString(R.string.image_router_model)),
